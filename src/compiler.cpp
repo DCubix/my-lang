@@ -367,6 +367,8 @@ void Compiler::Binary([[maybe_unused]] bool canAssign)
     // this forces left-associativity
     ParsePrecedence(static_cast<Precedence>(fmt::underlying(prec) + 1));
 
+    CurrentStackDepth()--;
+
     switch (op.type)
     {
         case TokenType::Plus:
@@ -420,8 +422,6 @@ void Compiler::Binary([[maybe_unused]] bool canAssign)
         default:
             break;
     }
-
-    CurrentStackDepth()--;
 }
 
 usize Compiler::EmitJump(Op op, SourceSpan span)
@@ -852,7 +852,9 @@ void Compiler::Variable(bool canAssign)
         EmitOp(getOp, nameTok.span);
         CurrentChunk().WriteU16(arg, nameTok.span);
 
+        CurrentStackDepth()++;
         Expression();
+        CurrentStackDepth()--;
 
         EmitOp(it->second, nameTok.span);
         EmitOp(setOp, nameTok.span);
@@ -1402,14 +1404,20 @@ void Compiler::MatchBlockArm(u16 resultSlot)
 void Compiler::Call([[maybe_unused]] bool canAssign)
 {
     auto span = Previous().span;
+    usize savedDepth = CurrentStackDepth();
+
+    CurrentStackDepth()++; // for callee
 
     u8 argCount{ 0 };
     while (!Check(TokenType::RParen) && !IsAtEnd())
     {
         Expression();
+        CurrentStackDepth()++;
+
         if (argCount == std::numeric_limits<u8>::max())
         {
             Error("Too many arguments");
+            CurrentStackDepth() = savedDepth;
             return;
         }
         argCount++;
@@ -1418,15 +1426,22 @@ void Compiler::Call([[maybe_unused]] bool canAssign)
             Consume(TokenType::Comma, "Expected ',' or ')' after argument");
 
         if (m_panicMode)
+        {
+            CurrentStackDepth() = savedDepth;
             return;
+        }
     }
 
     Consume(TokenType::RParen, "Expected ')' after arguments");
     if (m_panicMode)
+    {
+        CurrentStackDepth() = savedDepth;
         return;
+    }
 
     EmitOp(Op::Call, span);
     CurrentChunk().WriteByte(argCount, span);
+    CurrentStackDepth() = savedDepth;
 }
 
 void Compiler::FnDeclaration()

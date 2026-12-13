@@ -374,14 +374,14 @@ InterpretResult VM::Run()
             break;
             case Op::GetLocal:
             {
-                u16 slot = ReadU16() + StackBase();
+                usize slot = ReadU16() + StackBase();
                 assert(slot < m_stack.size());
                 Push(m_stack[slot]);
             }
             break;
             case Op::SetLocal:
             {
-                u16 slot = ReadU16() + StackBase();
+                usize slot = ReadU16() + StackBase();
                 assert(slot < m_stack.size());
                 m_stack[slot] = Peek(0);
             }
