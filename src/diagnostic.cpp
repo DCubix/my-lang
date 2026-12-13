@@ -1,0 +1,61 @@
+#include "lang/diagnostic.hpp"
+
+#include <filesystem>
+
+void DiagnosticEngine::PrintAll(const SourceFile& source) const
+{
+    const Str baseNameWithExt =
+        std::filesystem::path(source.GetPath()).filename().string();
+
+    for (const auto& diagnostic : m_diagnostics)
+    {
+        auto loc = source.GetLocation(diagnostic.span);
+        StrView severityStr = "info";
+        switch (diagnostic.severity)
+        {
+            case Severity::Info:
+                severityStr = "info";
+                break;
+            case Severity::Warning:
+                severityStr = "warning";
+                break;
+            case Severity::Error:
+                severityStr = "error";
+                break;
+        }
+
+        fmt::println(
+            stderr, "{}:{}:{}: {}: {}", baseNameWithExt, loc.line, loc.column,
+            severityStr, diagnostic.message
+        );
+
+        const usize gutterWidth = fmt::formatted_size("{}", loc.line);
+        const usize colIdx = (loc.column > 0) ? loc.column - 1 : 0;
+        const usize maxLen =
+            (colIdx < loc.text.size()) ? (loc.text.size() - colIdx) : 0;
+        const usize underlineLen =
+            std::max<usize>(1, std::min<usize>(diagnostic.span.length, maxLen));
+
+        const usize prefixLen = std::min(colIdx, loc.text.size());
+        Str indent;
+        indent.reserve(prefixLen);
+        for (usize i = 0; i < prefixLen; ++i)
+        {
+            indent.push_back(loc.text[i] == '\t' ? '\t' : ' ');
+        }
+
+        const Str caret = "^" + Str(underlineLen - 1, '~');
+
+        fmt::println(stderr, " {:>{}} | {}", loc.line, gutterWidth, loc.text);
+        fmt::println(stderr, " {:>{}} | {}{}", "", gutterWidth, indent, caret);
+    }
+}
+
+void DiagnosticEngine::Report(Severity severity, SourceSpan span, Str message)
+{
+    m_diagnostics.emplace_back(severity, span, std::move(message));
+    if (severity == Severity::Error)
+    {
+        m_hasErrors = true;
+    }
+}

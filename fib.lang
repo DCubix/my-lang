@@ -1,0 +1,18 @@
+let start = clock()
+
+// fibonacci
+fn fib(n) {
+    if (n <= 1) { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+let res = fib(25)
+let elapsed = clock() - start
+
+print("fib(25) = {res} in {elapsed}s")
+
+print(type(42), type("hi"), type(nil), type(fib), type(print))
+print(len("hello"))
+
+let p = print
+p("first class native functions")

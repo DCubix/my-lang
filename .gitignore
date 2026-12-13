@@ -1,0 +1,11 @@
+# Build artifacts
+build/
+.xmake/
+compile_commands.json
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

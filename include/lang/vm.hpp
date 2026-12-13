@@ -1,0 +1,79 @@
+#pragma once
+
+#include "diagnostic.hpp"
+#include "function.hpp"
+
+#include <unordered_map>
+
+static constexpr usize kMaxFrames = 256;
+
+enum class InterpretResult
+{
+    Ok,
+    CompileError,
+    RuntimeError,
+};
+
+struct CallFrame
+{
+    std::shared_ptr<Closure> closure;
+    usize ip{ 0 };
+    // index in the call stack where this function's values start
+    usize stackBase{ 0 };
+};
+
+class VM
+{
+public:
+    explicit VM(DiagnosticEngine& diagnostics);
+
+    InterpretResult Interpret(std::shared_ptr<Function> script);
+    void SetTrace(bool enabled) { m_trace = enabled; }
+
+private:
+    DiagnosticEngine& m_diagnostics;
+    Vec<Value> m_stack{};
+    bool m_trace{ false };
+
+    Vec<CallFrame> m_frames{};
+    Vec<std::shared_ptr<Upvalue>> m_openUpvalues{};
+    std::unordered_map<Str, Value> m_globals{};
+
+    void Push(Value value);
+    void PushI64(i64 i);
+    Value Pop();
+    const Value& Peek(usize offset = 0) const;
+
+    InterpretResult RuntimeError(usize opOffset, StrView message);
+
+    CallFrame& CurrentFrame() { return m_frames.back(); }
+    const CallFrame& CurrentFrame() const { return m_frames.back(); }
+
+    Chunk& CurrentChunk()
+    {
+        return CurrentFrame().closure->GetFunction()->GetChunk();
+    }
+    const Chunk& CurrentChunk() const
+    {
+        return CurrentFrame().closure->GetFunction()->GetChunk();
+    }
+    const Vec<Value>& ChunkConstants() const
+    {
+        return CurrentChunk().GetConstants();
+    }
+
+    usize IP() const { return CurrentFrame().ip; }
+    usize StackBase() const { return CurrentFrame().stackBase; }
+    usize& IP() { return CurrentFrame().ip; }
+    usize& StackBase() { return CurrentFrame().stackBase; }
+
+    u8 ReadByte() { return CurrentChunk().ReadByte(IP()++); }
+    u16 ReadU16();
+
+    void DefineNative(Str name, Opt<u8> arity, NativeCallback callback);
+
+    std::shared_ptr<Upvalue> CaptureUpvalue(usize stackIndex);
+    void CloseUpvalues(usize lastStackIndex);
+
+    InterpretResult Run();
+};

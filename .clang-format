@@ -1,0 +1,17 @@
+BasedOnStyle: LLVM
+ColumnLimit: 80
+IndentWidth: 4
+BreakBeforeBraces: Allman
+IndentCaseLabels: true
+Cpp11BracedListStyle: false
+BreakArrays: true
+SortIncludes: Never
+AlwaysBreakTemplateDeclarations: Yes
+NamespaceIndentation: None
+AccessModifierOffset: -4
+BinPackArguments: true
+AlignAfterOpenBracket: BlockIndent
+PointerAlignment: Left
+AlwaysBreakAfterDefinitionReturnType: None
+PenaltyReturnTypeOnItsOwnLine: 600
+InsertNewlineAtEOF: true

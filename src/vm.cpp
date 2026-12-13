@@ -1,0 +1,581 @@
+#include "lang/vm.hpp"
+
+#include <cassert>
+#include <cmath>
+#include <iostream>
+#include <chrono>
+
+VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
+{
+    DefineNative(
+        "print", std::nullopt,
+        [](auto args)
+        {
+            for (usize i = 0; i < args.size(); i++)
+            {
+                auto v = args[i];
+                std::cout << FormatValue(v);
+                if (i < args.size() - 1)
+                    std::cout << " ";
+            }
+            std::cout << std::endl;
+            return std::monostate{};
+        }
+    );
+
+    DefineNative(
+        "clock", 0,
+        [](auto)
+        {
+            auto now = std::chrono::steady_clock::now().time_since_epoch();
+            return std::chrono::duration<f64>(now).count();
+        }
+    );
+
+    DefineNative(
+        "len", 1,
+        [](auto args) -> std::expected<Value, Str>
+        {
+            const Value& v = args[0];
+            if (IsString(v))
+                return static_cast<f64>(AsString(v).size());
+            return std::unexpected(Str{ "len() expects a string" });
+        }
+    );
+
+    DefineNative(
+        "type", 1, [](auto args)
+        { return MakeObject<String>(Str{ ValueTypeName(args[0]) }); }
+    );
+}
+
+void VM::Push(Value value) { m_stack.push_back(std::move(value)); }
+
+void VM::PushI64(i64 i) { Push(static_cast<f64>(i)); }
+
+Value VM::Pop()
+{
+    assert(!m_stack.empty());
+    auto v = std::move(m_stack.back());
+    m_stack.pop_back();
+    return v;
+}
+
+const Value& VM::Peek(usize offset) const
+{
+    assert(offset < m_stack.size());
+    return m_stack[m_stack.size() - 1 - offset];
+}
+
+u16 VM::ReadU16()
+{
+    u16 value = CurrentChunk().ReadU16(IP());
+    IP() += 2;
+    return value;
+}
+
+InterpretResult VM::RuntimeError(usize opOffset, StrView message)
+{
+    m_diagnostics.Error(CurrentChunk().GetSpan(opOffset), "{}", message);
+    m_stack.clear();
+    m_frames.clear();
+    m_openUpvalues.clear();
+    return InterpretResult::RuntimeError;
+}
+
+InterpretResult VM::Interpret(std::shared_ptr<Function> script)
+{
+    assert(script != nullptr);
+    m_frames.clear();
+    m_stack.clear();
+    m_openUpvalues.clear();
+
+    auto closure = std::make_shared<Closure>(std::move(script));
+
+    m_stack.push_back(closure);
+    m_frames.push_back({ .closure = std::move(closure), .stackBase = 0 });
+
+    auto result = Run();
+    m_frames.clear();
+    return result;
+}
+
+InterpretResult VM::Run()
+{
+    while (IP() < CurrentChunk().GetSize())
+    {
+        usize opOffset = IP();
+        Op op = static_cast<Op>(ReadByte());
+
+        if (m_trace)
+        {
+            // dump stack and ip
+            fmt::print("Stack: ");
+            for (const auto& v : m_stack)
+                fmt::print("{} ", FormatValue(v));
+            fmt::println("\nIP: {}", IP());
+            CurrentChunk().DisassembleInstruction(opOffset);
+        }
+
+        switch (op)
+        {
+            case Op::Constant:
+                Push(ChunkConstants()[ReadU16()]);
+                break;
+            case Op::Nil:
+                Push(std::monostate{});
+                break;
+            case Op::True:
+                Push(true);
+                break;
+            case Op::False:
+                Push(false);
+                break;
+            case Op::Negate:
+                if (!IsNumber(Peek()))
+                    return RuntimeError(opOffset, "Operand must be a number");
+                Push(-AsNumber(Pop()));
+                break;
+            case Op::Not:
+                Push(!IsTruthy(Pop()));
+                break;
+            case Op::ToBool:
+                Push(IsTruthy(Pop()));
+                break;
+            // Binary arithmetic
+            case Op::Add:
+            {
+                auto rawRhs = Pop();
+                auto rawLhs = Pop();
+                if (IsNumber(rawRhs) && IsNumber(rawLhs))
+                {
+                    Push(AsNumber(rawLhs) + AsNumber(rawRhs));
+                }
+                else if (IsString(rawRhs) && IsString(rawLhs))
+                {
+                    auto result = AsString(rawLhs) + AsString(rawRhs);
+                    Push(MakeObject<String>(std::move(result)));
+                }
+                else
+                {
+                    return RuntimeError(
+                        opOffset, "Operands must be numbers or strings"
+                    );
+                }
+            }
+            break;
+            case Op::Sub:
+            case Op::Mul:
+            case Op::Div:
+            case Op::Mod:
+            case Op::BitAnd:
+            case Op::BitOr:
+            case Op::BitXor:
+            case Op::BitShiftLeft:
+            case Op::BitShiftRight:
+                if (!IsNumber(Peek(0)) || !IsNumber(Peek(1)))
+                    return RuntimeError(opOffset, "Operands must be numbers");
+
+                {
+                    auto rhs = AsNumber(Pop());
+                    auto lhs = AsNumber(Pop());
+                    switch (op)
+                    {
+                        case Op::Sub:
+                            Push(lhs - rhs);
+                            break;
+                        case Op::Mul:
+                            Push(lhs * rhs);
+                            break;
+                        case Op::Div:
+                            if (rhs == 0.0)
+                                return RuntimeError(
+                                    opOffset, "Division by zero"
+                                );
+                            Push(lhs / rhs);
+                            break;
+                        case Op::Mod:
+                            if (rhs == 0.0)
+                                return RuntimeError(opOffset, "Modulo by zero");
+                            Push(std::fmod(lhs, rhs));
+                            break;
+                        case Op::BitAnd:
+                            PushI64(
+                                static_cast<i64>(lhs) & static_cast<i64>(rhs)
+                            );
+                            break;
+                        case Op::BitOr:
+                            PushI64(
+                                static_cast<i64>(lhs) | static_cast<i64>(rhs)
+                            );
+                            break;
+                        case Op::BitXor:
+                            PushI64(
+                                static_cast<i64>(lhs) ^ static_cast<i64>(rhs)
+                            );
+                            break;
+                        case Op::BitShiftLeft:
+                        {
+                            auto shift = static_cast<i64>(rhs);
+                            if (shift < 0 || shift >= 64)
+                                return RuntimeError(
+                                    opOffset,
+                                    "Shift amount must be between 0 and 63"
+                                );
+                            PushI64(static_cast<i64>(lhs) << shift);
+                        }
+                        break;
+                        case Op::BitShiftRight:
+                        {
+                            auto shift = static_cast<i64>(rhs);
+                            if (shift < 0 || shift >= 64)
+                                return RuntimeError(
+                                    opOffset,
+                                    "Shift amount must be between 0 and 63"
+                                );
+                            PushI64(static_cast<i64>(lhs) >> shift);
+                        }
+                        break;
+                        default:
+                            break;
+                    }
+                }
+                break;
+            case Op::BitNot:
+                if (!IsNumber(Peek()))
+                    return RuntimeError(opOffset, "Operand must be a number");
+                PushI64(~static_cast<i64>(AsNumber(Pop())));
+                break;
+            // Comparisons
+            case Op::Eq:
+            {
+                auto rhs = Pop();
+                auto lhs = Pop();
+                Push(ValueEqual(lhs, rhs));
+            }
+            break;
+            case Op::Neq:
+            {
+                auto rhs = Pop();
+                auto lhs = Pop();
+                Push(!ValueEqual(lhs, rhs));
+            }
+            break;
+            // case Op::And:
+            // {
+            //     auto rhs = Pop();
+            //     auto lhs = Pop();
+            //     Push(IsTruthy(lhs) && IsTruthy(rhs));
+            // }
+            // break;
+            // case Op::Or:
+            // {
+            //     auto rhs = Pop();
+            //     auto lhs = Pop();
+            //     Push(IsTruthy(lhs) || IsTruthy(rhs));
+            // }
+            // break;
+            case Op::Gt:
+            case Op::Lt:
+            case Op::Ge:
+            case Op::Le:
+                if (!IsNumber(Peek(0)) || !IsNumber(Peek(1)))
+                    return RuntimeError(opOffset, "Operands must be numbers");
+                {
+                    auto rhs = AsNumber(Pop());
+                    auto lhs = AsNumber(Pop());
+                    switch (op)
+                    {
+                        case Op::Gt:
+                            Push(lhs > rhs);
+                            break;
+                        case Op::Lt:
+                            Push(lhs < rhs);
+                            break;
+                        case Op::Ge:
+                            Push(lhs >= rhs);
+                            break;
+                        case Op::Le:
+                            Push(lhs <= rhs);
+                            break;
+                        default:
+                            break;
+                    }
+                }
+                break;
+            // Control flow
+            case Op::Jump:
+            {
+                auto offset = ReadU16();
+                IP() += offset;
+            }
+            break;
+            case Op::JumpIfFalse:
+            {
+                auto offset = ReadU16();
+                if (!IsTruthy(Pop()))
+                    IP() += offset;
+            }
+            break;
+            case Op::JumpIfTrue:
+            {
+                auto offset = ReadU16();
+                if (IsTruthy(Pop()))
+                    IP() += offset;
+            }
+            break;
+            case Op::JumpIfNotNil:
+            {
+                auto offset = ReadU16();
+                if (!IsNil(Peek(0)))
+                    IP() += offset;
+            }
+            break;
+            case Op::BuildString:
+            {
+                u16 count = ReadU16();
+                Str out{};
+
+                assert(m_stack.size() >= count);
+
+                for (u16 i = 0; i < count; i++)
+                {
+                    const auto& value = Peek(count - 1 - i);
+                    out += FormatValue(value);
+                }
+                m_stack.resize(m_stack.size() - count);
+
+                Push(MakeObject<String>(std::move(out)));
+            }
+            break;
+            case Op::DefineGlobal:
+            {
+                auto name = AsString(ChunkConstants()[ReadU16()]);
+                m_globals[name] = Pop();
+            }
+            break;
+            case Op::GetGlobal:
+            {
+                auto name = AsString(ChunkConstants()[ReadU16()]);
+                auto it = m_globals.find(name);
+                if (it == m_globals.end())
+                    return RuntimeError(opOffset, "Undefined variable");
+                Push(it->second);
+            }
+            break;
+            case Op::SetGlobal:
+            {
+                auto name = AsString(ChunkConstants()[ReadU16()]);
+                auto it = m_globals.find(name);
+                if (it == m_globals.end())
+                    return RuntimeError(opOffset, "Undefined variable");
+                it->second = Peek(0); // leave value on the stack
+            }
+            break;
+            case Op::GetLocal:
+            {
+                u16 slot = ReadU16() + StackBase();
+                assert(slot < m_stack.size());
+                Push(m_stack[slot]);
+            }
+            break;
+            case Op::SetLocal:
+            {
+                u16 slot = ReadU16() + StackBase();
+                assert(slot < m_stack.size());
+                m_stack[slot] = Peek(0);
+            }
+            break;
+            case Op::Loop:
+            {
+                auto offset = ReadU16();
+                IP() -= offset;
+            }
+            break;
+            case Op::Closure:
+            {
+                auto fn = std::static_pointer_cast<Function>(
+                    AsObject(ChunkConstants()[ReadU16()])
+                );
+                auto closure = std::make_shared<Closure>(fn);
+                for (int i = 0; i < fn->GetUpvalueCount(); i++)
+                {
+                    bool isLocal = ReadByte() != 0;
+                    u16 index = ReadU16();
+                    if (isLocal)
+                    {
+                        closure->GetUpvalues().push_back(
+                            CaptureUpvalue(StackBase() + index)
+                        );
+                    }
+                    else
+                    {
+                        closure->GetUpvalues().push_back(
+                            CurrentFrame().closure->GetUpvalues()[index]
+                        );
+                    }
+                }
+                Push(std::move(closure));
+            }
+            break;
+            case Op::GetUpvalue:
+            {
+                u16 slot = ReadU16();
+                const auto& uv = CurrentFrame().closure->GetUpvalues()[slot];
+                Push(
+                    uv->IsClosed() ? uv->GetClosed()
+                                   : m_stack[uv->GetStackIndex()]
+                );
+            }
+            break;
+            case Op::SetUpvalue:
+            {
+                u16 slot = ReadU16();
+                const auto& uv = CurrentFrame().closure->GetUpvalues()[slot];
+                if (uv->IsClosed())
+                {
+                    uv->SetClosed(Peek(0));
+                }
+                else
+                {
+                    m_stack[uv->GetStackIndex()] = Peek(0);
+                }
+            }
+            break;
+            case Op::CloseUpvalue:
+            {
+                CloseUpvalues(m_stack.size() - 1);
+                Pop();
+            }
+            break;
+            case Op::Call:
+            {
+                u8 argCount = ReadByte();
+                const Value& callee = Peek(argCount);
+                if (!IsClosure(callee))
+                {
+                    if (!IsNative(callee))
+                    {
+                        return RuntimeError(
+                            opOffset,
+                            "Attempted to call something that's not a function"
+                        );
+                    }
+
+                    // runs a native fn
+                    const auto& native = AsObject(callee)->As<NativeFunction>();
+                    if (native.GetArity() && argCount != *native.GetArity())
+                    {
+                        return RuntimeError(
+                            opOffset,
+                            fmt::format(
+                                "'{}' expects {} arguments but got {}",
+                                native.GetName(), *native.GetArity(), argCount
+                            )
+                        );
+                    }
+
+                    std::span<const Value> args{
+                        m_stack.data() + (m_stack.size() - argCount),
+                        argCount,
+                    };
+                    auto result = native.Call(args);
+                    if (!result)
+                    {
+                        return RuntimeError(opOffset, result.error());
+                    }
+
+                    m_stack.resize(m_stack.size() - argCount - 1);
+                    Push(std::move(*result));
+
+                    continue;
+                }
+
+                auto closure =
+                    std::static_pointer_cast<Closure>(AsObject(callee));
+                const auto& fn = closure->GetFunction();
+                if (argCount != fn->GetArity())
+                    return RuntimeError(
+                        opOffset, fmt::format(
+                                      "'{}' expects {} arguments but got {}",
+                                      fn->GetName(), fn->GetArity(), argCount
+                                  )
+                    );
+
+                if (m_frames.size() >= kMaxFrames)
+                    return RuntimeError(opOffset, "Stack overflow");
+
+                m_frames.push_back({
+                    .closure = std::move(closure),
+                    .ip = 0,
+                    .stackBase = m_stack.size() - argCount - 1,
+                });
+            }
+            break;
+            case Op::Return:
+            {
+                auto result = Pop();
+                usize base = StackBase();
+
+                CloseUpvalues(base);
+
+                m_frames.pop_back();
+
+                if (m_frames.empty())
+                {
+                    m_stack.clear();
+                    return InterpretResult::Ok;
+                }
+
+                m_stack.resize(base);
+                Push(std::move(result));
+            }
+            break;
+            // Stack and I/O
+            case Op::Pop:
+                Pop();
+                break;
+            case Op::Print:
+                fmt::println("{}", FormatValue(Pop()));
+                break;
+        }
+    }
+    return InterpretResult::Ok;
+}
+
+void VM::DefineNative(Str name, Opt<u8> arity, NativeCallback callback)
+{
+    m_globals[std::move(name)] =
+        MakeObject<NativeFunction>(name, std::move(callback), arity);
+}
+
+std::shared_ptr<Upvalue> VM::CaptureUpvalue(usize stackIndex)
+{
+    for (auto& upvalue : m_openUpvalues)
+    {
+        if (upvalue->GetStackIndex() == stackIndex)
+        {
+            return upvalue;
+        }
+    }
+
+    auto uv = std::make_shared<Upvalue>(stackIndex);
+    m_openUpvalues.push_back(std::move(uv));
+    return m_openUpvalues.back();
+}
+
+void VM::CloseUpvalues(usize lastStackIndex)
+{
+    for (auto& uv : m_openUpvalues)
+    {
+        if (uv->GetStackIndex() >= lastStackIndex)
+        {
+            uv->Close(m_stack[uv->GetStackIndex()]);
+        }
+    }
+
+    std::erase_if(
+        m_openUpvalues,
+        [&](auto& uv) { return uv->GetStackIndex() >= lastStackIndex; }
+    );
+}

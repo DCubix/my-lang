@@ -1,0 +1,57 @@
+#pragma once
+
+#include "aliasing.hpp"
+#include "object.hpp"
+
+#include <variant>
+
+using Value = std::variant<std::monostate, bool, f64, ObjectPtr>;
+
+inline bool AsBool(const Value& v) { return std::get<bool>(v); }
+inline f64 AsNumber(const Value& v) { return std::get<f64>(v); }
+inline const ObjectPtr& AsObject(const Value& v)
+{
+    return std::get<ObjectPtr>(v);
+}
+
+inline bool IsNil(const Value& v)
+{
+    return std::holds_alternative<std::monostate>(v);
+}
+bool IsTruthy(const Value& v);
+inline bool IsBool(const Value& v) { return std::holds_alternative<bool>(v); }
+inline bool IsNumber(const Value& v) { return std::holds_alternative<f64>(v); }
+inline bool IsObject(const Value& v)
+{
+    return std::holds_alternative<ObjectPtr>(v);
+}
+inline bool IsObjectType(const Value& v, ObjectType type)
+{
+    return IsObject(v) && AsObject(v)->GetType() == type;
+}
+inline bool IsString(const Value& v)
+{
+    return IsObjectType(v, ObjectType::String);
+}
+inline bool IsFunction(const Value& v)
+{
+    return IsObjectType(v, ObjectType::Function);
+}
+inline bool IsNative(const Value& v)
+{
+    return IsObjectType(v, ObjectType::Native);
+}
+inline bool IsClosure(const Value& v)
+{
+    return IsObjectType(v, ObjectType::Closure);
+}
+inline bool IsUpvalue(const Value& v)
+{
+    return IsObjectType(v, ObjectType::Upvalue);
+}
+
+const Str& AsString(const Value& v);
+
+bool ValueEqual(const Value& a, const Value& b);
+StrView ValueTypeName(const Value& v);
+Str FormatValue(const Value& v);
