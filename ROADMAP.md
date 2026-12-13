@@ -17,7 +17,7 @@ A dynamically typed scripting language implemented in **C++23** using a **Byteco
 - [x] **Declarations:** `let` (mutable), `const` (immutable binding), `fn` for functions — *Why:* Distinguishing `let` and `const` catches accidental reassignments at compile time.
 - [x] **Numbers & truthiness:** Unified 64-bit `double` (`f64`); Python-style falsy values (`false`, `nil`, `0`, `""`, empty collections) — *Why:* One numeric type simplifies VM arithmetic while keeping truthiness ergonomic in conditions.
 - [x] **Strings:** `'...'` and `"..."` with escapes and `{expr}` interpolation — *Why:* First-class interpolation avoids tedious manual string concatenation.
-- [x] **Operators & OOP:** `&&`, `||`, `!`, `??`, bitwise ops; `class` with `init`, `this`, `super` — *Why:* Covers both low-level scripting ergonomics and structured object modeling.
+- [x] **Operators & Structs:** `&&`, `||`, `!`, `??`, bitwise ops; simple `struct` data types with named fields (no classes/OOP, no exceptions) — *Why:* Covers low-level scripting ergonomics and simple structured data without OOP or exception-unwinding complexity.
 - [x] **Control flow:** Unified `for` loop (no `while`): `for { }`, `for (cond)`, `for (let i in 0..n)`, `for (let x in collection)` — *Why:* One loop keyword keeps the grammar compact while still supporting every loop pattern cleanly.
 
 ```js
@@ -31,15 +31,13 @@ fn greet(name) {
     return "{greeting}, {name}!"
 }
 
-class Counter {
-    init(start) {
-        this.count = start ?? 0
-    }
+struct Counter {
+    count
+}
 
-    inc() {
-        this.count += 1
-        return this.count
-    }
+fn inc(c) {
+    c.count += 1
+    return c.count
 }
 ```
 
@@ -144,7 +142,7 @@ class Counter {
 - [ ] **Wire `map[key]` / `map[key] = val` and map methods:** Reuse `Op::GetIndex` / `Op::SetIndex` for `Map` and add `.has(k)`, `.remove(k)`, `.keys()`, `.len()` — *Why:* Uniform `[]` syntax works identically across lists and maps.
 
 ### Microtask 6.3: String Methods & Method Calls
-- [ ] **Support built-in method dispatch on `String`, `List`, and `Map`:** Handle `.method(args)` calls cleanly (either via `Op::Invoke` or bound native helpers) — *Why:* Prepares the property/method call syntax before full user-defined classes arrive in Phase 7.
+- [ ] **Support built-in method dispatch on `String`, `List`, and `Map`:** Handle `.method(args)` calls cleanly (either via `Op::Invoke` or bound native helpers) — *Why:* Prepares `.` member access syntax before user-defined structs arrive in Phase 7.
 - [ ] **Add core string utilities:** `.len()`, `.contains()`, `.find()`, `.split()`, `.join()`, `.trim()`, and substring/indexing — *Why:* Covers everyday text parsing and formatting tasks.
 
 ### Microtask 6.4: Collection Iteration (`for (let x in collection)`)
@@ -155,69 +153,73 @@ class Counter {
 
 ---
 
-## Phase 7: Classes & OOP
+## Phase 7: Structs
 
-### Microtask 7.1: Classes, Instances & Dynamic Fields
-- [ ] **Add `Class` and `Instance` objects:** `Class` holds a name and method table; `Instance` holds a `Class` pointer and field hash map (`Str -> Value`) — *Why:* Separating blueprint (`Class`) from per-object state (`Instance`) avoids duplicating methods on every instance.
-- [ ] **Compile `class Name { ... }` (`Op::Class`) and instantiate via `Op::Call`:** Calling a `Class` allocates and returns an `Instance` — *Why:* Reuses function-call syntax (`Counter(0)`) for object construction.
-- [ ] **Implement `Op::GetProperty` and `Op::SetProperty`:** Parse `.field` and `.field = val` at `Precedence::Call` — *Why:* Allows dynamic fields like `this.count = 0` to be created and mutated on instances at runtime.
+### Microtask 7.1: Struct Declarations & Instantiation
+- [ ] **Add `StructType` and `StructInstance` objects:** `StructType` holds a name and declared field names/layout; `StructInstance` holds a `StructType` pointer and field values — *Why:* Keeping structs as plain data records (no methods, inheritance, `this`, or `super`) keeps the object model simple, predictable, and C-like.
+- [ ] **Compile `struct Name { field1, field2 }` (`Op::Struct`) and instantiate via `Op::Call`:** Calling a `StructType` (e.g., `Point(1, 2)` or default-initializing fields to `nil`) allocates and returns a `StructInstance` — *Why:* Reuses function-call syntax for struct construction without adding a `new` keyword.
 
-### Microtask 7.2: Methods, `this`, and `init` Constructors
-- [ ] **Add `BoundMethod` object and `Op::Method`:** Compile method bodies inside `class`, attach them to `Class` via `Op::Method`, and return a `BoundMethod(receiver, closure)` when `GetProperty` finds a method — *Why:* Storing `obj.inc` in a variable must remember which `obj` (`this`) it came from when called later.
-- [ ] **Bind `this` in slot `0`:** In method compilers, name local slot `0` `"this"` (instead of `""`), and push the receiver into slot `0` when invoking `BoundMethod` — *Why:* Putting `this` in slot `0` makes `this` work automatically with closures and upvalues without special lookup rules.
-- [ ] **Handle `init` constructors:** When calling a `Class`, automatically invoke `init` if defined (passing arguments), and make `init` always return `this` — *Why:* Ensures `Counter(start)` evaluates to the new instance even without an explicit `return this`.
+### Microtask 7.2: Field Access & Mutation
+- [ ] **Implement `Op::GetProperty` and `Op::SetProperty`:** Parse `.field` and `.field = val` (including compound assignments like `c.count += 1`) at `Precedence::Call` — *Why:* Enables reading and mutating named struct fields directly with clean runtime validation for unknown fields.
+- [ ] **Formatting, equality & `type()` support:** Format struct instances cleanly (e.g., `Point { x: 1, y: 2 }`) and report struct names cleanly in diagnostics — *Why:* Makes debugging and printing structured data ergonomic in scripts and the REPL.
 
-### Microtask 7.3: Inheritance & `super`
-- [ ] **Parse superclass (`class Sub : Base`) and emit `Op::Inherit`:** Validate that the superclass is a `Class` at runtime and copy/link its methods into the subclass — *Why:* Copying or linking base methods lets subclasses override selectively while inheriting everything else.
-- [ ] **Capture `super` as an upvalue in subclass compilers:** Wrap subclass method compilation in an artificial scope holding `"super"` — *Why:* Using an upvalue guarantees `super.foo()` resolves against the class where the method was written, even across 3+ levels of inheritance.
-- [ ] **Implement `super.method(...)` (`Op::GetSuper`):** Look up the method on the `super` class while binding `this` from slot `0` — *Why:* `super` changes *which class* supplies the method, while `this` stays the current receiver instance.
-
-- **Runnable Milestone:** Full OOP scripts (including the `Counter` example in Phase 0.5 and class inheritance).
+- **Runnable Milestone:** Data-modeling scripts using simple structs (e.g., `Point`, `Counter`, linked nodes) passed to functions and closures.
 
 ---
 
-## Phase 8: Error Handling & Modules
+## Phase 8: Error Reporting, Modules & Standard Library
 
 ### Microtask 8.1: Full Call-Stack Traces
-- [ ] **Print multi-frame stack traces in `VM::RuntimeError`:** Walk `m_frames` from top to bottom, printing each function name and `Chunk::GetSpan(ip)` source line — *Why:* Knowing the full call chain pinpoints which caller passed bad data into a helper.
+- [ ] **Print multi-frame stack traces in `VM::RuntimeError`:** Walk `m_frames` from top to bottom, printing each function name and `Chunk::GetSpan(ip)` source line — *Why:* Without exceptions (C-style error handling), clear multi-frame stack traces are essential to pinpoint which caller passed bad data into a helper.
 
-### Microtask 8.2: Exceptions (`try` / `catch` / `throw`)
-- [ ] **Store `ExceptionHandler` metadata on `Function`/`Chunk`:** Record `tryStart`, `tryEnd`, `catchTarget`, and relative stack depth per `try`/`catch` block — *Why:* A side table adds zero runtime cost when no exception is thrown.
-- [ ] **Implement `Op::Throw` and frame unwinding:** Walk frames top-down for a matching handler covering `ip`, close open upvalues above the handler's stack depth, pop unwound frames/locals, push the thrown value for `catch (err)`, and jump to `catchTarget` — *Why:* Unwinding without closing upvalues or restoring stack height would corrupt closures and stack slots after recovery.
-
-### Microtask 8.3: Modules & `import`
+### Microtask 8.2: Modules & `import`
 - [ ] **Path resolution & module cache in `VM`:** Resolve relative paths (and stdlib names) canonically and cache loaded module export maps — *Why:* Caching guarantees each module executes once even if imported by multiple files.
 - [ ] **Compile and execute `import` statements:** Run imported files in isolated module scopes/frames and bind exported symbols into the importer — *Why:* Prevents top-level names from one file from silently colliding with another file's globals.
 
-### Microtask 8.4: Standard Library Modules
+### Microtask 8.3: Standard Library Modules
 - [ ] **`math` module:** `sin`, `cos`, `sqrt`, `floor`, `ceil`, `round`, `abs`, `random`, `pi` — *Why:* Exposes `<cmath>` and `<random>` cleanly via native functions.
 - [ ] **`io` module:** `readFile`, `writeFile`, `readLine` — *Why:* Lets scripts process files and interactive input.
 - [ ] **`sys` module:** `args`, `env`, `exit`, `clock` — *Why:* Connects scripts to CLI arguments and environment variables.
 
-- **Runnable Milestone:** Multi-file projects with error recovery, file I/O, and standard library modules.
+- **Runnable Milestone:** Multi-file projects with full stack traces, file I/O, and standard library modules.
 
 ---
 
-## Phase 9: Testing, Polish & Optimization
+## Phase 9: Foreign Function Interface (FFI)
 
-### Microtask 9.1: Automated Test Suite
-- [ ] **Add unit tests (e.g., Catch2 via Xmake):** Write targeted tests for `Lexer`, `Compiler` error recovery, `Chunk` patching, and `VM` stack/RC invariants — *Why:* Automated tests catch subtle regressions immediately as the language grows.
-- [ ] **Add end-to-end `.lang` fixture runner:** Execute sample `.lang` scripts and assert expected stdout and diagnostic output (`xmake test`) — *Why:* Verifies the entire compiler + VM pipeline end-to-end.
+### Microtask 9.1: Dynamic Library Loading
+- [ ] **Add `Library` / `NativeSymbol` objects backed by `dlopen` / `dlsym` / `dlclose`:** Load shared libraries (`.so` / `.dylib` / `.dll`) at runtime and look up C symbol addresses with RC-managed handle lifetimes — *Why:* Letting scripts load native shared libraries unlocks existing C libraries without recompiling the VM.
 
-### Microtask 9.2: CLI & REPL Polish
-- [ ] **Multi-line REPL input:** Track unclosed `{`, `(`, `[` across REPL lines before compiling — *Why:* Lets users write multi-line functions, loops, and classes directly in the REPL.
+### Microtask 9.2: C Type Marshalling & Foreign Calls
+- [ ] **Define C type descriptors & value marshalling:** Map between `Value` (`f64`, `bool`, `nil`, `String`, raw `Pointer` handle) and C ABI types (`i32`, `i64`, `f64`, `cstr`, `ptr`, `void`) — *Why:* Dynamically typed VM values must be converted safely to and from the C ABI before jumping into native code.
+- [ ] **Invoke foreign C functions (via `libffi` or typed trampolines):** Bind loaded C symbols as callable foreign functions with signature validation — *Why:* Enables calling arbitrary C functions directly from scripts using standard call syntax.
+
+### Microtask 9.3: C Structs & Buffers (Optional)
+- [ ] **Expose raw memory buffers and C-layout struct views:** Support allocating/reading/writing byte buffers and mapping C struct layouts — *Why:* Allows interoperating with C APIs that pass pointers to structs or byte arrays.
+
+- **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or a custom `.so` directly from `.lang` scripts.
+
+---
+
+## Phase 10: Testing, Polish & Optimization
+
+### Microtask 10.1: Automated Test Suite (Ongoing)
+- [x] **Set up automated test suite (`tests/` + `xmake test`):** Unit tests for `Lexer`, `Compiler`, `Chunk`, and `VM`, plus end-to-end `.lang` fixture scripts covering Phases 1–5 — *Why:* Automated tests catch subtle regressions immediately as the language grows, and are expanded after every verified microtask.
+
+### Microtask 10.2: CLI & REPL Polish
+- [ ] **Multi-line REPL input:** Track unclosed `{`, `(`, `[` across REPL lines before compiling — *Why:* Lets users write multi-line functions, loops, and structs directly in the REPL.
 - [ ] **Diagnostic & inspection polish:** Refine error spans, `--disasm`, and `--trace` output — *Why:* Keeps the compiler and VM great tools for learning and debugging.
 
-### Microtask 9.3: VM Performance Explorations (Optional)
+### Microtask 10.3: VM Performance Explorations (Optional)
 - [ ] **Benchmark & profile baseline scripts:** Measure execution time on recursive and loop-heavy benchmarks before changing anything — *Why:* Guessing bottlenecks leads to wasted complexity; profiling reveals where time actually goes.
 - [ ] **Explore NaN-boxing `Value` or constant folding:** Shrink `Value` from `std::variant` to 64 bits and/or fold constant expressions at compile time — *Why:* Demonstrates classic interpreter optimization techniques and their C++ trade-offs.
 
-- **Runnable Milestone:** Automated test suite (`xmake test`) and polished CLI/REPL experience.
+- **Runnable Milestone:** Comprehensive automated test suite (`xmake test`) and polished CLI/REPL experience.
 
 ---
 
 ## Future Work
 - **Async / Concurrency:** Promises/Futures (`async` / `await`) and an event loop — *Why:* Enables non-blocking I/O without exposing raw OS threads to scripts.
 - **RC Cycle Handling:** Weak references (`weak`) or a cycle collector for cyclic closures/objects — *Why:* Pure reference counting cannot free reference cycles (e.g., `a.next = b; b.next = a`) on its own.
-- **Deterministic Cleanup:** `defer` statement for scope-exit resource cleanup — *Why:* Guarantees cleanup runs on every exit path (`return`, `break`, `throw`) right at the point of acquisition.
+- **Deterministic Cleanup:** `defer` statement for scope-exit resource cleanup — *Why:* Guarantees cleanup runs on every exit path (`return`, `break`) right at the point of acquisition.
 - **Tooling:** Language server (LSP) or bytecode serializer (`.bc` compiled files) — *Why:* Adds editor diagnostics/autocomplete and skips recompiling unchanged scripts.

@@ -15,6 +15,8 @@
   - Check correctness, edge cases (stack balance, uninitialized locals, jump offset math, nested scopes/loops).
   - Check lifetime and RC safety (`ObjectPtr` ownership, potential reference cycles, `StrView` / `SourceSpan` lifetimes).
   - Check adherence to the project's style, aliasing, and naming rules.
+- **After every check, review, and verification step:**
+  - Write automated tests in `tests/` covering the newly verified behavior and edge cases (both positive cases and expected compile/runtime error cases), and run the test suite (`xmake test`) to confirm all tests pass.
 
 ---
 
@@ -34,11 +36,12 @@
 - **Syntax:** C-style `{ }` blocks with optional semicolons (newline-terminated statements).
 - **Comments:** `//` line comments and `/* ... */` block comments.
 - **Variables & Functions:** `let` (mutable) and `const` (immutable binding) for variables; `fn` for functions.
-- **Types & Numbers:** Dynamic typing; unified 64-bit `double` (`f64`) for all numbers, `true`/`false`, `nil`, and RC-managed objects (strings, lists, maps, functions/closures, classes/instances).
+- **Types & Numbers:** Dynamic typing; unified 64-bit `double` (`f64`) for all numbers, `true`/`false`, `nil`, and RC-managed objects (strings, lists, maps, functions/closures, structs).
 - **Strings:** Single (`'...'`) and double (`"..."`) quotes with standard escape sequences and `{expr}` string interpolation.
 - **Operators & Truthiness:** Symbolic logical operators (`&&`, `||`, `!`), null-coalescing (`??`), bitwise operators. Python-style truthiness (`false`, `nil`, `0`, `""`, and empty collections are falsy).
 - **Control Flow:** Unified `for` loop (no `while`): `for { }` (infinite), `for (cond)`, `for (let i in 0..n)` exclusive ranges, and `for (let x in collection)` (in Phase 6).
-- **OOP:** `class` declarations, `init` constructors, `this` binding, and `super` dispatch.
+- **Structs (No OOP):** Simple data-only `struct` declarations with named fields (no classes, inheritance, `this`, or `super`).
+- **Error Handling (No Exceptions):** C-style error handling — no `try`/`catch`/`throw` exceptions.
 
 ---
 
@@ -46,9 +49,11 @@
 - **Build system:** Xmake (`xmake.lua`)
   - `xmake build` — build `lang_core` and `lang`
   - `xmake run lang` — run the CLI/REPL binary
+  - `xmake test` — build and run the automated test suite (`lang_tests`)
 - **Targets:**
   - `lang_core`: static library (`include/` public headers + `src/**/*.cpp`, excluding `src/main.cpp`)
   - `lang`: binary (`src/main.cpp`, links `lang_core`)
+  - `lang_tests`: test runner binary (`tests/**.cpp`, links `lang_core`, registered with `add_tests`)
 - **Dependencies:** `fmt` and `argparse` (linked publicly on `lang_core`, available across the project).
 - **IntelliSense:** `clangd` using `build/compile_commands.json` (auto-updated by Xmake).
 
