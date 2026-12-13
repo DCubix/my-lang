@@ -4,6 +4,7 @@
 #include <cassert>
 
 #include "lang/function.hpp"
+#include "lang/collection.hpp"
 
 namespace
 {
@@ -25,6 +26,8 @@ bool IsTruthy(const Value& v)
             {
                 if (obj->IsString())
                     return !obj->As<String>().GetValue().empty();
+                if (obj->IsList())
+                    return !obj->As<List>().GetElements().empty();
                 return true;
             },
         },
@@ -80,6 +83,8 @@ StrView ValueTypeName(const Value& v)
                         return "function";
                     case ObjectType::Native:
                         return "native";
+                    case ObjectType::List:
+                        return "list";
                     default:
                         return "object";
                 }
@@ -116,6 +121,21 @@ Str FormatValue(const Value& v)
                                    ? "<native>"
                                    : fmt::format("<native fn: {}>", name);
                     }
+                    case ObjectType::List:
+                    {
+                        const auto& elements = obj->As<List>().GetElements();
+                        Str ret{};
+                        ret += "[";
+                        for (const auto& e : elements)
+                        {
+                            ret += FormatValue(e);
+                            ret += ", ";
+                        }
+                        if (!elements.empty())
+                            ret.resize(ret.size() - 2);
+                        ret += "]";
+                        return ret;
+                    }
                     default:
                         return fmt::format("object@{}", fmt::ptr(obj.get()));
                 }
@@ -129,4 +149,10 @@ const Str& AsString(const Value& v)
 {
     assert(IsString(v));
     return static_cast<const String&>(*AsObject(v)).GetValue();
+}
+
+const Vec<Value>& AsList(const Value& v)
+{
+    assert(IsList(v));
+    return static_cast<const List&>(*AsObject(v)).GetElements();
 }

@@ -49,8 +49,10 @@ inline bool IsUpvalue(const Value& v)
 {
     return IsObjectType(v, ObjectType::Upvalue);
 }
+inline bool IsList(const Value& v) { return IsObjectType(v, ObjectType::List); }
 
 const Str& AsString(const Value& v);
+const Vec<Value>& AsList(const Value& v);
 
 bool ValueEqual(const Value& a, const Value& b);
 StrView ValueTypeName(const Value& v);

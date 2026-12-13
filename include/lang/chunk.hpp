@@ -75,6 +75,9 @@ enum class Op : u8
     GetUpvalue,
     SetUpvalue,
     CloseUpvalue,
+
+    // Lists
+    BuildList,
 };
 
 class Chunk

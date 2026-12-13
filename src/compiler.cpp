@@ -193,6 +193,10 @@ static const std::unordered_map<TokenType, ParseRule> kParseRules = {
         TokenType::KwMatch,
         { &Compiler::MatchExpr, nullptr, Precedence::None },
     },
+    {
+        TokenType::LBracket,
+        { &Compiler::ListLiteral, nullptr, Precedence::None },
+    },
 };
 
 static const std::unordered_map<TokenType, Op> kCompundAssignmentOps = {
@@ -1672,4 +1676,45 @@ Opt<u16> Compiler::AddUpvalue(
         .isConst = isConst,
     });
     return static_cast<u16>(upvalues.size() - 1);
+}
+
+void Compiler::ListLiteral([[maybe_unused]] bool canAssign)
+{
+    auto bracketTok = Previous();
+
+    ConsumeAll(TokenType::Newline);
+
+    u16 count{ 0 };
+    while (!Check(TokenType::RBracket) && !IsAtEnd())
+    {
+        Expression();
+        count++;
+
+        if (count == std::numeric_limits<u16>::max())
+        {
+            Error("Too many elements in list literal");
+            CurrentStackDepth() -= count;
+            return;
+        }
+
+        CurrentStackDepth()++;
+        ConsumeAll(TokenType::Newline);
+
+        if (!Match(TokenType::Comma))
+            break;
+
+        ConsumeAll(TokenType::Newline);
+    }
+
+    Consume(TokenType::RBracket, "Expected ']' after list elements");
+    if (m_panicMode)
+    {
+        CurrentStackDepth() -= count;
+        return;
+    }
+
+    EmitOp(Op::BuildList, bracketTok.span);
+    CurrentChunk().WriteU16(count, bracketTok.span);
+
+    CurrentStackDepth() -= count;
 }

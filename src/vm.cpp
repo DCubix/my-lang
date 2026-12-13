@@ -1,4 +1,5 @@
 #include "lang/vm.hpp"
+#include "lang/collection.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -39,7 +40,9 @@ VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
             const Value& v = args[0];
             if (IsString(v))
                 return static_cast<f64>(AsString(v).size());
-            return std::unexpected(Str{ "len() expects a string" });
+            if (IsList(v))
+                return static_cast<f64>(AsList(v).size());
+            return std::unexpected(Str{ "len() expects a string or list" });
         }
     );
 
@@ -529,6 +532,21 @@ InterpretResult VM::Run()
 
                 m_stack.resize(base);
                 Push(std::move(result));
+            }
+            break;
+            case Op::BuildList:
+            {
+                auto count = ReadU16();
+                assert(m_stack.size() >= count);
+
+                Vec<Value> elements{};
+                elements.reserve(count);
+
+                for (usize i = 0; i < count; i++)
+                    elements.push_back(m_stack[m_stack.size() - count + i]);
+                m_stack.resize(m_stack.size() - count);
+
+                Push(MakeObject<List>(std::move(elements)));
             }
             break;
             // Stack and I/O

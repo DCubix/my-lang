@@ -92,6 +92,7 @@ public:
     void ContinueStatement();
     void ForStatement();
     void MatchExpr(bool canAssign);
+    void ListLiteral(bool canAssign);
 
 private:
     DiagnosticEngine& m_diagnostics;

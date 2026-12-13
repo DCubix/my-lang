@@ -11,6 +11,7 @@ enum class ObjectType : u8
     Native,
     Upvalue,
     Closure,
+    List,
 };
 
 class Object
@@ -40,6 +41,7 @@ public:
     bool IsNative() const { return m_type == ObjectType::Native; }
     bool IsClosure() const { return m_type == ObjectType::Closure; }
     bool IsUpvalue() const { return m_type == ObjectType::Upvalue; }
+    bool IsList() const { return m_type == ObjectType::List; }
 
 private:
     ObjectType m_type;
