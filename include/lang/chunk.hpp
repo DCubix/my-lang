@@ -78,6 +78,8 @@ enum class Op : u8
 
     // Lists
     BuildList,
+    GetIndex,
+    SetIndex,
 };
 
 class Chunk

@@ -75,5 +75,7 @@ private:
     std::shared_ptr<Upvalue> CaptureUpvalue(usize stackIndex);
     void CloseUpvalues(usize lastStackIndex);
 
+    Opt<usize> ResolveIndex(f64 raw, usize size);
+
     InterpretResult Run();
 };

@@ -195,7 +195,7 @@ static const std::unordered_map<TokenType, ParseRule> kParseRules = {
     },
     {
         TokenType::LBracket,
-        { &Compiler::ListLiteral, nullptr, Precedence::None },
+        { &Compiler::ListLiteral, &Compiler::Subscript, Precedence::Call },
     },
 };
 
@@ -1717,4 +1717,33 @@ void Compiler::ListLiteral([[maybe_unused]] bool canAssign)
     CurrentChunk().WriteU16(count, bracketTok.span);
 
     CurrentStackDepth() -= count;
+}
+
+void Compiler::Subscript(bool canAssign)
+{
+    CurrentStackDepth()++;
+
+    // parse index expr
+    Expression();
+
+    Consume(TokenType::RBracket, "Expected ']' after index");
+    if (m_panicMode)
+    {
+        CurrentStackDepth()--;
+        return;
+    }
+
+    if (canAssign && Match(TokenType::Equal))
+    {
+        CurrentStackDepth()++;
+        // parse the rhs expr
+        Expression();
+        EmitOp(Op::SetIndex, Previous().span);
+        CurrentStackDepth() -= 2;
+    }
+    else
+    {
+        EmitOp(Op::GetIndex, Previous().span);
+        CurrentStackDepth()--;
+    }
 }

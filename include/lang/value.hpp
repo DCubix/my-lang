@@ -3,6 +3,7 @@
 #include "aliasing.hpp"
 #include "object.hpp"
 
+#include <cmath>
 #include <variant>
 
 using Value = std::variant<std::monostate, bool, f64, ObjectPtr>;
@@ -21,6 +22,11 @@ inline bool IsNil(const Value& v)
 bool IsTruthy(const Value& v);
 inline bool IsBool(const Value& v) { return std::holds_alternative<bool>(v); }
 inline bool IsNumber(const Value& v) { return std::holds_alternative<f64>(v); }
+inline bool IsInteger(const Value& v)
+{
+    return IsNumber(v) && std::trunc(std::get<f64>(v)) == std::get<f64>(v) &&
+           std::isfinite(std::get<f64>(v));
+}
 inline bool IsObject(const Value& v)
 {
     return std::holds_alternative<ObjectPtr>(v);

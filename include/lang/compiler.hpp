@@ -93,6 +93,7 @@ public:
     void ForStatement();
     void MatchExpr(bool canAssign);
     void ListLiteral(bool canAssign);
+    void Subscript(bool canAssign);
 
 private:
     DiagnosticEngine& m_diagnostics;

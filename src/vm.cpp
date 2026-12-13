@@ -549,6 +549,82 @@ InterpretResult VM::Run()
                 Push(MakeObject<List>(std::move(elements)));
             }
             break;
+            case Op::GetIndex:
+            {
+                auto index = Pop();
+                auto target = Pop();
+
+                if (IsList(target))
+                {
+                    if (!IsInteger(index))
+                        return RuntimeError(
+                            opOffset, "List indices must be integers"
+                        );
+
+                    const auto& list = AsList(target);
+                    f64 num = AsNumber(index);
+                    auto idx = ResolveIndex(num, list.size());
+                    if (!idx)
+                        return RuntimeError(
+                            opOffset, "List index out of bounds"
+                        );
+
+                    Push(list[*idx]);
+                }
+                else if (IsString(target))
+                {
+                    if (!IsInteger(index))
+                        return RuntimeError(
+                            opOffset, "String indices must be integers"
+                        );
+
+                    f64 num = AsNumber(index);
+                    const Str& str = AsString(target);
+                    auto idx = ResolveIndex(num, str.size());
+                    if (!idx)
+                        return RuntimeError(
+                            opOffset, "String index out of bounds"
+                        );
+
+                    char chr = str[*idx];
+                    Push(MakeObject<String>(Str(1, chr)));
+                }
+                else
+                {
+                    return RuntimeError(opOffset, "Object is not indexable");
+                }
+            }
+            break;
+            case Op::SetIndex:
+            {
+                auto value = Pop();
+                auto index = Pop();
+                auto target = Pop();
+
+                if (!IsList(target))
+                {
+                    return RuntimeError(opOffset, "Object is not indexable");
+                }
+
+                if (!IsInteger(index))
+                {
+                    return RuntimeError(
+                        opOffset, "List indices must be integers"
+                    );
+                }
+
+                auto& elements = AsObject(target)->As<List>().GetElements();
+
+                f64 num = AsNumber(index);
+                auto idx = ResolveIndex(num, elements.size());
+
+                if (!idx)
+                    return RuntimeError(opOffset, "List index out of bounds");
+
+                elements[*idx] = value;
+                Push(value);
+            }
+            break;
             // Stack and I/O
             case Op::Pop:
                 Pop();
@@ -596,4 +672,14 @@ void VM::CloseUpvalues(usize lastStackIndex)
         m_openUpvalues,
         [&](auto& uv) { return uv->GetStackIndex() >= lastStackIndex; }
     );
+}
+
+Opt<usize> VM::ResolveIndex(f64 raw, usize size)
+{
+    isize iRaw = static_cast<isize>(raw);
+    isize idx =
+        static_cast<isize>(iRaw < 0 ? static_cast<isize>(size) + iRaw : iRaw);
+    if (idx < 0 || static_cast<usize>(idx) >= size)
+        return std::nullopt;
+    return static_cast<usize>(idx);
 }

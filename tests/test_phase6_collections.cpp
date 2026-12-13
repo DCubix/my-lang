@@ -80,3 +80,81 @@ TEST_CASE("Phase 6: List literal compile errors")
         CHECK(res.result == InterpretResult::CompileError);
     }
 }
+
+TEST_CASE("Phase 6: List subscripting, mutation, negative indices, and chaining")
+{
+    auto res = test::RunSource(
+        "let xs = [10, 20, 30]\n"
+        "print(xs[0], xs[2], xs[-1], xs[-3])\n"
+        "let assigned = xs[1] = 99\n"
+        "print(assigned, xs)\n"
+        "let m = [[1, 2], [3, 4]]\n"
+        "m[1][0] = 42\n"
+        "print(m[1][0], m)\n"
+        "fn add1(n) { return n + 1 }\n"
+        "let fns = [add1]\n"
+        "print(fns[0](41))\n"
+    );
+    CHECK(res.result == InterpretResult::Ok);
+    CHECK_EQ(
+        res.output,
+        Str("10 30 30 10\n"
+            "99 [10, 99, 30]\n"
+            "42 [[1, 2], [42, 4]]\n"
+            "42\n")
+    );
+}
+
+TEST_CASE("Phase 6: String indexing and local slot alignment after subscript")
+{
+    auto res = test::RunSource(
+        "fn testLocals() {\n"
+        "    let s = \"hello\"\n"
+        "    let a = s[0]\n"
+        "    let b = s[-1]\n"
+        "    let xs = [10, 20, 30]\n"
+        "    let c = xs[match (1) { 1 => 2, _ => 0 }]\n"
+        "    xs[0] = match (2) { 2 => 77, _ => 0 }\n"
+        "    let after = 123\n"
+        "    print(a, len(a), b, c, xs[0], after)\n"
+        "}\n"
+        "testLocals()\n"
+    );
+    CHECK(res.result == InterpretResult::Ok);
+    CHECK_EQ(res.output, Str("h 1 o 30 77 123\n"));
+}
+
+TEST_CASE("Phase 6: Subscript runtime and compile errors")
+{
+    // Out of bounds (positive & negative)
+    CHECK(test::RunSource("let xs = [1, 2]\nxs[2]\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("let xs = [1, 2]\nxs[-3]\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("let xs = [1, 2]\nxs[2] = 5\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("\"hi\"[2]\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("\"hi\"[-3]\n").result ==
+          InterpretResult::RuntimeError);
+
+    // Non-integer / non-number indices
+    CHECK(test::RunSource("let xs = [1, 2]\nxs[1.5]\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("let xs = [1, 2]\nxs[\"0\"]\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("let xs = [1, 2]\nxs[0.5] = 1\n").result ==
+          InterpretResult::RuntimeError);
+
+    // Non-indexable / immutable string assignment
+    CHECK(test::RunSource("123[0]\n").result == InterpretResult::RuntimeError);
+    CHECK(test::RunSource("let s = \"hi\"\ns[0] = \"x\"\n").result ==
+          InterpretResult::RuntimeError);
+
+    // Missing closing bracket
+    {
+        auto res = test::RunSource("let xs = [1]\nxs[0\n");
+        CHECK(res.compileError);
+        CHECK(res.result == InterpretResult::CompileError);
+    }
+}
