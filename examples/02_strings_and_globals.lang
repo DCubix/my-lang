@@ -1,0 +1,33 @@
+// 02: Strings, Interpolation, Globals & Compound Assignment
+
+const greeting = "Hello"
+let target = 'World'
+
+print("=== Strings & Escapes ===")
+print(greeting + ", " + target + "!")
+print("Line 1\nLine 2\t(tabbed)")
+
+print("\n=== String Interpolation ===")
+let a = 6
+let b = 7
+print("{greeting}, {target}! {a} * {b} = {a * b}")
+print("Nested expr: {a + (b * 2)}")
+
+print("\n=== String Indexing & len() ===")
+const word = "Antigravity"
+print("word:", word, "| len:", len(word))
+print("first:", word[0], "| last:", word[-1])
+
+print("\n=== Compound Assignments ===")
+let n = 10
+n += 5
+n -= 3
+n *= 2
+n /= 4
+print("after +=, -=, *=, /= ->", n)
+
+let mask = 1
+mask <<= 3
+mask |= 2
+mask ^= 1
+print("after <<=, |=, ^= ->", mask)

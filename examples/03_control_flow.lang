@@ -1,0 +1,60 @@
+// 03: Scopes, if/else, match Expressions & Unified for Loops
+
+print("=== Lexical Scopes & Shadowing ===")
+let x = "outer"
+{
+    let x = "inner"
+    print("inside block:", x)
+}
+print("outside block:", x)
+
+print("\n=== if / else & match Expressions ===")
+fn classify(n) {
+    return match (n) {
+        0 => "zero",
+        1 => "one",
+        2 => {
+            let label = "two"
+            "{label} (even prime)"
+        },
+        _ => "other ({n})",
+    }
+}
+
+for (let i in 0..4) {
+    print("classify({i}) =", classify(i))
+}
+
+print("\n=== Range for Loop (FizzBuzz 1..16) ===")
+for (let i in 1..16) {
+    if (i % 15 == 0) {
+        print("FizzBuzz")
+    } else if (i % 3 == 0) {
+        print("Fizz")
+    } else if (i % 5 == 0) {
+        print("Buzz")
+    } else {
+        print(i)
+    }
+}
+
+print("\n=== Condition-Only & Infinite for Loops (break / continue) ===")
+let countdown = 3
+for (countdown > 0) {
+    print("countdown:", countdown)
+    countdown -= 1
+}
+
+let sumOdd = 0
+let k = 0
+for {
+    k += 1
+    if (k > 10) {
+        break
+    }
+    if (k % 2 == 0) {
+        continue
+    }
+    sumOdd += k
+}
+print("sum of odd numbers 1..10:", sumOdd)

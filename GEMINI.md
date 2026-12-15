@@ -17,6 +17,7 @@
   - Check adherence to the project's style, aliasing, and naming rules.
 - **After every check, review, and verification step:**
   - Write automated tests in `tests/` covering the newly verified behavior and edge cases (both positive cases and expected compile/runtime error cases), and run the test suite (`xmake test`) to confirm all tests pass.
+  - Add or update a runnable example script in `examples/` demonstrating the newly implemented feature, and run it with `xmake run -w . lang <file>` to confirm it executes cleanly.
 
 ---
 

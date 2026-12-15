@@ -1,0 +1,59 @@
+// 04: Functions, Recursion, Native Builtins & Closures
+
+print("=== Recursion (Fibonacci) ===")
+fn fib(n) {
+    if (n <= 1) {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+let t0 = clock()
+let fib15 = fib(15)
+let elapsed = clock() - t0
+print("fib(15) =", fib15, "| type(fib):", type(fib), "| elapsed >= 0:", elapsed >= 0)
+
+print("\n=== Higher-Order Functions ===")
+fn applyTwice(f, val) {
+    return f(f(val))
+}
+
+fn triple(n) {
+    return n * 3
+}
+
+print("applyTwice(triple, 2) =", applyTwice(triple, 2))
+
+print("\n=== Stateful Closures & Shared Upvalues ===")
+fn makeCounter(start) {
+    let count = start
+    fn inc() {
+        count += 1
+        return count
+    }
+    return inc
+}
+
+let c1 = makeCounter(0)
+let c2 = makeCounter(100)
+print("c1:", c1(), c1(), c1())
+print("c2:", c2(), c2())
+
+fn makePair() {
+    let shared = 0
+    fn add(n) {
+        shared += n
+        return shared
+    }
+    fn get() {
+        return shared
+    }
+    return [add, get]
+}
+
+let pair = makePair()
+let add = pair[0]
+let get = pair[1]
+add(10)
+add(25)
+print("shared upvalue:", get())

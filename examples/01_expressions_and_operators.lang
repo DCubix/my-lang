@@ -1,0 +1,32 @@
+// 01: Expressions, Operators, Bitwise, Truthiness & Null-Coalescing
+
+/*
+ * Block comments and // line comments are both supported.
+ * Semicolons are optional; newlines terminate statements.
+ */
+
+print("=== Arithmetic & Precedence ===")
+print("2 + 3 * 4 =", 2 + 3 * 4)
+print("(2 + 3) * 4 =", (2 + 3) * 4)
+print("17 % 5 =", 17 % 5)
+print("unary -42 =", -42)
+
+print("\n=== Comparisons & Logical Short-Circuit ===")
+print("3 < 5 && 5 <= 5:", 3 < 5 && 5 <= 5)
+print("10 == 10 || false:", 10 == 10 || false)
+print("!false, !0, !nil, !\"\":", !false, !0, !nil, !"")
+
+print("\n=== Null-Coalescing (??) ===")
+let unset = nil
+let fallback = unset ?? "default-value"
+let zero = 0 ?? 99 // 0 is not nil, so ?? keeps 0
+print("unset ?? default:", fallback)
+print("0 ?? 99:", zero)
+
+print("\n=== Bitwise Operators ===")
+print("0b1100 & 0b1010 -> 12 & 10 =", 12 & 10)
+print("12 | 10 =", 12 | 10)
+print("12 ^ 10 =", 12 ^ 10)
+print("1 << 4 =", 1 << 4)
+print("32 >> 2 =", 32 >> 2)
+print("~0 =", ~0)

@@ -1,0 +1,47 @@
+// 05: Collections — Lists, Maps, Subscripting & Collection Iteration
+
+print("=== Lists & Subscripting ===")
+let nums = [10, 20, 30, 40]
+print("nums:", nums, "| type:", type(nums), "| len:", len(nums))
+print("first:", nums[0], "| last:", nums[-1])
+
+nums[1] = 25
+print("after nums[1] = 25:", nums)
+
+let matrix = [
+    [1, 2, 3],
+    [4, 5, 6],
+]
+matrix[1][2] = 60
+let matrixSum = 0
+for (let row in matrix) {
+    for (let v in row) {
+        matrixSum += v
+    }
+}
+print("matrix:", matrix, "| sum:", matrixSum)
+
+print("\n=== Maps & Diverse Key Types ===")
+let config = {
+    "host": "localhost",
+    "debug": true,
+}
+print("host:", config["host"])
+print("port (with ?? fallback):", config["port"] ?? 8080)
+
+config["port"] = 3000
+print("updated port:", config["port"], "| len:", len(config))
+
+print("\n=== Character Frequency Counter (for-in over String & Map) ===")
+const text = "abracadabra"
+let freq = {}
+for (const ch in text) {
+    freq[ch] = (freq[ch] ?? 0) + 1
+}
+
+let totalChars = 0
+for (let ch in freq) {
+    totalChars += freq[ch]
+}
+print("unique chars:", len(freq), "| total counted:", totalChars)
+print("count of 'a':", freq["a"], "| count of 'r':", freq["r"])
