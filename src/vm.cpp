@@ -4,57 +4,46 @@
 
 #include <cassert>
 #include <cmath>
-#include <iostream>
-#include <chrono>
+
+#include "lang/builtins.hpp"
 
 VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
 {
-    DefineNative(
-        "print", std::nullopt,
-        [](auto args)
-        {
-            for (usize i = 0; i < args.size(); i++)
-            {
-                auto v = args[i];
-                std::cout << FormatValue(v);
-                if (i < args.size() - 1)
-                    std::cout << " ";
-            }
-            std::cout << std::endl;
-            return std::monostate{};
-        }
-    );
+    DefineNative("print", std::nullopt, builtin::Print);
+    DefineNative("clock", 0, builtin::Clock);
+    DefineNative("len", 1, builtin::Len);
+    DefineNative("type", 1, builtin::Type);
 
-    DefineNative(
-        "clock", 0,
-        [](auto)
-        {
-            auto now = std::chrono::steady_clock::now().time_since_epoch();
-            return std::chrono::duration<f64>(now).count();
-        }
-    );
+    // lists
+    DefineNative("as_map", 1, builtin::ListAsMap);
+    DefineNative("push", std::nullopt, builtin::ListPush);
+    DefineNative("pop", 1, builtin::ListPop);
+    DefineNative("insert", 3, builtin::ListInsert);
+    DefineNative("sort", 1, builtin::ListSort);
+    DefineNative("reverse", 1, builtin::ListReverse);
+    DefineNative("flatten", 1, builtin::ListFlatten);
+    DefineNative("unique", 1, builtin::ListUnique);
+    DefineNative("zip", 2, builtin::ListZip);
 
-    DefineNative(
-        "len", 1,
-        [](auto args) -> std::expected<Value, Str>
-        {
-            const Value& v = args[0];
-            if (IsString(v))
-                return static_cast<f64>(AsString(v).size());
-            if (IsList(v))
-                return static_cast<f64>(AsList(v).size());
-            if (IsMap(v))
-                return static_cast<f64>(AsMap(v).size());
-            return std::unexpected(Str{
-                "len() expects a string, list, or map",
-            });
-        }
-    );
+    // maps
+    DefineNative("as_list", 1, builtin::MapAsList);
+    DefineNative("has", 2, builtin::MapHas);
+    DefineNative("keys", 1, builtin::MapKeys);
+    DefineNative("values", 1, builtin::MapValues);
 
-    DefineNative(
-        "type", 1, [](auto args)
-        { return MakeObject<String>(Str{ ValueTypeName(args[0]) }); }
-    );
+    // strings
+    DefineNative("trim", 1, builtin::StrTrim);
+    DefineNative("join", 2, builtin::StrJoin);
+    DefineNative("split", 2, builtin::StrSplit);
+    DefineNative("contains", 2, builtin::StrContains);
+    DefineNative("replace", 3, builtin::StrReplace);
+    DefineNative("lower", 1, builtin::StrLower);
+    DefineNative("upper", 1, builtin::StrUpper);
+
+    // overloads
+    DefineNative("find", 2, builtin::Find);
+    DefineNative("remove", 2, builtin::Remove);
+    DefineNative("slice", 3, builtin::Slice);
 }
 
 void VM::Push(Value value) { m_stack.push_back(std::move(value)); }

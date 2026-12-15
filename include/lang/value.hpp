@@ -25,6 +25,7 @@ inline const ObjectPtr& AsObject(const Value& v)
 {
     return std::get<ObjectPtr>(v);
 }
+inline i64 AsInteger(const Value& v) { return static_cast<i64>(AsNumber(v)); }
 
 inline bool IsNil(const Value& v)
 {
@@ -85,4 +86,5 @@ const std::unordered_map<Value, Value, ValueHash, ValueKeyEqual>& AsMap(
 
 bool ValueEqual(const Value& a, const Value& b);
 StrView ValueTypeName(const Value& v);
+bool ValueComparator(const Value& a, const Value& b);
 Str FormatValue(const Value& v);

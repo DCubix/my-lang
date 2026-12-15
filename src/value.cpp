@@ -260,3 +260,42 @@ const std::unordered_map<Value, Value, ValueHash, ValueKeyEqual>& AsMap(
     assert(IsMap(v));
     return static_cast<const Map&>(*AsObject(v)).GetEntries();
 }
+
+bool ValueComparator(const Value& a, const Value& b)
+{
+    if (a.index() != b.index())
+        return a.index() < b.index();
+
+    return std::visit<bool>(
+        [&b](const auto& lhs) -> bool
+        {
+            using T = std::decay_t<decltype(lhs)>;
+            const auto& rhs = std::get<T>(b);
+
+            if constexpr (std::is_same_v<T, std::monostate>)
+            {
+                return false;
+            }
+            else if constexpr (std::is_same_v<T, bool>)
+            {
+                return lhs < rhs;
+            }
+            else if constexpr (std::is_same_v<T, f64>)
+            {
+                if (std::isnan(lhs) || std::isnan(rhs))
+                    return std::isnan(lhs) < std::isnan(rhs);
+                return lhs < rhs;
+            }
+            else
+            {
+                if (lhs->GetType() != rhs->GetType())
+                    return lhs->GetType() < rhs->GetType();
+                if (lhs->IsString())
+                    return lhs->template As<String>().GetValue() <
+                           rhs->template As<String>().GetValue();
+                return lhs < rhs;
+            }
+        },
+        a
+    );
+}

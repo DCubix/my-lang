@@ -35,8 +35,9 @@ private:
     u16 m_upvalueCount{ 0 };
 };
 
-using NativeCallback =
-    std::function<std::expected<Value, Str>(std::span<const Value>)>;
+using NativeResult = std::expected<Value, Str>;
+using NativeArgs = std::span<const Value>;
+using NativeCallback = std::function<NativeResult(NativeArgs)>;
 
 class NativeFunction : public Object
 {

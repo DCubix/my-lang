@@ -157,14 +157,17 @@ fn inc(c) {
 ### Microtask 7.2: Field Access & Mutation
 - [x] **Implement `Op::GetProperty` and `Op::SetProperty`:** Parse `.field` and `.field = val` (including compound assignments like `c.count += 1`) at `Precedence::Call` — *Why:* Enables reading and mutating named struct fields directly with clean runtime validation for unknown fields.
 - [x] **Formatting, equality & `type()` support:** Format struct instances cleanly (e.g., `Point { x: 1, y: 2 }`) and report struct names cleanly in diagnostics — *Why:* Makes debugging and printing structured data ergonomic in scripts and the REPL.
-- [ ] **Compound assignments on list/map subscripts (`xs[i] += 1`, `m[k] += 1`):** Add `Op::Dup2` and extend `Compiler::Subscript` to handle `kCompundAssignmentOps` without evaluating the target or index twice — *Why:* Keeps compound assignment consistent across variables, struct fields, lists, and maps.
+- [x] **Compound assignments on list/map subscripts (`xs[i] += 1`, `m[k] += 1`):** Add `Op::Dup2` and extend `Compiler::Subscript` to handle `kCompundAssignmentOps` without evaluating the target or index twice — *Why:* Keeps compound assignment consistent across variables, struct fields, lists, and maps.
 
 ### Microtask 7.3: Built-in Collection & String Functions
-- [ ] **Add core `List` functions:** `push(list, x)`, `pop(list)`, and `slice(list, start, end)` (alongside existing `len(list)`) — *Why:* Plain C-style native functions let dynamic arrays act as stacks, queues, and buffers without method-dispatch machinery.
-- [ ] **Add core `Map` functions:** `has(map, k)`, `remove(map, k)`, and `keys(map)` (alongside existing `len(map)`) — *Why:* Exposes membership checks, deletion, and key inspection on hash maps using uniform function-call syntax.
-- [ ] **Add core `String` functions:** `contains(s, sub)`, `find(s, sub)`, `split(s, sep)`, `join(list, sep)`, `trim(s)`, and `slice(s, start, end)` (alongside existing `len(s)`) — *Why:* Covers everyday text parsing and formatting tasks while keeping the language's function-only design consistent.
+- [x] **Add core `List` functions:** `push(list, x)`, `pop(list)`, and `slice(list, start, end)` (alongside existing `len(list)`) — *Why:* Plain C-style native functions let dynamic arrays act as stacks, queues, and buffers without method-dispatch machinery.
+- [x] **Add core `Map` functions:** `has(map, k)`, `remove(map, k)`, and `keys(map)` (alongside existing `len(map)`) — *Why:* Exposes membership checks, deletion, and key inspection on hash maps using uniform function-call syntax.
+- [x] **Add core `String` functions:** `contains(s, sub)`, `find(s, sub)`, `split(s, sep)`, `join(list, sep)`, `trim(s)`, and `slice(s, start, end)` (alongside existing `len(s)`) — *Why:* Covers everyday text parsing and formatting tasks while keeping the language's function-only design consistent.
 
-- **Runnable Milestone:** Data-modeling and text/collection-processing scripts using structs, `.field` access, and built-in list, map, and string functions.
+### Microtask 7.4: Re-entrant VM Calls & Higher-Order Builtins
+- [ ] **Pass `VM&` to `NativeCallback` and add `VM::CallValue` with `Run(baseFrameCount)`:** Let C++ native functions invoke script closures, native functions, and struct constructors re-entrantly without duplicating `Op::Call` logic or double-reporting runtime errors — *Why:* Enables native higher-order functions (such as `map`, `filter`, `reduce`, and custom-comparator `sort`) to execute user-defined script callbacks cleanly.
+
+- **Runnable Milestone:** Data-modeling and text/collection-processing scripts using structs, `.field` access, built-in list/map/string functions, and higher-order native callbacks.
 
 ---
 
