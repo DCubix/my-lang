@@ -5,6 +5,8 @@
 
 #include "lang/function.hpp"
 #include "lang/collection.hpp"
+#include "lang/struct.hpp"
+#include "aliasing.hpp"
 
 namespace
 {
@@ -69,12 +71,12 @@ bool ValueEqual(const Value& a, const Value& b)
 
 StrView ValueTypeName(const Value& v)
 {
-    return std::visit(
+    return std::visit<StrView>(
         Overloaded{
             [](std::monostate) { return "nil"; },
             [](bool) { return "bool"; },
             [](f64) { return "number"; },
-            [](const ObjectPtr& obj)
+            [](const ObjectPtr& obj) -> StrView
             {
                 switch (obj->GetType())
                 {
@@ -89,6 +91,16 @@ StrView ValueTypeName(const Value& v)
                         return "list";
                     case ObjectType::Map:
                         return "map";
+                    case ObjectType::StructType:
+                    {
+                        const auto& type = obj->As<StructType>();
+                        return type.GetName();
+                    }
+                    case ObjectType::StructInstance:
+                    {
+                        const auto& inst = obj->As<StructInstance>();
+                        return inst.GetStructType()->GetName();
+                    }
                     default:
                         return "object";
                 }
@@ -156,6 +168,21 @@ Str FormatValue(const Value& v)
                             ret.resize(ret.size() - 2);
                         ret += "}";
                         return ret;
+                    }
+                    case ObjectType::StructType:
+                    {
+                        const auto& type = obj->As<StructType>();
+                        return fmt::format(
+                            "<struct {}>", Str{ type.GetName() }
+                        );
+                    }
+                    case ObjectType::StructInstance:
+                    {
+                        const auto& inst = obj->As<StructInstance>();
+                        return fmt::format(
+                            "<{} instance>",
+                            Str{ inst.GetStructType()->GetName() }
+                        );
                     }
                     default:
                         return fmt::format("object@{}", fmt::ptr(obj.get()));

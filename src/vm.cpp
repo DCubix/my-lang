@@ -1,5 +1,6 @@
 #include "lang/vm.hpp"
 #include "lang/collection.hpp"
+#include "lang/struct.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -459,17 +460,9 @@ InterpretResult VM::Run()
             {
                 u8 argCount = ReadByte();
                 const Value& callee = Peek(argCount);
-                if (!IsClosure(callee))
-                {
-                    if (!IsNative(callee))
-                    {
-                        return RuntimeError(
-                            opOffset,
-                            "Attempted to call something that's not a function"
-                        );
-                    }
 
-                    // runs a native fn
+                if (IsNative(callee))
+                {
                     const auto& native = AsObject(callee)->As<NativeFunction>();
                     if (native.GetArity() && argCount != *native.GetArity())
                     {
@@ -494,29 +487,71 @@ InterpretResult VM::Run()
 
                     m_stack.resize(m_stack.size() - argCount - 1);
                     Push(std::move(*result));
-
-                    continue;
                 }
+                else if (IsStructType(callee))
+                {
+                    const auto& type =
+                        std::static_pointer_cast<StructType>(AsObject(callee));
 
-                auto closure =
-                    std::static_pointer_cast<Closure>(AsObject(callee));
-                const auto& fn = closure->GetFunction();
-                if (argCount != fn->GetArity())
-                    return RuntimeError(
-                        opOffset, fmt::format(
-                                      "'{}' expects {} arguments but got {}",
-                                      fn->GetName(), fn->GetArity(), argCount
-                                  )
+                    if (argCount != type->GetFieldCount() && argCount != 0)
+                    {
+                        return RuntimeError(
+                            opOffset,
+                            fmt::format(
+                                "'{}' expects {} or no arguments but got {}",
+                                type->GetName(), type->GetFieldCount(), argCount
+                            )
+                        );
+                    }
+
+                    auto inst = std::static_pointer_cast<StructInstance>(
+                        MakeObject<StructInstance>(type)
                     );
 
-                if (m_frames.size() >= kMaxFrames)
-                    return RuntimeError(opOffset, "Stack overflow");
+                    if (argCount > 0)
+                    {
+                        for (usize i = 0; i < argCount; i++)
+                        {
+                            inst->GetFields()[i] =
+                                std::move(m_stack[m_stack.size() - argCount + i]
+                                );
+                        }
+                    }
+                    m_stack.resize(m_stack.size() - argCount - 1);
+                    Push(std::move(inst));
+                }
+                else if (IsClosure(callee))
+                {
+                    auto closure =
+                        std::static_pointer_cast<Closure>(AsObject(callee));
+                    const auto& fn = closure->GetFunction();
+                    if (argCount != fn->GetArity())
+                        return RuntimeError(
+                            opOffset,
+                            fmt::format(
+                                "'{}' expects {} arguments but got {}",
+                                fn->GetName(), fn->GetArity(), argCount
+                            )
+                        );
 
-                m_frames.push_back({
-                    .closure = std::move(closure),
-                    .ip = 0,
-                    .stackBase = m_stack.size() - argCount - 1,
-                });
+                    if (m_frames.size() >= kMaxFrames)
+                        return RuntimeError(opOffset, "Stack overflow");
+
+                    m_frames.push_back({
+                        .closure = std::move(closure),
+                        .ip = 0,
+                        .stackBase = m_stack.size() - argCount - 1,
+                    });
+                }
+                else
+                {
+                    return RuntimeError(
+                        opOffset, fmt::format(
+                                      "An object of type '{}' is not callable",
+                                      ValueTypeName(callee)
+                                  )
+                    );
+                }
             }
             break;
             case Op::Return:
@@ -689,6 +724,12 @@ InterpretResult VM::Run()
                 }
                 else
                     return RuntimeError(opOffset, "Object is not iterable");
+            }
+            break;
+            case Op::Struct:
+            {
+                u16 idx = ReadU16();
+                Push(ChunkConstants()[idx]);
             }
             break;
             // Stack and I/O

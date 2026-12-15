@@ -1,0 +1,42 @@
+// Phase 7: Structs & Instantiation
+
+struct Point {
+    x
+    y
+}
+
+struct Color { r, g, b }
+
+struct Empty {}
+
+// Positional construction and default (nil) initialization
+let origin = Point()
+let target = Point(10, 20)
+let red = Color(255, 0, 0)
+let empty = Empty()
+
+print(Point)
+print(origin)
+print(target)
+print(red)
+print(empty)
+print("type(target) =", type(target))
+
+// Struct types are first-class values
+fn build(ctor, a, b) {
+    return ctor(a, b)
+}
+
+let p = build(Point, 3, 4)
+print("built:", p, "type:", type(p))
+
+// Local struct declarations inside functions
+fn makeLocal() {
+    struct Box {
+        value
+    }
+    let b = Box(99)
+    print("local:", b, "type:", type(b))
+}
+
+makeLocal()

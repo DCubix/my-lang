@@ -68,6 +68,14 @@ inline bool IsUpvalue(const Value& v)
 }
 inline bool IsList(const Value& v) { return IsObjectType(v, ObjectType::List); }
 inline bool IsMap(const Value& v) { return IsObjectType(v, ObjectType::Map); }
+inline bool IsStructType(const Value& v)
+{
+    return IsObjectType(v, ObjectType::StructType);
+}
+inline bool IsStructInstance(const Value& v)
+{
+    return IsObjectType(v, ObjectType::StructInstance);
+}
 
 const Str& AsString(const Value& v);
 const Vec<Value>& AsList(const Value& v);

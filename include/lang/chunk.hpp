@@ -86,6 +86,9 @@ enum class Op : u8
 
     // Iterators
     IterPrepare,
+
+    // Structs
+    Struct,
 };
 
 class Chunk

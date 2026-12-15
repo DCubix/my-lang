@@ -17,7 +17,7 @@ A dynamically typed scripting language implemented in **C++23** using a **Byteco
 - [x] **Declarations:** `let` (mutable), `const` (immutable binding), `fn` for functions — *Why:* Distinguishing `let` and `const` catches accidental reassignments at compile time.
 - [x] **Numbers & truthiness:** Unified 64-bit `double` (`f64`); Python-style falsy values (`false`, `nil`, `0`, `""`, empty collections) — *Why:* One numeric type simplifies VM arithmetic while keeping truthiness ergonomic in conditions.
 - [x] **Strings:** `'...'` and `"..."` with escapes and `{expr}` interpolation — *Why:* First-class interpolation avoids tedious manual string concatenation.
-- [x] **Operators & Structs:** `&&`, `||`, `!`, `??`, bitwise ops; simple `struct` data types with named fields (no classes/OOP, no exceptions) — *Why:* Covers low-level scripting ergonomics and simple structured data without OOP or exception-unwinding complexity.
+- [x] **Operators & Structs:** `&&`, `||`, `!`, `??`, bitwise ops; simple `struct` data types with named fields and plain C-style functions (no classes, methods, OOP, or exceptions) — *Why:* Covers low-level scripting ergonomics and simple structured data without OOP, method-dispatch, or exception-unwinding complexity.
 - [x] **Control flow:** Unified `for` loop (no `while`): `for { }`, `for (cond)`, `for (let i in 0..n)`, `for (let x in collection)` — *Why:* One loop keyword keeps the grammar compact while still supporting every loop pattern cleanly.
 
 ```js
@@ -148,23 +148,22 @@ fn inc(c) {
 
 ---
 
-## Phase 7: Structs & Member/Method Access
+## Phase 7: Structs, Field Access & Built-in Utilities
 
 ### Microtask 7.1: Struct Declarations & Instantiation
-- [ ] **Add `StructType` and `StructInstance` objects:** `StructType` holds a name and declared field names/layout; `StructInstance` holds a `StructType` pointer and field values — *Why:* Keeping structs as plain data records (no methods, inheritance, `this`, or `super`) keeps the object model simple, predictable, and C-like.
-- [ ] **Compile `struct Name { field1, field2 }` (`Op::Struct`) and instantiate via `Op::Call`:** Calling a `StructType` (e.g., `Point(1, 2)` or default-initializing fields to `nil`) allocates and returns a `StructInstance` — *Why:* Reuses function-call syntax for struct construction without adding a `new` keyword.
+- [x] **Add `StructType` and `StructInstance` objects:** `StructType` holds a name and declared field names/layout; `StructInstance` holds a `StructType` pointer and field values — *Why:* Keeping structs as plain data records (no methods, inheritance, `this`, or `super`) keeps the object model simple, predictable, and C-like.
+- [x] **Compile `struct Name { field1, field2 }` (`Op::Struct`) and instantiate via `Op::Call`:** Calling a `StructType` (e.g., `Point(1, 2)` or default-initializing fields to `nil`) allocates and returns a `StructInstance` — *Why:* Reuses function-call syntax for struct construction without adding a `new` keyword.
 
 ### Microtask 7.2: Field Access & Mutation
 - [ ] **Implement `Op::GetProperty` and `Op::SetProperty`:** Parse `.field` and `.field = val` (including compound assignments like `c.count += 1`) at `Precedence::Call` — *Why:* Enables reading and mutating named struct fields directly with clean runtime validation for unknown fields.
 - [ ] **Formatting, equality & `type()` support:** Format struct instances cleanly (e.g., `Point { x: 1, y: 2 }`) and report struct names cleanly in diagnostics — *Why:* Makes debugging and printing structured data ergonomic in scripts and the REPL.
 
-### Microtask 7.3: Built-in Method Calls (`Op::Invoke`) & Collection/String Utilities
-- [ ] **Support `.method(args)` dispatch (`Op::Invoke`) alongside `.field`:** Extend `Compiler::Dot` so `.name(...)` emits `Op::Invoke` directly on the receiver without allocating bound-method wrappers — *Why:* Keeps all `.` member/method parsing unified in one place once structs and property access are in.
-- [ ] **Add core `List` methods:** `.push(x)`, `.pop()`, `.len()`, and `.slice(start, end)` — *Why:* Enables dynamic arrays to act as stacks, queues, and buffers in scripts.
-- [ ] **Add core `Map` methods:** `.has(k)`, `.remove(k)`, `.keys()`, and `.len()` — *Why:* Exposes membership checks, deletion, and key inspection on hash maps.
-- [ ] **Add core `String` utilities:** `.len()`, `.contains()`, `.find()`, `.split()`, `.join()`, `.trim()`, and `.slice(start, end)` — *Why:* Covers everyday text parsing and formatting tasks.
+### Microtask 7.3: Built-in Collection & String Functions
+- [ ] **Add core `List` functions:** `push(list, x)`, `pop(list)`, and `slice(list, start, end)` (alongside existing `len(list)`) — *Why:* Plain C-style native functions let dynamic arrays act as stacks, queues, and buffers without method-dispatch machinery.
+- [ ] **Add core `Map` functions:** `has(map, k)`, `remove(map, k)`, and `keys(map)` (alongside existing `len(map)`) — *Why:* Exposes membership checks, deletion, and key inspection on hash maps using uniform function-call syntax.
+- [ ] **Add core `String` functions:** `contains(s, sub)`, `find(s, sub)`, `split(s, sep)`, `join(list, sep)`, `trim(s)`, and `slice(s, start, end)` (alongside existing `len(s)`) — *Why:* Covers everyday text parsing and formatting tasks while keeping the language's function-only design consistent.
 
-- **Runnable Milestone:** Data-modeling and text/collection-processing scripts using structs, `.field` access, and built-in `.method()` calls on lists, maps, and strings.
+- **Runnable Milestone:** Data-modeling and text/collection-processing scripts using structs, `.field` access, and built-in list, map, and string functions.
 
 ---
 

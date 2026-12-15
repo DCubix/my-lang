@@ -195,6 +195,9 @@ private:
     void FnDeclaration();
     void ReturnStatement();
 
+    // Struct
+    void StructDeclaration();
+
     void PushFunction(Str name, FunctionType type);
     void PopFunction();
 

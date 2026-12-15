@@ -39,14 +39,10 @@ StrView TokenTypeName(TokenType type)
             return "KwConst";
         case TokenType::KwFn:
             return "KwFn";
-        case TokenType::KwClass:
-            return "KwClass";
-        case TokenType::KwInit:
-            return "KwInit";
-        case TokenType::KwThis:
-            return "KwThis";
-        case TokenType::KwSuper:
-            return "KwSuper";
+        case TokenType::KwStruct:
+            return "KwStruct";
+        case TokenType::KwSelf:
+            return "KwSelf";
         case TokenType::KwIf:
             return "KwIf";
         case TokenType::KwElse:

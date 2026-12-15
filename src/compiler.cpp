@@ -1,4 +1,5 @@
 #include "lang/compiler.hpp"
+#include "lang/struct.hpp"
 
 #include <cassert>
 #include <unordered_map>
@@ -669,6 +670,8 @@ void Compiler::Declaration()
         VarDeclaration(true);
     else if (Match(TokenType::KwFn))
         FnDeclaration();
+    else if (Match(TokenType::KwStruct))
+        StructDeclaration();
     else
         Statement();
 }
@@ -719,7 +722,7 @@ void Compiler::Synchronize()
             case TokenType::KwLet:
             case TokenType::KwConst:
             case TokenType::KwFn:
-            case TokenType::KwClass:
+            case TokenType::KwStruct:
             case TokenType::KwIf:
             case TokenType::KwFor:
             case TokenType::KwReturn:
@@ -772,8 +775,7 @@ void Compiler::VarDeclaration(bool isConst)
 
     if (CurrentScopeDepth() == 0)
     {
-        auto it = m_globals.find(name);
-        if (it != m_globals.end())
+        if (m_globals.contains(name))
         {
             ErrorAt(nameTok, "Variable redeclaration");
             return;
@@ -1341,7 +1343,7 @@ void Compiler::Call([[maybe_unused]] bool canAssign)
 void Compiler::FnDeclaration()
 {
     // TODO: lambdas/anon functions
-    Consume(TokenType::Identifier, "Expected 'fn' name");
+    Consume(TokenType::Identifier, "Expected function name");
     if (m_panicMode)
         return;
 
@@ -1419,6 +1421,8 @@ void Compiler::FnDeclaration()
         m_functionStack.pop_back();
         return;
     }
+
+    ConsumeAll(TokenType::Newline);
 
     // body
     // TODO: one-liner functions use arrow and a single expr
@@ -1859,4 +1863,91 @@ void Compiler::ForCondLoop()
     PatchJump(exitJump);
     PatchAllBreakJumps();
     CurrentLoops().pop_back();
+}
+
+void Compiler::StructDeclaration()
+{
+
+    Consume(TokenType::Identifier, "Expected struct name");
+    if (m_panicMode)
+        return;
+
+    auto tok = Previous();
+    ConsumeAll(TokenType::Newline);
+
+    Consume(TokenType::LBrace, "Expected '{' after struct name");
+    if (m_panicMode)
+        return;
+
+    Vec<Str> fieldNames;
+    while (!Check(TokenType::RBrace) && !IsAtEnd())
+    {
+        ConsumeAll(TokenType::Newline);
+
+        if (Check(TokenType::RBrace))
+            break;
+
+        // field name
+        Consume(TokenType::Identifier, "Expected field name");
+        if (m_panicMode)
+            return;
+
+        auto name = Str{ Previous().lexeme };
+        if (std::find(fieldNames.begin(), fieldNames.end(), name) !=
+            fieldNames.end())
+        {
+            ErrorAt(Previous(), "Duplicate field name in struct");
+            return;
+        }
+
+        fieldNames.push_back(std::move(name));
+
+        bool hasSep{ false };
+        if (Match(TokenType::Comma))
+            hasSep = true;
+        else if (Match(TokenType::Newline))
+        {
+            hasSep = true;
+            ConsumeAll(TokenType::Newline);
+        }
+
+        if (!hasSep && !Check(TokenType::RBrace))
+        {
+            Error("Expected ',' or newline between fields");
+            return;
+        }
+    }
+
+    Consume(TokenType::RBrace, "Expected '}' after struct body");
+    if (m_panicMode)
+        return;
+
+    ConsumeEndOfStatement();
+    if (m_panicMode)
+        return;
+
+    u16 idx = CurrentChunk().AddConstant(
+        MakeObject<StructType>(Str{ tok.lexeme }, std::move(fieldNames))
+    );
+    EmitOp(Op::Struct, tok.span);
+    CurrentChunk().WriteU16(idx, tok.span);
+
+    if (CurrentScopeDepth() == 0)
+    {
+        if (m_globals.contains(Str{ tok.lexeme }))
+        {
+            ErrorAt(tok, "Duplicate declaration in global scope");
+            return;
+        }
+        m_globals[Str{ tok.lexeme }] = true;
+        EmitOp(Op::DefineGlobal, tok.span);
+        CurrentChunk().WriteU16(IdentifierConstant(tok.lexeme), tok.span);
+    }
+    else
+    {
+        DeclareLocal(tok, true);
+        CurrentStackDepth()++;
+        if (!m_panicMode)
+            LastLocal().initialized = true;
+    }
 }

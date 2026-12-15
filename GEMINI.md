@@ -41,7 +41,7 @@
 - **Strings:** Single (`'...'`) and double (`"..."`) quotes with standard escape sequences and `{expr}` string interpolation.
 - **Operators & Truthiness:** Symbolic logical operators (`&&`, `||`, `!`), null-coalescing (`??`), bitwise operators. Python-style truthiness (`false`, `nil`, `0`, `""`, and empty collections are falsy).
 - **Control Flow:** Unified `for` loop (no `while`): `for { }` (infinite), `for (cond)`, `for (let i in 0..n)` exclusive ranges, and `for (let x in collection)` (in Phase 6).
-- **Structs (No OOP):** Simple data-only `struct` declarations with named fields (no classes, inheritance, `this`, or `super`).
+- **Structs (No OOP / No Methods):** Simple data-only `struct` declarations with named fields and plain C-style functions (no classes, methods, inheritance, `this`, `self`, or `super`).
 - **Error Handling (No Exceptions):** C-style error handling — no `try`/`catch`/`throw` exceptions.
 
 ---
