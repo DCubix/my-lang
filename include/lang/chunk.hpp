@@ -92,6 +92,7 @@ enum class Op : u8
     GetProperty,
     SetProperty,
     Dup,
+    Dup2,
 };
 
 class Chunk

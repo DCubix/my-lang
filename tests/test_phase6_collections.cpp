@@ -313,3 +313,55 @@ TEST_CASE("Phase 6: Collection iteration errors")
         CHECK(res.result == InterpretResult::CompileError);
     }
 }
+
+TEST_CASE("Phase 6: Compound subscript assignment on lists and maps")
+{
+    auto res = test::RunSource(
+        "let xs = [10, 20, 30]\n"
+        "xs[1] += 5\n"
+        "xs[-1] *= 2\n"
+        "xs[0] -= 3\n"
+        "print(xs)\n"
+        "let m = { \"a\": 10, \"s\": \"hi\" }\n"
+        "m[\"a\"] += 32\n"
+        "m[\"s\"] += \"!\"\n"
+        "print(m[\"a\"], m[\"s\"])\n"
+        "let tCalls = 0\n"
+        "let iCalls = 0\n"
+        "fn getList() { tCalls += 1; return xs }\n"
+        "fn getIdx() { iCalls += 1; return 0 }\n"
+        "let v = getList()[getIdx()] += 100\n"
+        "print(v, xs[0], tCalls, iCalls)\n"
+    );
+    CHECK(res.result == InterpretResult::Ok);
+    CHECK_EQ(
+        res.output,
+        Str("[7, 25, 60]\n"
+            "42 hi!\n"
+            "107 107 1 1\n")
+    );
+}
+
+TEST_CASE("Phase 6: Compound subscript assignment with match RHS and error cases")
+{
+    {
+        auto res = test::RunSource(
+            "fn run() {\n"
+            "    let xs = [10, 20]\n"
+            "    let k = 1\n"
+            "    xs[0] += match (k) { 1 => 5, _ => 0 }\n"
+            "    let after = 99\n"
+            "    print(xs[0], after)\n"
+            "}\n"
+            "run()\n"
+        );
+        CHECK(res.result == InterpretResult::Ok);
+        CHECK_EQ(res.output, Str("15 99\n"));
+    }
+    // Missing map key (nil + 1) -> runtime error
+    CHECK(test::RunSource("let m = {}\nm[\"missing\"] += 1\n").result ==
+          InterpretResult::RuntimeError);
+    // String subscript is immutable -> runtime error
+    CHECK(test::RunSource("let s = \"abc\"\ns[0] += \"x\"\n").result ==
+          InterpretResult::RuntimeError);
+}

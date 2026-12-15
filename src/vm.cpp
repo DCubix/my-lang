@@ -735,6 +735,14 @@ InterpretResult VM::Run()
             case Op::Dup:
                 Push(Peek(0));
                 break;
+            case Op::Dup2:
+            {
+                Value a = Peek(1);
+                Value b = Peek(0);
+                Push(std::move(a));
+                Push(std::move(b));
+            }
+            break;
             case Op::GetProperty:
             {
                 u16 nameIdx = ReadU16();

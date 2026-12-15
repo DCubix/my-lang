@@ -1635,6 +1635,21 @@ void Compiler::Subscript(bool canAssign)
         EmitOp(Op::SetIndex, Previous().span);
         CurrentStackDepth() -= 2;
     }
+    else if (auto it = kCompundAssignmentOps.find(Current().type);
+             it != kCompundAssignmentOps.end() && canAssign)
+    {
+        Advance();
+        // compound assignment
+        EmitOp(Op::Dup2, Previous().span);
+        EmitOp(Op::GetIndex, Previous().span);
+        CurrentStackDepth() += 2;
+        Expression();
+
+        EmitOp(it->second, Previous().span);
+        EmitOp(Op::SetIndex, Previous().span);
+
+        CurrentStackDepth() -= 3;
+    }
     else
     {
         EmitOp(Op::GetIndex, Previous().span);

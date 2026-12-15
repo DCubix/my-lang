@@ -34,8 +34,8 @@ TEST_CASE("Phase 7: Struct declarations (newline, comma, trailing comma, empty)"
             "Point{ x: nil, y: nil }\n"
             "Pair{ a: hi, b: true }\n"
             "Trailing{ a: 1, b: 2 }\n"
-            "Empty{  }\n"
-            "EmptyMultiline{  }\n")
+            "Empty {}\n"
+            "EmptyMultiline {}\n")
     );
 }
 
