@@ -246,3 +246,70 @@ TEST_CASE("Phase 6: Map indexing, mutation, missing keys, and diverse key types"
             "zero\n")
     );
 }
+
+TEST_CASE("Phase 6: Collection iteration over lists, strings, and maps")
+{
+    auto res = test::RunSource(
+        "let sum = 0\n"
+        "for (let n in [10, 20, 30]) {\n"
+        "    sum += n\n"
+        "}\n"
+        "let chars = \"\"\n"
+        "for (const ch in \"abc\") {\n"
+        "    chars = \"{chars}-{ch}\"\n"
+        "}\n"
+        "let m = { \"a\": 1, \"b\": 2, \"c\": 3 }\n"
+        "let total = 0\n"
+        "for (let k in m) {\n"
+        "    m[k] = m[k] * 10\n"
+        "    total += m[k]\n"
+        "}\n"
+        "print(sum, chars, total)\n"
+    );
+    CHECK(res.result == InterpretResult::Ok);
+    CHECK_EQ(res.output, Str("60 -a-b-c 60\n"));
+}
+
+TEST_CASE("Phase 6: Collection iteration edge cases (empty, break/continue, nested, closures)")
+{
+    auto res = test::RunSource(
+        "let count = 0\n"
+        "for (let x in []) { count += 1 }\n"
+        "for (let x in \"\") { count += 1 }\n"
+        "for (let x in {}) { count += 1 }\n"
+        "let acc = 0\n"
+        "for (let n in [1, 2, 3, 4, 5]) {\n"
+        "    if (n == 2) { continue }\n"
+        "    if (n == 5) { break }\n"
+        "    acc += n\n"
+        "}\n"
+        "let pairs = 0\n"
+        "for (let row in [[1, 2], [3, 4]]) {\n"
+        "    for (let v in row) {\n"
+        "        pairs += v\n"
+        "    }\n"
+        "}\n"
+        "let after = 77\n"
+        "print(count, acc, pairs, after)\n"
+    );
+    CHECK(res.result == InterpretResult::Ok);
+    CHECK_EQ(res.output, Str("0 8 10 77\n"));
+}
+
+TEST_CASE("Phase 6: Collection iteration errors")
+{
+    // Non-iterable runtime errors
+    CHECK(test::RunSource("for (let x in 123) {}\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("for (let x in nil) {}\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("for (let x in true) {}\n").result ==
+          InterpretResult::RuntimeError);
+
+    // Reassigning const loop variable is a compile error
+    {
+        auto res = test::RunSource("for (const x in [1, 2]) { x = 9 }\n");
+        CHECK(res.compileError);
+        CHECK(res.result == InterpretResult::CompileError);
+    }
+}

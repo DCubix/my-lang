@@ -184,8 +184,9 @@ private:
     void EndScope();
 
     // Loops
-    void Range(); // a..b, ranges are always exclusive on the end
-    void InfForLoop();
+    void ForInfLoop();
+    void ForInLoop();
+    void ForCondLoop();
 
     // Match
     void MatchBlockArm(u16 resultSlot);
@@ -202,6 +203,7 @@ private:
     void SkipTerminators();
 
     void Synchronize();
+    u16 BindAnonLocal(bool isConst);
 
     Str UnescapeString(StrView raw, bool stripStart, bool stripEnd);
 };

@@ -129,20 +129,20 @@ fn inc(c) {
 
 ---
 
-## Phase 6: Collections
+## Phase 6: Collections (Done)
 
 ### Microtask 6.1: Lists (`List`)
 - [x] **Add `List` object (`Vec<Value>`) and `Op::BuildList`:** Parse `[e1, e2, ...]` literals by pushing elements onto the stack and packing `count` values into a `List` — *Why:* Shares the exact same stack-packing pattern as `Op::BuildString`.
 - [x] **Implement subscripting (`list[i]`, `list[i] = val`, and `str[i]`):** Parse `[` at `Precedence::Call` and emit `Op::GetIndex` / `Op::SetIndex` with integer, negative-index, and bounds validation — *Why:* Keeping index ops separate from `.` property access keeps numeric indexing clean and unambiguous.
 
 ### Microtask 6.2: Maps (`Map`)
-- [ ] **Add `Value` hashing & equality:** Implement a hash function over `Value` (numbers, bools, nil, string contents, object identity) paired with `ValueEqual` — *Why:* A hash map keyed by `Value` needs `"abc"` and `"abc"` to hash identically by content, not by `ObjectPtr` pointer address.
-- [ ] **Add `Map` object and `Op::BuildMap`:** Parse `{"k": v, ...}` literals (distinguishing `{` map expressions from `{` statement blocks via Pratt prefix rule) — *Why:* `{` starts a block as a statement, but starts a map literal inside an expression.
-- [ ] **Wire `map[key]` / `map[key] = val` and `len(map)`:** Reuse `Op::GetIndex` / `Op::SetIndex` for `Map` and extend `len()` — *Why:* Uniform `[]` syntax works identically across lists and maps.
+- [x] **Add `Value` hashing & equality:** Implement a hash function over `Value` (numbers, bools, nil, string contents, object identity) paired with `ValueEqual` — *Why:* A hash map keyed by `Value` needs `"abc"` and `"abc"` to hash identically by content, not by `ObjectPtr` pointer address.
+- [x] **Add `Map` object and `Op::BuildMap`:** Parse `{"k": v, ...}` literals (distinguishing `{` map expressions from `{` statement blocks via Pratt prefix rule) — *Why:* `{` starts a block as a statement, but starts a map literal inside an expression.
+- [x] **Wire `map[key]` / `map[key] = val` and `len(map)`:** Reuse `Op::GetIndex` / `Op::SetIndex` for `Map` and extend `len()` — *Why:* Uniform `[]` syntax works identically across lists and maps.
 
 ### Microtask 6.3: Collection Iteration (`for (let x in collection)`)
-- [ ] **Branch in `ForStatement()` after `in`:** Parse the expression after `in`; if followed by `..`, compile a range loop, otherwise compile a collection loop — *Why:* Keeps the `for (let x in ...)` syntax unified without ambiguity.
-- [ ] **Emit hidden collection + index slots and iterate:** Store the evaluated collection and a numeric index `0` in hidden locals, advance on each iteration, and bind `x` to `collection[idx]` (or keys for maps) — *Why:* Using hidden stack slots reuses existing indexing and local-variable machinery without allocating extra iterator objects.
+- [x] **Branch in `ForStatement()` after `in`:** Parse the expression after `in`; if followed by `..`, compile a range loop, otherwise compile a collection loop — *Why:* Keeps the `for (let x in ...)` syntax unified without ambiguity.
+- [x] **Emit hidden collection + index slots and iterate:** Store the evaluated collection and a numeric index `0` in hidden locals, advance on each iteration, and bind `x` to `collection[idx]` (or keys for maps) — *Why:* Using hidden stack slots reuses existing indexing and local-variable machinery without allocating extra iterator objects.
 
 - **Runnable Milestone:** Data-processing scripts using lists, maps, indexing, and `for (let x in collection)`.
 

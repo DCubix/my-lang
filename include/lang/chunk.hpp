@@ -83,6 +83,9 @@ enum class Op : u8
 
     // Maps
     BuildMap,
+
+    // Iterators
+    IterPrepare,
 };
 
 class Chunk

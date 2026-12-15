@@ -666,6 +666,31 @@ InterpretResult VM::Run()
                 Push(MakeObject<Map>(std::move(entries)));
             }
             break;
+            case Op::IterPrepare:
+            {
+                auto collection = Peek(0);
+                if (IsList(collection))
+                    Push(static_cast<f64>(AsList(collection).size()));
+                else if (IsString(collection))
+                    Push(static_cast<f64>(AsString(collection).size()));
+                else if (IsMap(collection))
+                {
+                    const auto& map = AsMap(collection);
+
+                    usize keyCount = map.size();
+                    Vec<Value> keys;
+                    keys.reserve(keyCount);
+                    for (auto& [key, _] : map)
+                        keys.push_back(key);
+
+                    Pop();
+                    Push(MakeObject<List>(std::move(keys)));
+                    Push(static_cast<f64>(keyCount));
+                }
+                else
+                    return RuntimeError(opOffset, "Object is not iterable");
+            }
+            break;
             // Stack and I/O
             case Op::Pop:
                 Pop();

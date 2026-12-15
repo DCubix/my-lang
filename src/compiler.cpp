@@ -1045,7 +1045,7 @@ void Compiler::ForStatement()
     // for { ... }
     if (Check(TokenType::LBrace))
     {
-        InfForLoop();
+        ForInfLoop();
         return;
     }
 
@@ -1056,123 +1056,22 @@ void Compiler::ForStatement()
     // for () { ... }
     if (Match(TokenType::RParen))
     {
-        InfForLoop();
+        ForInfLoop();
         return;
     }
 
     // for (let/const ...)
     if (Match(TokenType::KwLet) || Match(TokenType::KwConst))
     {
-        bool isConst = (Previous().type == TokenType::KwConst);
-        Consume(TokenType::Identifier, "Expected an identifier");
-        if (m_panicMode)
-            return;
-
-        auto nameTok = Previous();
-
-        // for (... in ...)
-        if (!Match(TokenType::KwIn))
-        {
-            ErrorAtCurrent("Expected 'in' after loop variable");
-            return;
-        }
-
-        BeginScope();
-        Range(); // TODO: arrays
-
-        if (m_panicMode)
-        {
-            EndScope();
-            return;
-        }
-
-        DeclareLocal(nameTok, isConst);
-        if (!m_panicMode)
-            LastLocal().initialized = true;
-
-        auto iSlot = GetLocalSlot();
-        CurrentStackDepth()++;
-
-        PushAnonLocal(true);
-        auto endSlot = GetLocalSlot();
-        CurrentStackDepth()++;
-
-        Consume(TokenType::RParen, "Expected ')' after 'for' loop");
-
-        if (m_panicMode)
-        {
-            EndScope();
-            return;
-        }
-
-        auto span = nameTok.span;
-
-        // loopStart:
-        auto loopStart = CurrentChunk().GetSize();
-
-        EmitOp(Op::GetLocal, span);
-        CurrentChunk().WriteU16(iSlot, span);
-
-        EmitOp(Op::GetLocal, span);
-        CurrentChunk().WriteU16(endSlot, span);
-
-        EmitOp(Op::Lt, span);
-        usize exitJump = EmitJump(Op::JumpIfFalse, span);
-        usize bodyJump = EmitJump(Op::Jump, span);
-
-        // incrementStart:
-        auto incrementStart = CurrentChunk().GetSize();
-
-        EmitOp(Op::GetLocal, span);
-        CurrentChunk().WriteU16(iSlot, span);
-
-        CurrentChunk().WriteConstant(1.0, span);
-
-        EmitOp(Op::Add, span);
-
-        EmitOp(Op::SetLocal, span);
-        CurrentChunk().WriteU16(iSlot, span);
-
-        EmitOp(Op::Pop, span);
-        EmitLoop(loopStart, span);
-
-        // bodyStart:
-        PatchJump(bodyJump);
-        CurrentLoops().push_back({
-            .continueTarget = incrementStart,
-            .scopeDepth = CurrentScopeDepth(),
-        });
-        Statement();
-        EmitLoop(incrementStart, span);
-
-        // exit:
-        PatchJump(exitJump);
-        PatchAllBreakJumps();
-        CurrentLoops().pop_back();
-        EndScope();
-
+        ForInLoop();
         return;
     }
 
     // for (cond)
-    usize loopStart = CurrentChunk().GetSize();
-    Expression();
-
-    Consume(TokenType::RParen, "Expected ')' after condition");
-
-    usize exitJump = EmitJump(Op::JumpIfFalse, Previous().span);
-    CurrentLoops().push_back({
-        .continueTarget = loopStart,
-        .scopeDepth = CurrentScopeDepth(),
-    });
-    Statement();
-    EmitLoop(loopStart, Previous().span);
-    PatchJump(exitJump);
-    PatchAllBreakJumps();
-    CurrentLoops().pop_back();
+    ForCondLoop();
 }
 
-void Compiler::InfForLoop()
+void Compiler::ForInfLoop()
 {
     usize loopStart = CurrentChunk().GetSize();
     CurrentLoops().push_back({
@@ -1189,15 +1088,6 @@ u16 Compiler::GetLocalSlot() const
 {
     return !m_panicMode ? static_cast<u16>(CurrentLocals().back().slot)
                         : static_cast<u16>(0);
-}
-
-void Compiler::Range()
-{
-    Expression();
-    Consume(TokenType::DotDot, "Expected '..' after range");
-    CurrentStackDepth()++;
-    Expression();
-    CurrentStackDepth()--;
 }
 
 Local& Compiler::LastLocal() { return CurrentLocals().back(); }
@@ -1232,9 +1122,7 @@ void Compiler::MatchExpr([[maybe_unused]] bool canAssign)
 
     EmitOp(Op::Nil, Previous().span);
 
-    PushAnonLocal(false); // resultSlot
-    auto resultSlot = GetLocalSlot();
-    CurrentStackDepth()++;
+    auto resultSlot = BindAnonLocal(false); // resultSlot
 
     BeginScope();
 
@@ -1254,9 +1142,7 @@ void Compiler::MatchExpr([[maybe_unused]] bool canAssign)
         return;
     }
 
-    PushAnonLocal(true); // subjectSlot
-    auto subjectSlot = GetLocalSlot();
-    CurrentStackDepth()++;
+    auto subjectSlot = BindAnonLocal(true); // subjectSlot
 
     Consume(TokenType::LBrace, "Expected match body");
     if (m_panicMode)
@@ -1600,8 +1486,7 @@ void Compiler::PushFunction(Str name, FunctionType type)
         .function = std::make_shared<Function>(name),
         .type = type,
     });
-    PushAnonLocal(true);
-    CurrentStackDepth()++;
+    BindAnonLocal(true);
 }
 
 void Compiler::PopFunction()
@@ -1805,4 +1690,173 @@ void Compiler::MapLiteral([[maybe_unused]] bool canAssign)
 
     EmitOp(Op::BuildMap, braceTok.span);
     CurrentChunk().WriteU16(pairCount, braceTok.span);
+}
+
+void Compiler::ForInLoop()
+{
+    bool isConst = (Previous().type == TokenType::KwConst);
+    Consume(TokenType::Identifier, "Expected an identifier");
+    if (m_panicMode)
+        return;
+
+    auto nameTok = Previous();
+    auto span = nameTok.span;
+
+    // for (... in ...)
+    if (!Match(TokenType::KwIn))
+    {
+        ErrorAtCurrent("Expected 'in' after loop variable");
+        return;
+    }
+
+    BeginScope();
+
+    // parse first expr
+    Expression();
+    if (m_panicMode)
+    {
+        EndScope();
+        return;
+    }
+
+    u16 counterSlot{ 0 };
+    u16 endSlot{ 0 };
+    Opt<u16> collSlot{};
+    Opt<u16> varSlot{};
+
+    // range
+    if (Match(TokenType::DotDot))
+    {
+        CurrentStackDepth()++;
+        Expression();
+        CurrentStackDepth()--;
+
+        if (m_panicMode)
+        {
+            EndScope();
+            return;
+        }
+
+        DeclareLocal(nameTok, isConst);
+        if (!m_panicMode)
+            LastLocal().initialized = true;
+
+        counterSlot = GetLocalSlot();
+        CurrentStackDepth()++;
+
+        endSlot = BindAnonLocal(true);
+    }
+    else
+    {
+        // collection
+        EmitOp(Op::IterPrepare, span);
+
+        collSlot = BindAnonLocal(true); // iterable
+        endSlot = BindAnonLocal(true);  // len
+
+        EmitConstant(0.0, span);
+        counterSlot = BindAnonLocal(false); // idx = 0
+
+        EmitOp(Op::Nil, span);
+        DeclareLocal(nameTok, isConst);
+        if (!m_panicMode)
+            LastLocal().initialized = true;
+
+        varSlot = GetLocalSlot();
+        CurrentStackDepth()++;
+    }
+
+    Consume(TokenType::RParen, "Expected ')' after 'for' loop");
+
+    if (m_panicMode)
+    {
+        EndScope();
+        return;
+    }
+
+    // loopStart:
+    auto loopStart = CurrentChunk().GetSize();
+
+    EmitOp(Op::GetLocal, span);
+    CurrentChunk().WriteU16(counterSlot, span);
+
+    EmitOp(Op::GetLocal, span);
+    CurrentChunk().WriteU16(endSlot, span);
+
+    EmitOp(Op::Lt, span);
+    usize exitJump = EmitJump(Op::JumpIfFalse, span);
+
+    if (collSlot && varSlot)
+    {
+        EmitOp(Op::GetLocal, span);
+        CurrentChunk().WriteU16(*collSlot, span);
+
+        EmitOp(Op::GetLocal, span);
+        CurrentChunk().WriteU16(counterSlot, span);
+
+        EmitOp(Op::GetIndex, span);
+        EmitOp(Op::SetLocal, span);
+        CurrentChunk().WriteU16(*varSlot, span);
+        EmitOp(Op::Pop, span);
+    }
+
+    usize bodyJump = EmitJump(Op::Jump, span);
+
+    // incrementStart:
+    auto incrementStart = CurrentChunk().GetSize();
+
+    EmitOp(Op::GetLocal, span);
+    CurrentChunk().WriteU16(counterSlot, span);
+
+    CurrentChunk().WriteConstant(1.0, span);
+
+    EmitOp(Op::Add, span);
+
+    EmitOp(Op::SetLocal, span);
+    CurrentChunk().WriteU16(counterSlot, span);
+
+    EmitOp(Op::Pop, span);
+    EmitLoop(loopStart, span);
+
+    // bodyStart:
+    PatchJump(bodyJump);
+    CurrentLoops().push_back({
+        .continueTarget = incrementStart,
+        .scopeDepth = CurrentScopeDepth(),
+    });
+    Statement();
+    EmitLoop(incrementStart, span);
+
+    // exit:
+    PatchJump(exitJump);
+    PatchAllBreakJumps();
+    CurrentLoops().pop_back();
+    EndScope();
+}
+
+u16 Compiler::BindAnonLocal(bool isConst)
+{
+    PushAnonLocal(isConst);
+    u16 slot = GetLocalSlot();
+    CurrentStackDepth()++;
+    return slot;
+}
+
+void Compiler::ForCondLoop()
+{
+    usize loopStart = CurrentChunk().GetSize();
+    Expression();
+
+    Consume(TokenType::RParen, "Expected ')' after condition");
+
+    usize exitJump = EmitJump(Op::JumpIfFalse, Previous().span);
+    CurrentLoops().push_back({
+        .continueTarget = loopStart,
+        .scopeDepth = CurrentScopeDepth(),
+    });
+    Statement();
+    EmitLoop(loopStart, Previous().span);
+    PatchJump(exitJump);
+    PatchAllBreakJumps();
+    CurrentLoops().pop_back();
 }
