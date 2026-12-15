@@ -129,31 +129,26 @@ fn inc(c) {
 
 ---
 
-## Phase 6: Collections & String Utilities
+## Phase 6: Collections
 
-### Microtask 6.1: Lists (`List` / `ObjList`)
-- [ ] **Add `List` object (`Vec<Value>`) and `Op::BuildList`:** Parse `[e1, e2, ...]` literals by pushing elements onto the stack and packing `count` values into a `List` — *Why:* Shares the exact same stack-packing pattern as `Op::BuildString`.
-- [ ] **Implement subscripting (`list[i]` and `list[i] = val`):** Parse `[` at `Precedence::Call` and emit `Op::GetIndex` / `Op::SetIndex` with integer & bounds validation — *Why:* Keeping index ops separate from `.` property access keeps numeric indexing clean and unambiguous.
-- [ ] **Add core list methods:** `.push(x)`, `.pop()`, `.len()`, and slicing — *Why:* Enables dynamic arrays to act as stacks, queues, and buffers in scripts.
+### Microtask 6.1: Lists (`List`)
+- [x] **Add `List` object (`Vec<Value>`) and `Op::BuildList`:** Parse `[e1, e2, ...]` literals by pushing elements onto the stack and packing `count` values into a `List` — *Why:* Shares the exact same stack-packing pattern as `Op::BuildString`.
+- [x] **Implement subscripting (`list[i]`, `list[i] = val`, and `str[i]`):** Parse `[` at `Precedence::Call` and emit `Op::GetIndex` / `Op::SetIndex` with integer, negative-index, and bounds validation — *Why:* Keeping index ops separate from `.` property access keeps numeric indexing clean and unambiguous.
 
-### Microtask 6.2: Maps (`Map` / `ObjMap`)
+### Microtask 6.2: Maps (`Map`)
 - [ ] **Add `Value` hashing & equality:** Implement a hash function over `Value` (numbers, bools, nil, string contents, object identity) paired with `ValueEqual` — *Why:* A hash map keyed by `Value` needs `"abc"` and `"abc"` to hash identically by content, not by `ObjectPtr` pointer address.
 - [ ] **Add `Map` object and `Op::BuildMap`:** Parse `{"k": v, ...}` literals (distinguishing `{` map expressions from `{` statement blocks via Pratt prefix rule) — *Why:* `{` starts a block as a statement, but starts a map literal inside an expression.
-- [ ] **Wire `map[key]` / `map[key] = val` and map methods:** Reuse `Op::GetIndex` / `Op::SetIndex` for `Map` and add `.has(k)`, `.remove(k)`, `.keys()`, `.len()` — *Why:* Uniform `[]` syntax works identically across lists and maps.
+- [ ] **Wire `map[key]` / `map[key] = val` and `len(map)`:** Reuse `Op::GetIndex` / `Op::SetIndex` for `Map` and extend `len()` — *Why:* Uniform `[]` syntax works identically across lists and maps.
 
-### Microtask 6.3: String Methods & Method Calls
-- [ ] **Support built-in method dispatch on `String`, `List`, and `Map`:** Handle `.method(args)` calls cleanly (either via `Op::Invoke` or bound native helpers) — *Why:* Prepares `.` member access syntax before user-defined structs arrive in Phase 7.
-- [ ] **Add core string utilities:** `.len()`, `.contains()`, `.find()`, `.split()`, `.join()`, `.trim()`, and substring/indexing — *Why:* Covers everyday text parsing and formatting tasks.
-
-### Microtask 6.4: Collection Iteration (`for (let x in collection)`)
+### Microtask 6.3: Collection Iteration (`for (let x in collection)`)
 - [ ] **Branch in `ForStatement()` after `in`:** Parse the expression after `in`; if followed by `..`, compile a range loop, otherwise compile a collection loop — *Why:* Keeps the `for (let x in ...)` syntax unified without ambiguity.
 - [ ] **Emit hidden collection + index slots and iterate:** Store the evaluated collection and a numeric index `0` in hidden locals, advance on each iteration, and bind `x` to `collection[idx]` (or keys for maps) — *Why:* Using hidden stack slots reuses existing indexing and local-variable machinery without allocating extra iterator objects.
 
-- **Runnable Milestone:** Data-processing scripts using lists, maps, string utilities, and `for (let x in collection)`.
+- **Runnable Milestone:** Data-processing scripts using lists, maps, indexing, and `for (let x in collection)`.
 
 ---
 
-## Phase 7: Structs
+## Phase 7: Structs & Member/Method Access
 
 ### Microtask 7.1: Struct Declarations & Instantiation
 - [ ] **Add `StructType` and `StructInstance` objects:** `StructType` holds a name and declared field names/layout; `StructInstance` holds a `StructType` pointer and field values — *Why:* Keeping structs as plain data records (no methods, inheritance, `this`, or `super`) keeps the object model simple, predictable, and C-like.
@@ -163,7 +158,13 @@ fn inc(c) {
 - [ ] **Implement `Op::GetProperty` and `Op::SetProperty`:** Parse `.field` and `.field = val` (including compound assignments like `c.count += 1`) at `Precedence::Call` — *Why:* Enables reading and mutating named struct fields directly with clean runtime validation for unknown fields.
 - [ ] **Formatting, equality & `type()` support:** Format struct instances cleanly (e.g., `Point { x: 1, y: 2 }`) and report struct names cleanly in diagnostics — *Why:* Makes debugging and printing structured data ergonomic in scripts and the REPL.
 
-- **Runnable Milestone:** Data-modeling scripts using simple structs (e.g., `Point`, `Counter`, linked nodes) passed to functions and closures.
+### Microtask 7.3: Built-in Method Calls (`Op::Invoke`) & Collection/String Utilities
+- [ ] **Support `.method(args)` dispatch (`Op::Invoke`) alongside `.field`:** Extend `Compiler::Dot` so `.name(...)` emits `Op::Invoke` directly on the receiver without allocating bound-method wrappers — *Why:* Keeps all `.` member/method parsing unified in one place once structs and property access are in.
+- [ ] **Add core `List` methods:** `.push(x)`, `.pop()`, `.len()`, and `.slice(start, end)` — *Why:* Enables dynamic arrays to act as stacks, queues, and buffers in scripts.
+- [ ] **Add core `Map` methods:** `.has(k)`, `.remove(k)`, `.keys()`, and `.len()` — *Why:* Exposes membership checks, deletion, and key inspection on hash maps.
+- [ ] **Add core `String` utilities:** `.len()`, `.contains()`, `.find()`, `.split()`, `.join()`, `.trim()`, and `.slice(start, end)` — *Why:* Covers everyday text parsing and formatting tasks.
+
+- **Runnable Milestone:** Data-modeling and text/collection-processing scripts using structs, `.field` access, and built-in `.method()` calls on lists, maps, and strings.
 
 ---
 

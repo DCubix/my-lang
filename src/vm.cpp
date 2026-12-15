@@ -42,7 +42,11 @@ VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
                 return static_cast<f64>(AsString(v).size());
             if (IsList(v))
                 return static_cast<f64>(AsList(v).size());
-            return std::unexpected(Str{ "len() expects a string or list" });
+            if (IsMap(v))
+                return static_cast<f64>(AsMap(v).size());
+            return std::unexpected(Str{
+                "len() expects a string, list, or map",
+            });
         }
     );
 
@@ -589,6 +593,15 @@ InterpretResult VM::Run()
                     char chr = str[*idx];
                     Push(MakeObject<String>(Str(1, chr)));
                 }
+                else if (IsMap(target))
+                {
+                    const auto& entries = AsMap(target);
+                    auto it = entries.find(index);
+                    Push(
+                        it != entries.end() ? it->second
+                                            : Value{ std::monostate{} }
+                    );
+                }
                 else
                 {
                     return RuntimeError(opOffset, "Object is not indexable");
@@ -601,28 +614,56 @@ InterpretResult VM::Run()
                 auto index = Pop();
                 auto target = Pop();
 
-                if (!IsList(target))
+                if (IsList(target))
+                {
+                    if (!IsInteger(index))
+                        return RuntimeError(
+                            opOffset, "List indices must be integers"
+                        );
+
+                    auto& elements = AsObject(target)->As<List>().GetElements();
+
+                    f64 num = AsNumber(index);
+                    auto idx = ResolveIndex(num, elements.size());
+
+                    if (!idx)
+                        return RuntimeError(
+                            opOffset, "List index out of bounds"
+                        );
+
+                    elements[*idx] = value;
+                    Push(value);
+                }
+                else if (IsMap(target))
+                {
+                    auto& entries = AsObject(target)->As<Map>().GetEntries();
+
+                    entries[std::move(index)] = value;
+                    Push(std::move(value));
+                }
+                else
                 {
                     return RuntimeError(opOffset, "Object is not indexable");
                 }
+            }
+            break;
+            case Op::BuildMap:
+            {
+                u16 pairCount = ReadU16();
+                usize slotCount = static_cast<usize>(pairCount) * 2;
+                assert(m_stack.size() >= slotCount);
 
-                if (!IsInteger(index))
+                usize base = m_stack.size() - slotCount;
+                MapTable entries{};
+
+                for (u16 i = 0; i < pairCount; i++)
                 {
-                    return RuntimeError(
-                        opOffset, "List indices must be integers"
-                    );
+                    entries[std::move(m_stack[base + 2 * i])] =
+                        std::move(m_stack[base + 2 * i + 1]);
                 }
+                m_stack.resize(base);
 
-                auto& elements = AsObject(target)->As<List>().GetElements();
-
-                f64 num = AsNumber(index);
-                auto idx = ResolveIndex(num, elements.size());
-
-                if (!idx)
-                    return RuntimeError(opOffset, "List index out of bounds");
-
-                elements[*idx] = value;
-                Push(value);
+                Push(MakeObject<Map>(std::move(entries)));
             }
             break;
             // Stack and I/O

@@ -94,6 +94,7 @@ public:
     void MatchExpr(bool canAssign);
     void ListLiteral(bool canAssign);
     void Subscript(bool canAssign);
+    void MapLiteral(bool canAssign);
 
 private:
     DiagnosticEngine& m_diagnostics;

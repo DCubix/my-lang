@@ -80,6 +80,9 @@ enum class Op : u8
     BuildList,
     GetIndex,
     SetIndex,
+
+    // Maps
+    BuildMap,
 };
 
 class Chunk

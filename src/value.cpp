@@ -21,13 +21,15 @@ bool IsTruthy(const Value& v)
         Overloaded{
             [](std::monostate) { return false; },
             [](bool b) { return b; },
-            [](double n) { return n != 0.0; },
+            [](f64 n) { return n != 0.0; },
             [](const ObjectPtr& obj)
             {
                 if (obj->IsString())
                     return !obj->As<String>().GetValue().empty();
                 if (obj->IsList())
                     return !obj->As<List>().GetElements().empty();
+                if (obj->IsMap())
+                    return !obj->As<Map>().GetEntries().empty();
                 return true;
             },
         },
@@ -85,6 +87,8 @@ StrView ValueTypeName(const Value& v)
                         return "native";
                     case ObjectType::List:
                         return "list";
+                    case ObjectType::Map:
+                        return "map";
                     default:
                         return "object";
                 }
@@ -136,6 +140,23 @@ Str FormatValue(const Value& v)
                         ret += "]";
                         return ret;
                     }
+                    case ObjectType::Map:
+                    {
+                        const auto& entries = obj->As<Map>().GetEntries();
+                        Str ret{};
+                        ret += "{";
+                        for (const auto& [k, v] : entries)
+                        {
+                            ret += FormatValue(k);
+                            ret += ": ";
+                            ret += FormatValue(v);
+                            ret += ", ";
+                        }
+                        if (!entries.empty())
+                            ret.resize(ret.size() - 2);
+                        ret += "}";
+                        return ret;
+                    }
                     default:
                         return fmt::format("object@{}", fmt::ptr(obj.get()));
                 }
@@ -155,4 +176,40 @@ const Vec<Value>& AsList(const Value& v)
 {
     assert(IsList(v));
     return static_cast<const List&>(*AsObject(v)).GetElements();
+}
+
+bool ValueKeyEqual::operator()(const Value& a, const Value& b) const
+{
+    return ValueEqual(a, b);
+}
+
+usize ValueHash::operator()(const Value& v) const
+{
+    auto h = std::visit<usize>(
+        Overloaded{
+            [](std::monostate) { return 0x9e3779b97f4a7c15; },
+            [](bool b) { return std::hash<bool>{}(b); },
+            [](f64 n)
+            {
+                n = (n == 0.0 ? 0.0 : n);
+                return std::hash<f64>{}(n);
+            },
+            [](const ObjectPtr& obj)
+            {
+                if (obj->IsString())
+                    return std::hash<Str>{}(obj->As<String>().GetValue());
+                return std::hash<const Object*>{}(obj.get());
+            },
+        },
+        v
+    );
+    return h ^ (v.index() * 0x9e3779b97f4a7c15ULL);
+}
+
+const std::unordered_map<Value, Value, ValueHash, ValueKeyEqual>& AsMap(
+    const Value& v
+)
+{
+    assert(IsMap(v));
+    return static_cast<const Map&>(*AsObject(v)).GetEntries();
 }

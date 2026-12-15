@@ -158,3 +158,91 @@ TEST_CASE("Phase 6: Subscript runtime and compile errors")
         CHECK(res.result == InterpretResult::CompileError);
     }
 }
+
+TEST_CASE("Phase 6: Map literals, formatting, truthiness, len(), and duplicate keys")
+{
+    auto res = test::RunSource(
+        "let empty = {}\n"
+        "let single = { \"k\": 42 }\n"
+        "let trailing = {\n"
+        "    \"a\": 1,\n"
+        "}\n"
+        "let dup = { \"x\": 1, \"x\": 2 }\n"
+        "let zero = { 0: \"pos\", -0: \"neg\" }\n"
+        "let same = single\n"
+        "let other = { \"k\": 42 }\n"
+        "print(empty, type(empty), len(empty), !empty)\n"
+        "print(single, len(single), !!single)\n"
+        "print(trailing, len(trailing))\n"
+        "print(dup, len(dup))\n"
+        "print(zero, len(zero))\n"
+        "print(single == same, single == other)\n"
+        "{ let blockVar = 99\n print(blockVar) }\n"
+    );
+    CHECK(res.result == InterpretResult::Ok);
+    CHECK_EQ(
+        res.output,
+        Str("{} map 0 true\n"
+            "{k: 42} 1 true\n"
+            "{a: 1} 1\n"
+            "{x: 2} 1\n"
+            "{0: neg} 1\n"
+            "true false\n"
+            "99\n")
+    );
+}
+
+TEST_CASE("Phase 6: Map literal with match expressions and compile errors")
+{
+    {
+        auto res = test::RunSource(
+            "fn testMapLocals() {\n"
+            "    let m = {\n"
+            "        \"v\": match (1) { 1 => 10, _ => 0 },\n"
+            "    }\n"
+            "    let after = 7\n"
+            "    print(m, after)\n"
+            "}\n"
+            "testMapLocals()\n"
+        );
+        CHECK(res.result == InterpretResult::Ok);
+        CHECK_EQ(res.output, Str("{v: 10} 7\n"));
+    }
+    {
+        auto res = test::RunSource("let m = { \"a\" 1 }\n");
+        CHECK(res.compileError);
+        CHECK(res.result == InterpretResult::CompileError);
+    }
+    {
+        auto res = test::RunSource("let m = { \"a\": 1\n");
+        CHECK(res.compileError);
+        CHECK(res.result == InterpretResult::CompileError);
+    }
+}
+
+TEST_CASE("Phase 6: Map indexing, mutation, missing keys, and diverse key types")
+{
+    auto res = test::RunSource(
+        "let cfg = { \"host\": \"localhost\" }\n"
+        "print(cfg[\"host\"], cfg[\"missing\"], cfg[\"port\"] ?? 8080)\n"
+        "let v = cfg[\"port\"] = 3000\n"
+        "cfg[\"host\"] = \"127.0.0.1\"\n"
+        "print(v, cfg[\"host\"], cfg[\"port\"], len(cfg))\n"
+        "let mixed = { 1: [10, 20], true: \"yes\", nil: \"nothing\" }\n"
+        "mixed[1][0] = 99\n"
+        "let k = [1]\n"
+        "mixed[k] = \"by-ref\"\n"
+        "print(mixed[1], mixed[true], mixed[nil], mixed[k], mixed[[1]])\n"
+        "let zeros = {}\n"
+        "zeros[0] = \"zero\"\n"
+        "print(zeros[-0])\n"
+    );
+    CHECK(res.result == InterpretResult::Ok);
+    CHECK_EQ(
+        res.output,
+        Str("localhost nil 8080\n"
+            "3000 127.0.0.1 3000 2\n"
+            "[99, 20] yes nothing by-ref nil\n"
+            "zero\n")
+    );
+}

@@ -197,6 +197,10 @@ static const std::unordered_map<TokenType, ParseRule> kParseRules = {
         TokenType::LBracket,
         { &Compiler::ListLiteral, &Compiler::Subscript, Precedence::Call },
     },
+    {
+        TokenType::LBrace,
+        { &Compiler::MapLiteral, nullptr, Precedence::None },
+    },
 };
 
 static const std::unordered_map<TokenType, Op> kCompundAssignmentOps = {
@@ -1746,4 +1750,59 @@ void Compiler::Subscript(bool canAssign)
         EmitOp(Op::GetIndex, Previous().span);
         CurrentStackDepth()--;
     }
+}
+
+void Compiler::MapLiteral([[maybe_unused]] bool canAssign)
+{
+    auto braceTok = Previous();
+
+    ConsumeAll(TokenType::Newline);
+
+    u16 pairCount{ 0 };
+    while (!Check(TokenType::RBrace) && !IsAtEnd())
+    {
+        // key expr
+        Expression();
+        CurrentStackDepth()++;
+
+        Consume(TokenType::Colon, "Expected ':' after map key");
+        if (m_panicMode)
+        {
+            CurrentStackDepth() -= (2 * pairCount) + 1;
+            return;
+        }
+
+        ConsumeAll(TokenType::Newline);
+
+        // value expr
+        Expression();
+        CurrentStackDepth()++;
+
+        pairCount++;
+        if (pairCount == std::numeric_limits<u16>::max())
+        {
+            Error("Too many elements in map literal");
+            CurrentStackDepth() -= 2 * pairCount;
+            return;
+        }
+
+        ConsumeAll(TokenType::Newline);
+
+        if (!Match(TokenType::Comma))
+            break;
+
+        ConsumeAll(TokenType::Newline);
+    }
+
+    Consume(TokenType::RBrace, "Expected '}' after map entries");
+    if (m_panicMode)
+    {
+        CurrentStackDepth() -= 2 * pairCount;
+        return;
+    }
+
+    CurrentStackDepth() -= 2 * pairCount;
+
+    EmitOp(Op::BuildMap, braceTok.span);
+    CurrentChunk().WriteU16(pairCount, braceTok.span);
 }

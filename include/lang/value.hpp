@@ -5,8 +5,19 @@
 
 #include <cmath>
 #include <variant>
+#include <unordered_map>
 
 using Value = std::variant<std::monostate, bool, f64, ObjectPtr>;
+
+struct ValueHash
+{
+    usize operator()(const Value& v) const;
+};
+
+struct ValueKeyEqual
+{
+    bool operator()(const Value& a, const Value& b) const;
+};
 
 inline bool AsBool(const Value& v) { return std::get<bool>(v); }
 inline f64 AsNumber(const Value& v) { return std::get<f64>(v); }
@@ -56,9 +67,13 @@ inline bool IsUpvalue(const Value& v)
     return IsObjectType(v, ObjectType::Upvalue);
 }
 inline bool IsList(const Value& v) { return IsObjectType(v, ObjectType::List); }
+inline bool IsMap(const Value& v) { return IsObjectType(v, ObjectType::Map); }
 
 const Str& AsString(const Value& v);
 const Vec<Value>& AsList(const Value& v);
+const std::unordered_map<Value, Value, ValueHash, ValueKeyEqual>& AsMap(
+    const Value& v
+);
 
 bool ValueEqual(const Value& a, const Value& b);
 StrView ValueTypeName(const Value& v);

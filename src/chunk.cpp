@@ -305,6 +305,8 @@ usize Chunk::DisassembleInstruction(usize offset, const SourceFile* source)
             return HmSimpleInstruction("GetIndex", offset);
         case Op::SetIndex:
             return HmSimpleInstruction("SetIndex", offset);
+        case Op::BuildMap:
+            return HmU16Instruction("BuildMap", *this, offset);
     }
 
     fmt::println("Unknown opcode {}", fmt::underlying(op));

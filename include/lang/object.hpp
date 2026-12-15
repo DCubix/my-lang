@@ -12,6 +12,7 @@ enum class ObjectType : u8
     Upvalue,
     Closure,
     List,
+    Map,
 };
 
 class Object
@@ -42,6 +43,7 @@ public:
     bool IsClosure() const { return m_type == ObjectType::Closure; }
     bool IsUpvalue() const { return m_type == ObjectType::Upvalue; }
     bool IsList() const { return m_type == ObjectType::List; }
+    bool IsMap() const { return m_type == ObjectType::Map; }
 
 private:
     ObjectType m_type;

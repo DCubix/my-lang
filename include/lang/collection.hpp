@@ -3,6 +3,8 @@
 #include "object.hpp"
 #include "value.hpp"
 
+#include <unordered_map>
+
 class List : public Object
 {
 public:
@@ -13,4 +15,18 @@ public:
 
 private:
     Vec<Value> m_elements{};
+};
+
+using MapTable = std::unordered_map<Value, Value, ValueHash, ValueKeyEqual>;
+
+class Map : public Object
+{
+public:
+    explicit Map(MapTable entries);
+
+    const MapTable& GetEntries() const { return m_entries; }
+    MapTable& GetEntries() { return m_entries; }
+
+private:
+    MapTable m_entries{};
 };
