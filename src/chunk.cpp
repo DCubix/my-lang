@@ -311,6 +311,12 @@ usize Chunk::DisassembleInstruction(usize offset, const SourceFile* source)
             return HmSimpleInstruction("IterPrepare", offset);
         case Op::Struct:
             return HmConstantInstruction("Struct", *this, offset);
+        case Op::GetProperty:
+            return HmConstantInstruction("GetProperty", *this, offset);
+        case Op::SetProperty:
+            return HmConstantInstruction("SetProperty", *this, offset);
+        case Op::Dup:
+            return HmSimpleInstruction("Dup", offset);
     }
 
     fmt::println("Unknown opcode {}", fmt::underlying(op));

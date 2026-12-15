@@ -155,8 +155,9 @@ fn inc(c) {
 - [x] **Compile `struct Name { field1, field2 }` (`Op::Struct`) and instantiate via `Op::Call`:** Calling a `StructType` (e.g., `Point(1, 2)` or default-initializing fields to `nil`) allocates and returns a `StructInstance` — *Why:* Reuses function-call syntax for struct construction without adding a `new` keyword.
 
 ### Microtask 7.2: Field Access & Mutation
-- [ ] **Implement `Op::GetProperty` and `Op::SetProperty`:** Parse `.field` and `.field = val` (including compound assignments like `c.count += 1`) at `Precedence::Call` — *Why:* Enables reading and mutating named struct fields directly with clean runtime validation for unknown fields.
-- [ ] **Formatting, equality & `type()` support:** Format struct instances cleanly (e.g., `Point { x: 1, y: 2 }`) and report struct names cleanly in diagnostics — *Why:* Makes debugging and printing structured data ergonomic in scripts and the REPL.
+- [x] **Implement `Op::GetProperty` and `Op::SetProperty`:** Parse `.field` and `.field = val` (including compound assignments like `c.count += 1`) at `Precedence::Call` — *Why:* Enables reading and mutating named struct fields directly with clean runtime validation for unknown fields.
+- [x] **Formatting, equality & `type()` support:** Format struct instances cleanly (e.g., `Point { x: 1, y: 2 }`) and report struct names cleanly in diagnostics — *Why:* Makes debugging and printing structured data ergonomic in scripts and the REPL.
+- [ ] **Compound assignments on list/map subscripts (`xs[i] += 1`, `m[k] += 1`):** Add `Op::Dup2` and extend `Compiler::Subscript` to handle `kCompundAssignmentOps` without evaluating the target or index twice — *Why:* Keeps compound assignment consistent across variables, struct fields, lists, and maps.
 
 ### Microtask 7.3: Built-in Collection & String Functions
 - [ ] **Add core `List` functions:** `push(list, x)`, `pop(list)`, and `slice(list, start, end)` (alongside existing `len(list)`) — *Why:* Plain C-style native functions let dynamic arrays act as stacks, queues, and buffers without method-dispatch machinery.

@@ -95,6 +95,7 @@ public:
     void ListLiteral(bool canAssign);
     void Subscript(bool canAssign);
     void MapLiteral(bool canAssign);
+    void Dot(bool canAssign);
 
 private:
     DiagnosticEngine& m_diagnostics;

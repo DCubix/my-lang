@@ -732,6 +732,67 @@ InterpretResult VM::Run()
                 Push(ChunkConstants()[idx]);
             }
             break;
+            case Op::Dup:
+                Push(Peek(0));
+                break;
+            case Op::GetProperty:
+            {
+                u16 nameIdx = ReadU16();
+                const auto& fieldName = AsString(ChunkConstants()[nameIdx]);
+
+                auto target = Pop();
+                if (!IsStructInstance(target))
+                {
+                    return RuntimeError(
+                        opOffset, "Object is not a struct instance"
+                    );
+                }
+
+                const auto& inst = AsObject(target)->As<StructInstance>();
+                auto idx = inst.GetStructType()->FindField(fieldName);
+                if (!idx)
+                {
+                    return RuntimeError(
+                        opOffset, fmt::format(
+                                      "Struct '{}' has no field '{}'",
+                                      inst.GetStructType()->GetName(), fieldName
+                                  )
+                    );
+                }
+
+                Push(inst.GetFields()[*idx]);
+            }
+            break;
+            case Op::SetProperty:
+            {
+                u16 nameIdx = ReadU16();
+                const auto& fieldName = AsString(ChunkConstants()[nameIdx]);
+
+                auto value = Pop();
+                auto target = Pop();
+                if (!IsStructInstance(target))
+                {
+                    return RuntimeError(
+                        opOffset, "Object is not a struct instance"
+                    );
+                }
+
+                auto& inst = AsObject(target)->As<StructInstance>();
+                auto idx = inst.GetStructType()->FindField(fieldName);
+                if (!idx)
+                {
+                    return RuntimeError(
+                        opOffset, fmt::format(
+                                      "Struct '{}' has no field '{}'",
+                                      inst.GetStructType()->GetName(), fieldName
+                                  )
+                    );
+                }
+
+                inst.GetFields()[*idx] = value;
+                Push(std::move(value));
+            }
+            break;
             // Stack and I/O
             case Op::Pop:
                 Pop();

@@ -1,42 +1,51 @@
-// Phase 7: Structs & Instantiation
+// Phase 7: Structs & Field Access
 
 struct Point {
     x
     y
 }
 
-struct Color { r, g, b }
+struct Counter {
+    count
+}
 
-struct Empty {}
+fn addPoints(a, b) {
+    return Point(a.x + b.x, a.y + b.y)
+}
 
-// Positional construction and default (nil) initialization
+fn inc(c, amount) {
+    c.count += amount
+    return c.count
+}
+
+// Positional and default (nil) construction
 let origin = Point()
-let target = Point(10, 20)
-let red = Color(255, 0, 0)
-let empty = Empty()
+origin.x = 0
+origin.y = 0
 
-print(Point)
-print(origin)
-print(target)
-print(red)
-print(empty)
-print("type(target) =", type(target))
+let p1 = Point(3, 4)
+let p2 = Point(10, 20)
+let sum = addPoints(p1, p2)
 
-// Struct types are first-class values
-fn build(ctor, a, b) {
-    return ctor(a, b)
+print("origin:", origin)
+print("sum:", sum, "type:", type(sum))
+
+// Mutation & compound assignment via plain functions
+let counter = Counter(0)
+print("inc 1:", inc(counter, 1))
+print("inc 5:", inc(counter, 5))
+print("counter:", counter)
+
+// Nested structs and lists of structs
+struct Rect {
+    topLeft
+    size
 }
 
-let p = build(Point, 3, 4)
-print("built:", p, "type:", type(p))
+let rect = Rect(Point(1, 2), Point(100, 50))
+rect.size.x += 20
+print("rect:", rect)
 
-// Local struct declarations inside functions
-fn makeLocal() {
-    struct Box {
-        value
-    }
-    let b = Box(99)
-    print("local:", b, "type:", type(b))
-}
-
-makeLocal()
+let counters = [Counter(10), Counter(20)]
+counters[1].count *= 2
+print("counters:", counters)

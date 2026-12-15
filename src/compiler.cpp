@@ -202,6 +202,7 @@ static const std::unordered_map<TokenType, ParseRule> kParseRules = {
         TokenType::LBrace,
         { &Compiler::MapLiteral, nullptr, Precedence::None },
     },
+    { TokenType::Dot, { nullptr, &Compiler::Dot, Precedence::Call } },
 };
 
 static const std::unordered_map<TokenType, Op> kCompundAssignmentOps = {
@@ -1949,5 +1950,48 @@ void Compiler::StructDeclaration()
         CurrentStackDepth()++;
         if (!m_panicMode)
             LastLocal().initialized = true;
+    }
+}
+
+void Compiler::Dot(bool canAssign)
+{
+    Consume(TokenType::Identifier, "Expected field name after '.'");
+    if (m_panicMode)
+        return;
+
+    auto nameTok = Previous();
+    u16 nameIdx = IdentifierConstant(nameTok.lexeme);
+
+    if (canAssign && Match(TokenType::Equal))
+    {
+        CurrentStackDepth()++;
+        Expression();
+
+        EmitOp(Op::SetProperty, nameTok.span);
+        CurrentChunk().WriteU16(nameIdx, nameTok.span);
+        CurrentStackDepth()--;
+    }
+    else if (auto it = kCompundAssignmentOps.find(Current().type);
+             it != kCompundAssignmentOps.end() && canAssign)
+    {
+        Advance();
+
+        EmitOp(Op::Dup, nameTok.span);
+        EmitOp(Op::GetProperty, nameTok.span);
+        CurrentChunk().WriteU16(nameIdx, nameTok.span);
+
+        CurrentStackDepth() += 2;
+        Expression();
+        EmitOp(it->second, nameTok.span);
+
+        EmitOp(Op::SetProperty, nameTok.span);
+        CurrentChunk().WriteU16(nameIdx, nameTok.span);
+
+        CurrentStackDepth() -= 2;
+    }
+    else
+    {
+        EmitOp(Op::GetProperty, nameTok.span);
+        CurrentChunk().WriteU16(nameIdx, nameTok.span);
     }
 }

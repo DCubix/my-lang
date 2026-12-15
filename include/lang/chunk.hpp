@@ -89,6 +89,9 @@ enum class Op : u8
 
     // Structs
     Struct,
+    GetProperty,
+    SetProperty,
+    Dup,
 };
 
 class Chunk

@@ -179,10 +179,30 @@ Str FormatValue(const Value& v)
                     case ObjectType::StructInstance:
                     {
                         const auto& inst = obj->As<StructInstance>();
-                        return fmt::format(
-                            "<{} instance>",
-                            Str{ inst.GetStructType()->GetName() }
-                        );
+
+                        if (inst.GetStructType()->GetFieldCount() == 0)
+                        {
+                            return fmt::format(
+                                "{} {{}}", inst.GetStructType()->GetName()
+                            );
+                        }
+
+                        Str ret{ inst.GetStructType()->GetName() };
+                        ret += "{ ";
+                        for (usize i = 0;
+                             i < inst.GetStructType()->GetFieldCount(); i++)
+                        {
+                            const auto& name =
+                                inst.GetStructType()->GetFieldNames()[i];
+                            ret += name;
+                            ret += ": ";
+                            ret += FormatValue(inst.GetFields()[i]);
+                            ret += ", ";
+                        }
+                        if (!inst.GetStructType()->GetFieldNames().empty())
+                            ret.resize(ret.size() - 2);
+                        ret += " }";
+                        return ret;
                     }
                     default:
                         return fmt::format("object@{}", fmt::ptr(obj.get()));
