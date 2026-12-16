@@ -1,0 +1,46 @@
+{
+    "name": "lang-vscode",
+    "displayName": "Lang Language Support",
+    "description": "Syntax highlighting, snippets, and basic completions for .lang files",
+    "version": "0.1.0",
+    "publisher": "local",
+    "engines": {
+        "vscode": "^1.80.0"
+    },
+    "categories": [
+        "Programming Languages",
+        "Snippets"
+    ],
+    "activationEvents": [
+        "onLanguage:lang"
+    ],
+    "main": "./extension.js",
+    "contributes": {
+        "languages": [
+            {
+                "id": "lang",
+                "aliases": [
+                    "Lang",
+                    "lang"
+                ],
+                "extensions": [
+                    ".lang"
+                ],
+                "configuration": "./language-configuration.json"
+            }
+        ],
+        "grammars": [
+            {
+                "language": "lang",
+                "scopeName": "source.lang",
+                "path": "./syntaxes/lang.tmLanguage.json"
+            }
+        ],
+        "snippets": [
+            {
+                "language": "lang",
+                "path": "./snippets/lang.json"
+            }
+        ]
+    }
+}
