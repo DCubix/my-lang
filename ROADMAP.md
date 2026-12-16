@@ -148,7 +148,7 @@ fn inc(c) {
 
 ---
 
-## Phase 7: Structs, Field Access & Built-in Utilities
+## Phase 7: Structs, Field Access & Built-in Utilities (Done)
 
 ### Microtask 7.1: Struct Declarations & Instantiation
 - [x] **Add `StructType` and `StructInstance` objects:** `StructType` holds a name and declared field names/layout; `StructInstance` holds a `StructType` pointer and field values — *Why:* Keeping structs as plain data records (no methods, inheritance, `this`, or `super`) keeps the object model simple, predictable, and C-like.
@@ -165,7 +165,7 @@ fn inc(c) {
 - [x] **Add core `String` functions:** `contains(s, sub)`, `find(s, sub)`, `split(s, sep)`, `join(list, sep)`, `trim(s)`, and `slice(s, start, end)` (alongside existing `len(s)`) — *Why:* Covers everyday text parsing and formatting tasks while keeping the language's function-only design consistent.
 
 ### Microtask 7.4: Re-entrant VM Calls & Higher-Order Builtins
-- [ ] **Pass `VM&` to `NativeCallback` and add `VM::CallValue` with `Run(baseFrameCount)`:** Let C++ native functions invoke script closures, native functions, and struct constructors re-entrantly without duplicating `Op::Call` logic or double-reporting runtime errors — *Why:* Enables native higher-order functions (such as `map`, `filter`, `reduce`, and custom-comparator `sort`) to execute user-defined script callbacks cleanly.
+- [x] **Pass `VM&` to `NativeCallback` and add `VM::CallValue` with `Run(baseFrameCount)`:** Let C++ native functions invoke script closures, native functions, and struct constructors re-entrantly without duplicating `Op::Call` logic or double-reporting runtime errors — *Why:* Enables native higher-order functions (such as `map`, `filter`, `reduce`, and custom-comparator `sort`) to execute user-defined script callbacks cleanly.
 
 - **Runnable Milestone:** Data-modeling and text/collection-processing scripts using structs, `.field` access, built-in list/map/string functions, and higher-order native callbacks.
 

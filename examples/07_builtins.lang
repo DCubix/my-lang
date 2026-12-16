@@ -39,3 +39,23 @@ print("upper:", upper(cleaned), "| lower:", lower("AbCd"))
 print("contains 'world':", contains(cleaned, "world"), "| find 'from':", find(cleaned, "from"))
 print("slice(0, 5):", slice(cleaned, 0, 5))
 print("replace:", replace("foo-bar-foo", "foo", "baz"))
+
+print("\n=== Higher-Order Functions (Re-entrant VM Calls) ===")
+fn square(x) { return x * x }
+fn isEven(x) { return x % 2 == 0 }
+fn sum(acc, x) { return acc + x }
+
+let nums = [1, 2, 3, 4, 5, 6]
+let evens = where(nums, isEven)
+let squaredEvens = map(evens, square)
+let total = reduce(squaredEvens, 0, sum)
+
+print("nums:", nums)
+print("evens:", evens)
+print("squared evens:", squaredEvens)
+print("sum of squared evens:", total)
+print("any even:", any(nums, isEven), "| all even:", all(nums, isEven))
+
+struct Tag { label }
+print("boxed:", map(["a", "b"], Tag))
+print("types:", map([1, "hi", true, nil], type))

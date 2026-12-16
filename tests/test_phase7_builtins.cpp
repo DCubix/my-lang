@@ -149,3 +149,82 @@ TEST_CASE("Phase 7: Builtin runtime error cases")
     CHECK(test::RunSource("replace(\"abc\", \"\", \"x\")\n").result ==
           InterpretResult::RuntimeError);
 }
+
+TEST_CASE("Phase 7: Higher-order builtins (map, where, reduce, any, all)")
+{
+    auto res = test::RunSource(
+        "fn double(x) { return x * 2 }\n"
+        "fn isEven(x) { return x % 2 == 0 }\n"
+        "fn add(acc, x) { return acc + x }\n"
+        "let nums = [1, 2, 3, 4, 5]\n"
+        "print(map(nums, double))\n"
+        "print(where(nums, isEven))\n"
+        "print(reduce(nums, 0, add))\n"
+        "print(any(nums, isEven), all(nums, isEven))\n"
+        "fn isPos(x) { return x > 0 }\n"
+        "print(all(nums, isPos), any([], isPos), all([], isPos))\n"
+        "// Native functions and struct constructors as callbacks\n"
+        "struct Box { v }\n"
+        "print(map([1, \"a\", true], type))\n"
+        "print(map([10, 20], Box))\n"
+    );
+    CHECK(res.result == InterpretResult::Ok);
+    CHECK_EQ(
+        res.output,
+        Str("[2, 4, 6, 8, 10]\n"
+            "[2, 4]\n"
+            "15\n"
+            "true false\n"
+            "true false true\n"
+            "[number, string, bool]\n"
+            "[Box{ v: 10 }, Box{ v: 20 }]\n")
+    );
+}
+
+TEST_CASE("Phase 7: Re-entrant calls (nested map, closures, short-circuit, errors)")
+{
+    // Nested re-entrant calls + closure capturing upvalues + short-circuiting
+    {
+        auto res = test::RunSource(
+            "fn makeAdder(k) {\n"
+            "    fn inner(x) { return x + k }\n"
+            "    return inner\n"
+            "}\n"
+            "let add10 = makeAdder(10)\n"
+            "fn mapAdd10(row) { return map(row, add10) }\n"
+            "print(map([[1, 2], [3, 4]], mapAdd10))\n"
+            "let anyCalls = 0\n"
+            "fn stopAt2(x) { anyCalls += 1; return x == 2 }\n"
+            "print(any([1, 2, 3, 4], stopAt2), anyCalls)\n"
+            "let allCalls = 0\n"
+            "fn failAt3(x) { allCalls += 1; return x < 3 }\n"
+            "print(all([1, 2, 3, 4], failAt3), allCalls)\n"
+        );
+        CHECK(res.result == InterpretResult::Ok);
+        CHECK_EQ(
+            res.output,
+            Str("[[11, 12], [13, 14]]\n"
+                "true 2\n"
+                "false 3\n")
+        );
+    }
+
+    // Non-callable callback fails even on empty list
+    CHECK(test::RunSource("map([], 42)\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("where([1], \"nope\")\n").result ==
+          InterpretResult::RuntimeError);
+    CHECK(test::RunSource("reduce([1], 0, nil)\n").result ==
+          InterpretResult::RuntimeError);
+
+    // Wrong callback arity -> runtime error
+    CHECK(test::RunSource("fn add(a, b) { return a + b }\nmap([1, 2], add)\n")
+              .result == InterpretResult::RuntimeError);
+
+    // Runtime error inside script callback propagates cleanly without crashing
+    CHECK(test::RunSource(
+              "fn bad(x) { return x / \"oops\" }\n"
+              "map([1, 2], bad)\n"
+          )
+              .result == InterpretResult::RuntimeError);
+}

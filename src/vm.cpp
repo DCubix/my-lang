@@ -6,6 +6,8 @@
 #include <cmath>
 
 #include "lang/builtins.hpp"
+#include "lang/native_context.hpp"
+#include "lang/value.hpp"
 
 VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
 {
@@ -22,6 +24,11 @@ VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
     DefineNative("sort", 1, builtin::ListSort);
     DefineNative("reverse", 1, builtin::ListReverse);
     DefineNative("flatten", 1, builtin::ListFlatten);
+    DefineNative("map", 2, builtin::ListMap);
+    DefineNative("where", 2, builtin::ListWhere);
+    DefineNative("reduce", 3, builtin::ListReduce);
+    DefineNative("any", 2, builtin::ListAny);
+    DefineNative("all", 2, builtin::ListAll);
     DefineNative("unique", 1, builtin::ListUnique);
     DefineNative("zip", 2, builtin::ListZip);
 
@@ -97,7 +104,7 @@ InterpretResult VM::Interpret(std::shared_ptr<Function> script)
     return result;
 }
 
-InterpretResult VM::Run()
+InterpretResult VM::Run(usize baseFrameCount)
 {
     while (IP() < CurrentChunk().GetSize())
     {
@@ -464,13 +471,13 @@ InterpretResult VM::Run()
                         );
                     }
 
-                    std::span<const Value> args{
-                        m_stack.data() + (m_stack.size() - argCount),
-                        argCount,
-                    };
-                    auto result = native.Call(args);
+                    NativeContext nctx{ *this, m_stack.size() - argCount,
+                                        argCount, native.GetName() };
+                    auto result = native.Call(nctx);
                     if (!result)
                     {
+                        if (result.error().empty())
+                            return InterpretResult::RuntimeError;
                         return RuntimeError(opOffset, result.error());
                     }
 
@@ -560,6 +567,9 @@ InterpretResult VM::Run()
 
                 m_stack.resize(base);
                 Push(std::move(result));
+
+                if (m_frames.size() == baseFrameCount)
+                    return InterpretResult::Ok;
             }
             break;
             case Op::BuildList:
@@ -847,4 +857,72 @@ Opt<usize> VM::ResolveIndex(f64 raw, usize size)
     if (idx < 0 || static_cast<usize>(idx) >= size)
         return std::nullopt;
     return static_cast<usize>(idx);
+}
+
+FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
+{
+    if (IsNative(callee))
+    {
+        for (auto v : args)
+            Push(std::move(v));
+        const auto& fn = AsObject(callee)->As<NativeFunction>();
+        NativeContext nctx{ *this, m_stack.size() - args.size(), args.size(),
+                            fn.GetName() };
+        auto res = fn.Call(nctx);
+        if (m_stack.size() >= nctx.GetArgBase())
+            m_stack.resize(nctx.GetArgBase());
+        return res;
+    }
+    else if (IsClosure(callee))
+    {
+        auto closure = std::static_pointer_cast<Closure>(AsObject(callee));
+
+        if (args.size() != closure->GetFunction()->GetArity())
+            return std::unexpected(fmt::format(
+                "{}() expects {} arguments, got {}",
+                closure->GetFunction()->GetName(),
+                closure->GetFunction()->GetArity(), args.size()
+            ));
+
+        if (m_frames.size() >= kMaxFrames)
+            return std::unexpected("Stack overflow");
+
+        Push(callee);
+        for (auto v : args)
+            Push(std::move(v));
+
+        usize baseFrameCount = m_frames.size();
+        m_frames.push_back({
+            .closure = std::move(closure),
+            .ip = 0,
+            .stackBase = m_stack.size() - args.size() - 1,
+        });
+        if (Run(baseFrameCount) != InterpretResult::Ok)
+            return std::unexpected(Str{});
+        return Pop();
+    }
+    else if (IsStructType(callee))
+    {
+        auto type = std::static_pointer_cast<StructType>(AsObject(callee));
+        if (args.size() != 0 && args.size() != type->GetFieldCount())
+        {
+            return std::unexpected(fmt::format(
+                "Struct constructor expects {} arguments, got {}",
+                type->GetFieldCount(), args.size()
+            ));
+        }
+
+        auto inst = std::static_pointer_cast<StructInstance>(
+            MakeObject<StructInstance>(type)
+        );
+        for (usize i = 0; i < args.size(); i++)
+        {
+            inst->GetFields()[i] = std::move(args[i]);
+        }
+
+        return inst;
+    }
+
+    return std::unexpected(Str{
+        "Attempted to call something that's not callable" });
 }

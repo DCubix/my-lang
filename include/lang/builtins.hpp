@@ -4,50 +4,49 @@
 
 namespace builtin
 {
-NativeResult Print(NativeArgs args);
-NativeResult Clock(NativeArgs args);
-NativeResult Len(NativeArgs args);
-NativeResult Type(NativeArgs args);
+FunctionResult Print(NativeContext& ctx);
+FunctionResult Clock(NativeContext& ctx);
+FunctionResult Len(NativeContext& ctx);
+FunctionResult Type(NativeContext& ctx);
 
 // lists
-NativeResult ListAsMap(NativeArgs args);
-NativeResult ListPush(NativeArgs args);
-NativeResult ListPop(NativeArgs args);
-NativeResult ListInsert(NativeArgs args);
-NativeResult ListRemove(NativeArgs args);
-NativeResult ListFind(NativeArgs args);
-NativeResult ListSort(NativeArgs args);
-NativeResult ListReverse(NativeArgs args);
-NativeResult ListFlatten(NativeArgs args);
-// functional programming (requires re-entrant VM calls)
-// NativeResult ListMap(NativeArgs args);
-// NativeResult ListWhere(NativeArgs args);
-// NativeResult ListReduce(NativeArgs args);
-// NativeResult ListAny(NativeArgs args);
-// NativeResult ListAll(NativeArgs args);
-NativeResult ListUnique(NativeArgs args);
-NativeResult ListZip(NativeArgs args);
+FunctionResult ListAsMap(NativeContext& ctx);
+FunctionResult ListPush(NativeContext& ctx);
+FunctionResult ListPop(NativeContext& ctx);
+FunctionResult ListInsert(NativeContext& ctx);
+FunctionResult ListRemove(NativeContext& ctx);
+FunctionResult ListFind(NativeContext& ctx);
+FunctionResult ListSort(NativeContext& ctx);
+FunctionResult ListReverse(NativeContext& ctx);
+FunctionResult ListFlatten(NativeContext& ctx);
+FunctionResult ListMap(NativeContext& ctx);
+FunctionResult ListWhere(NativeContext& ctx);
+FunctionResult ListReduce(NativeContext& ctx);
+FunctionResult ListAny(NativeContext& ctx);
+FunctionResult ListAll(NativeContext& ctx);
+FunctionResult ListUnique(NativeContext& ctx);
+FunctionResult ListZip(NativeContext& ctx);
 
 // maps
-NativeResult MapAsList(NativeArgs args);
-NativeResult MapHas(NativeArgs args);
-NativeResult MapRemove(NativeArgs args);
-NativeResult MapKeys(NativeArgs args);
-NativeResult MapValues(NativeArgs args);
+FunctionResult MapAsList(NativeContext& ctx);
+FunctionResult MapHas(NativeContext& ctx);
+FunctionResult MapRemove(NativeContext& ctx);
+FunctionResult MapKeys(NativeContext& ctx);
+FunctionResult MapValues(NativeContext& ctx);
 
 // strings
-NativeResult StrContains(NativeArgs args);
-NativeResult StrFind(NativeArgs args);
-NativeResult StrSplit(NativeArgs args);
-NativeResult StrJoin(NativeArgs args);
-NativeResult StrTrim(NativeArgs args);
-NativeResult StrReplace(NativeArgs args);
-NativeResult StrLower(NativeArgs args);
-NativeResult StrUpper(NativeArgs args);
+FunctionResult StrContains(NativeContext& ctx);
+FunctionResult StrFind(NativeContext& ctx);
+FunctionResult StrSplit(NativeContext& ctx);
+FunctionResult StrJoin(NativeContext& ctx);
+FunctionResult StrTrim(NativeContext& ctx);
+FunctionResult StrReplace(NativeContext& ctx);
+FunctionResult StrLower(NativeContext& ctx);
+FunctionResult StrUpper(NativeContext& ctx);
 
 // with overloads
-NativeResult Find(NativeArgs args);
-NativeResult Remove(NativeArgs args);
-NativeResult Slice(NativeArgs args);
+FunctionResult Find(NativeContext& ctx);
+FunctionResult Remove(NativeContext& ctx);
+FunctionResult Slice(NativeContext& ctx);
 
 } // namespace builtin

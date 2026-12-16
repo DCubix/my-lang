@@ -35,9 +35,9 @@ private:
     u16 m_upvalueCount{ 0 };
 };
 
-using NativeResult = std::expected<Value, Str>;
-using NativeArgs = std::span<const Value>;
-using NativeCallback = std::function<NativeResult(NativeArgs)>;
+class NativeContext;
+using FunctionResult = std::expected<Value, Str>;
+using NativeCallback = std::function<FunctionResult(NativeContext&)>;
 
 class NativeFunction : public Object
 {
@@ -58,7 +58,7 @@ public:
     void SetName(const Str& name) { m_name = name; }
     void SetArity(Opt<u8> arity) { m_arity = arity; }
 
-    std::expected<Value, Str> Call(std::span<const Value> args) const;
+    FunctionResult Call(NativeContext& ctx) const;
 
 private:
     Str m_name{};

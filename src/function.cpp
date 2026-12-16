@@ -2,19 +2,20 @@
 
 #include <fmt/format.h>
 
-std::expected<Value, Str> NativeFunction::Call(std::span<const Value> args
-) const
+#include "lang/native_context.hpp"
+
+FunctionResult NativeFunction::Call(NativeContext& ctx) const
 {
     if (m_arity)
     {
-        if (args.size() != *m_arity)
+        if (ctx.GetArgCount() != *m_arity)
         {
             return std::unexpected(fmt::format(
-                "Expected {} arguments, got {}", *m_arity, args.size()
+                "Expected {} arguments, got {}", *m_arity, ctx.GetArgCount()
             ));
         }
     }
-    return m_callback(args);
+    return m_callback(ctx);
 }
 
 void Upvalue::Close(Value value)

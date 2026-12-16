@@ -1,5 +1,6 @@
 #include "lang/builtins.hpp"
 
+#include "lang/native_context.hpp"
 #include "lang/value.hpp"
 #include "lang/collection.hpp"
 
@@ -9,28 +10,28 @@
 #include <algorithm>
 #include <cctype>
 
-NativeResult builtin::Print(NativeArgs args)
+FunctionResult builtin::Print(NativeContext& ctx)
 {
-    for (usize i = 0; i < args.size(); i++)
+    usize count = ctx.GetArgCount();
+    for (usize i = 0; i < count; i++)
     {
-        auto v = args[i];
-        std::cout << FormatValue(v);
-        if (i < args.size() - 1)
+        std::cout << FormatValue(ctx.GetArg(i));
+        if (i + 1 < count)
             std::cout << " ";
     }
     std::cout << std::endl;
     return std::monostate{};
 }
 
-NativeResult builtin::Clock([[maybe_unused]] NativeArgs args)
+FunctionResult builtin::Clock([[maybe_unused]] NativeContext& ctx)
 {
     auto now = std::chrono::steady_clock::now().time_since_epoch();
     return std::chrono::duration<f64>(now).count();
 }
 
-NativeResult builtin::Len(NativeArgs args)
+FunctionResult builtin::Len(NativeContext& ctx)
 {
-    const Value& v = args[0];
+    const Value& v = ctx.GetArg(0);
     if (IsString(v))
         return static_cast<f64>(AsString(v).size());
     if (IsList(v))
@@ -42,51 +43,42 @@ NativeResult builtin::Len(NativeArgs args)
     });
 }
 
-NativeResult builtin::Type(NativeArgs args)
+FunctionResult builtin::Type(NativeContext& ctx)
 {
-    return MakeObject<String>(Str{ ValueTypeName(args[0]) });
+    return MakeObject<String>(Str{ ValueTypeName(ctx.GetArg(0)) });
 }
 
-NativeResult builtin::ListPush(NativeArgs args)
+FunctionResult builtin::ListPush(NativeContext& ctx)
 {
-    if (args.size() < 2)
+    if (ctx.GetArgCount() < 2)
     {
         return std::unexpected(Str{
             "push() expects a list and at least one value argument" });
     }
 
-    auto list = args[0];
-    if (!IsList(list))
-    {
-        return std::unexpected(Str{ "push() expects a list first argument" });
-    }
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    auto rest = args.subspan(1);
-    auto& elements = AsObject(list)->As<List>().GetElements();
-    for (const auto& v : rest)
-        elements.push_back(v);
+    auto& elements = (*list)->GetElements();
+    for (usize i = 1; i < ctx.GetArgCount(); i++)
+        elements.push_back(ctx.GetArg(i));
 
     return std::monostate{};
 }
 
-NativeResult builtin::ListPop(NativeArgs args)
+FunctionResult builtin::ListPop(NativeContext& ctx)
 {
-    auto list = args[0];
-    if (!IsList(list))
-    {
-        return std::unexpected(Str{ "pop() expects a list first argument" });
-    }
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    auto& elements = AsObject(list)->As<List>().GetElements();
-
+    auto& elements = (*list)->GetElements();
     if (elements.empty())
-    {
         return std::unexpected(Str{ "pop() called on an empty list" });
-    }
 
     auto value = std::move(elements.back());
     elements.pop_back();
-
     return value;
 }
 
@@ -103,28 +95,28 @@ static usize ClampSliceIndex(i64 index, usize size)
     return static_cast<usize>(idx);
 }
 
-NativeResult builtin::Slice(NativeArgs args)
+FunctionResult builtin::Slice(NativeContext& ctx)
 {
-    auto target = args[0];
+    const Value& target = ctx.GetArg(0);
     if (!IsList(target) && !IsString(target))
     {
         return std::unexpected(Str{
             "slice() expects a list or a string first argument" });
     }
 
-    auto start = args[1];
-    auto end = args[2];
+    auto start = ctx.CheckInteger(1);
+    if (!start)
+        return std::unexpected(start.error());
 
-    if (!IsInteger(start) || !IsInteger(end))
-    {
-        return std::unexpected(Str{ "slice() range indices must be integers" });
-    }
+    auto end = ctx.CheckInteger(2);
+    if (!end)
+        return std::unexpected(end.error());
 
     if (IsList(target))
     {
         const auto& elements = AsList(target);
-        usize s = ClampSliceIndex(AsInteger(start), elements.size());
-        usize e = ClampSliceIndex(AsInteger(end), elements.size());
+        usize s = ClampSliceIndex(*start, elements.size());
+        usize e = ClampSliceIndex(*end, elements.size());
 
         if (s >= e)
             return MakeObject<List>(Vec<Value>{});
@@ -135,8 +127,8 @@ NativeResult builtin::Slice(NativeArgs args)
     }
 
     const auto& str = AsString(target);
-    usize s = ClampSliceIndex(AsInteger(start), str.size());
-    usize e = ClampSliceIndex(AsInteger(end), str.size());
+    usize s = ClampSliceIndex(*start, str.size());
+    usize e = ClampSliceIndex(*end, str.size());
 
     if (s >= e)
         return MakeObject<String>(Str{});
@@ -144,119 +136,233 @@ NativeResult builtin::Slice(NativeArgs args)
     return MakeObject<String>(str.substr(s, e - s));
 }
 
-NativeResult builtin::ListSort(NativeArgs args)
+FunctionResult builtin::ListSort(NativeContext& ctx)
 {
-    auto list = args[0];
-    if (!IsList(list))
-    {
-        return std::unexpected(Str{ "sort() expects a list first argument" });
-    }
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    auto& elements = AsObject(list)->As<List>().GetElements();
+    auto& elements = (*list)->GetElements();
     std::sort(elements.begin(), elements.end(), ValueComparator);
-
     return std::monostate{};
 }
 
-NativeResult builtin::ListReverse(NativeArgs args)
+FunctionResult builtin::ListReverse(NativeContext& ctx)
 {
-    auto list = args[0];
-    if (!IsList(list))
-    {
-        return std::unexpected(Str{ "reverse() expects a list first argument" }
-        );
-    }
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    auto& elements = AsObject(list)->As<List>().GetElements();
+    auto& elements = (*list)->GetElements();
     std::reverse(elements.begin(), elements.end());
-
     return std::monostate{};
 }
 
-void HmFlatten(Vec<Value>& elements, Vec<Value>& out)
+static void HmFlatten(const Vec<Value>& elements, Vec<Value>& out)
 {
-    for (auto& v : elements)
+    for (const auto& v : elements)
     {
         if (IsList(v))
-            HmFlatten(AsObject(v)->As<List>().GetElements(), out);
+            HmFlatten(AsList(v), out);
         else
             out.push_back(v);
     }
 }
 
-NativeResult builtin::ListFlatten(NativeArgs args)
+FunctionResult builtin::ListFlatten(NativeContext& ctx)
 {
-    auto list = args[0];
-    if (!IsList(list))
-    {
-        return std::unexpected(Str{ "flatten() expects a list first argument" }
-        );
-    }
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    auto& elements = AsObject(list)->As<List>().GetElements();
     Vec<Value> out;
-    HmFlatten(elements, out);
-
-    return std::make_shared<List>(std::move(out));
+    HmFlatten((*list)->GetElements(), out);
+    return MakeObject<List>(std::move(out));
 }
 
-NativeResult builtin::ListInsert(NativeArgs args)
+FunctionResult builtin::ListMap(NativeContext& ctx)
 {
-    auto list = args[0];
-    auto index = args[1];
-    auto value = args[2];
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    if (!IsList(list) || !IsInteger(index))
+    auto fn = ctx.CheckCallable(1);
+    if (!fn)
+        return std::unexpected(fn.error());
+
+    Vec<Value> out;
+    const usize count = (*list)->GetElements().size();
+    out.reserve(count);
+
+    for (usize i = 0; i < count; i++)
     {
-        return std::unexpected(Str{
-            "insert() expects a list, an integer index and a value" });
+        Value elem = (*list)->GetElements()[i];
+        Arr<Value, 1> callArgs{ std::move(elem) };
+        auto res = ctx.Call(*fn, callArgs);
+        if (!res)
+            return std::unexpected(res.error());
+        out.push_back(std::move(*res));
     }
 
-    auto& elements = AsObject(list)->As<List>().GetElements();
+    return MakeObject<List>(std::move(out));
+}
+
+FunctionResult builtin::ListWhere(NativeContext& ctx)
+{
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
+
+    auto fn = ctx.CheckCallable(1);
+    if (!fn)
+        return std::unexpected(fn.error());
+
+    Vec<Value> out;
+    const usize count = (*list)->GetElements().size();
+
+    for (usize i = 0; i < count; i++)
+    {
+        Value elem = (*list)->GetElements()[i];
+        Arr<Value, 1> callArgs{ elem };
+        auto res = ctx.Call(*fn, callArgs);
+        if (!res)
+            return std::unexpected(res.error());
+        if (IsTruthy(*res))
+            out.push_back(std::move(elem));
+    }
+
+    return MakeObject<List>(std::move(out));
+}
+
+FunctionResult builtin::ListReduce(NativeContext& ctx)
+{
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
+
+    Value acc = ctx.GetArg(1);
+
+    auto fn = ctx.CheckCallable(2);
+    if (!fn)
+        return std::unexpected(fn.error());
+
+    const usize count = (*list)->GetElements().size();
+    for (usize i = 0; i < count; i++)
+    {
+        Value elem = (*list)->GetElements()[i];
+        Arr<Value, 2> callArgs{ std::move(acc), std::move(elem) };
+        auto res = ctx.Call(*fn, callArgs);
+        if (!res)
+            return std::unexpected(res.error());
+        acc = std::move(*res);
+    }
+
+    return acc;
+}
+
+FunctionResult builtin::ListAny(NativeContext& ctx)
+{
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
+
+    auto fn = ctx.CheckCallable(1);
+    if (!fn)
+        return std::unexpected(fn.error());
+
+    const usize count = (*list)->GetElements().size();
+    for (usize i = 0; i < count; i++)
+    {
+        Value elem = (*list)->GetElements()[i];
+        Arr<Value, 1> callArgs{ std::move(elem) };
+        auto res = ctx.Call(*fn, callArgs);
+        if (!res)
+            return std::unexpected(res.error());
+        if (IsTruthy(*res))
+            return true;
+    }
+
+    return false;
+}
+
+FunctionResult builtin::ListAll(NativeContext& ctx)
+{
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
+
+    auto fn = ctx.CheckCallable(1);
+    if (!fn)
+        return std::unexpected(fn.error());
+
+    const usize count = (*list)->GetElements().size();
+    for (usize i = 0; i < count; i++)
+    {
+        Value elem = (*list)->GetElements()[i];
+        Arr<Value, 1> callArgs{ std::move(elem) };
+        auto res = ctx.Call(*fn, callArgs);
+        if (!res)
+            return std::unexpected(res.error());
+        if (!IsTruthy(*res))
+            return false;
+    }
+
+    return true;
+}
+
+FunctionResult builtin::ListInsert(NativeContext& ctx)
+{
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
+
+    auto index = ctx.CheckInteger(1);
+    if (!index)
+        return std::unexpected(index.error());
+
+    const Value& value = ctx.GetArg(2);
+    auto& elements = (*list)->GetElements();
     isize len = static_cast<isize>(elements.size());
-    isize idx = static_cast<isize>(AsInteger(index));
+    isize idx = static_cast<isize>(*index);
     if (idx < 0)
         idx += len;
     if (idx < 0 || idx > len)
-    {
         return std::unexpected(Str{ "insert() index out of bounds" });
-    }
-    elements.insert(elements.begin() + static_cast<usize>(idx), value);
 
+    elements.insert(elements.begin() + static_cast<usize>(idx), value);
     return std::monostate{};
 }
 
-NativeResult builtin::ListRemove(NativeArgs args)
+FunctionResult builtin::ListRemove(NativeContext& ctx)
 {
-    auto list = args[0];
-    auto index = args[1];
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    if (!IsList(list) || !IsInteger(index))
-    {
-        return std::unexpected(Str{
-            "remove() expects a list and an integer index" });
-    }
+    auto index = ctx.CheckInteger(1);
+    if (!index)
+        return std::unexpected(index.error());
 
-    auto& elements = AsObject(list)->As<List>().GetElements();
+    auto& elements = (*list)->GetElements();
     isize len = static_cast<isize>(elements.size());
-    isize idx = static_cast<isize>(AsInteger(index));
+    isize idx = static_cast<isize>(*index);
     if (idx < 0)
         idx += len;
     if (idx < 0 || idx >= len)
-    {
         return std::unexpected(Str{ "remove() index out of bounds" });
-    }
-    elements.erase(elements.begin() + static_cast<usize>(idx));
 
+    elements.erase(elements.begin() + static_cast<usize>(idx));
     return std::monostate{};
 }
 
-NativeResult builtin::ListFind(NativeArgs args)
+FunctionResult builtin::ListFind(NativeContext& ctx)
 {
-    auto list = args[0];
-    auto value = args[1];
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    const auto& elements = AsList(list);
+    const Value& value = ctx.GetArg(1);
+    const auto& elements = (*list)->GetElements();
     auto it = std::find_if(
         elements.begin(), elements.end(),
         [&value](const Value& elem) { return ValueEqual(elem, value); }
@@ -267,113 +373,100 @@ NativeResult builtin::ListFind(NativeArgs args)
     return static_cast<f64>(std::distance(elements.begin(), it));
 }
 
-NativeResult builtin::ListAsMap(NativeArgs args)
+FunctionResult builtin::ListAsMap(NativeContext& ctx)
 {
-    auto list = args[0];
-    if (!IsList(list))
-    {
-        return std::unexpected(Str{ "as_map() expects a list first argument" });
-    }
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    auto& elements = AsObject(list)->As<List>().GetElements();
     auto map = std::make_shared<Map>(MapTable{});
-    for (auto& v : elements)
+    for (const auto& v : (*list)->GetElements())
     {
         if (!IsList(v) || AsList(v).size() != 2)
-        {
             return std::unexpected(Str{ "as_map() expects a list of pairs" });
-        }
 
-        auto& pair = AsList(v);
-        map->As<Map>().GetEntries().insert_or_assign(pair[0], pair[1]);
+        const auto& pair = AsList(v);
+        map->GetEntries().insert_or_assign(pair[0], pair[1]);
     }
 
     return map;
 }
 
-NativeResult builtin::ListUnique(NativeArgs args)
+FunctionResult builtin::ListUnique(NativeContext& ctx)
 {
-    auto list = args[0];
-    if (!IsList(list))
-    {
-        return std::unexpected(Str{ "unique() expects a list first argument" });
-    }
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    auto& elements = AsObject(list)->As<List>().GetElements();
+    auto& elements = (*list)->GetElements();
     std::sort(elements.begin(), elements.end(), ValueComparator);
     elements.erase(
         std::unique(elements.begin(), elements.end(), ValueEqual),
         elements.end()
     );
-
     return std::monostate{};
 }
 
-NativeResult builtin::ListZip(NativeArgs args)
+FunctionResult builtin::ListZip(NativeContext& ctx)
 {
-    auto listA = args[0];
-    auto listB = args[1];
+    auto listA = ctx.CheckList(0);
+    if (!listA)
+        return std::unexpected(listA.error());
 
-    if (!IsList(listA) || !IsList(listB))
-    {
-        return std::unexpected(Str{ "zip() expects two lists as arguments" });
-    }
+    auto listB = ctx.CheckList(1);
+    if (!listB)
+        return std::unexpected(listB.error());
 
-    const auto& A = AsObject(listA)->As<List>().GetElements();
-    const auto& B = AsObject(listB)->As<List>().GetElements();
+    const auto& A = (*listA)->GetElements();
+    const auto& B = (*listB)->GetElements();
 
-    const auto size = std::max(A.size(), B.size());
-    auto result = std::make_shared<List>(Vec<Value>{});
-    auto& elements = result->As<List>().GetElements();
+    const usize size = std::max(A.size(), B.size());
+    Vec<Value> out;
+    out.reserve(size);
     for (usize i = 0; i < size; ++i)
     {
-        auto first = (i < A.size()) ? A[i] : std::monostate{};
-        auto second = (i < B.size()) ? B[i] : std::monostate{};
-        elements.push_back(std::make_shared<List>(Vec<Value>{ first, second }));
+        Value first = (i < A.size()) ? A[i] : Value{ std::monostate{} };
+        Value second = (i < B.size()) ? B[i] : Value{ std::monostate{} };
+        out.push_back(
+            MakeObject<List>(Vec<Value>{ std::move(first), std::move(second) })
+        );
     }
 
-    return result;
+    return MakeObject<List>(std::move(out));
 }
 
-NativeResult builtin::MapAsList(NativeArgs args)
+FunctionResult builtin::MapAsList(NativeContext& ctx)
 {
-    auto map = args[0];
-    if (!IsMap(map))
-    {
-        return std::unexpected(Str{ "as_list() expects a map first argument" });
-    }
+    auto map = ctx.CheckMap(0);
+    if (!map)
+        return std::unexpected(map.error());
 
-    const auto& entries = AsObject(map)->As<Map>().GetEntries();
-    auto result = std::make_shared<List>(Vec<Value>{});
-    auto& elements = result->As<List>().GetElements();
+    const auto& entries = (*map)->GetEntries();
+    Vec<Value> out;
+    out.reserve(entries.size());
     for (const auto& [k, v] : entries)
-        elements.push_back(std::make_shared<List>(Vec<Value>{ k, v }));
+        out.push_back(MakeObject<List>(Vec<Value>{ k, v }));
 
-    return result;
+    return MakeObject<List>(std::move(out));
 }
 
-NativeResult builtin::MapHas(NativeArgs args)
+FunctionResult builtin::MapHas(NativeContext& ctx)
 {
-    auto map = args[0];
-    if (!IsMap(map))
-    {
-        return std::unexpected(Str{ "has() expects a map first argument" });
-    }
+    auto map = ctx.CheckMap(0);
+    if (!map)
+        return std::unexpected(map.error());
 
-    auto key = args[1];
-    return AsObject(map)->As<Map>().GetEntries().contains(key);
+    return (*map)->GetEntries().contains(ctx.GetArg(1));
 }
 
-NativeResult builtin::MapRemove(NativeArgs args)
+FunctionResult builtin::MapRemove(NativeContext& ctx)
 {
-    auto map = args[0];
-    auto key = args[1];
-    if (!IsMap(map))
-    {
-        return std::unexpected(Str{ "remove() expects a map first argument" });
-    }
+    auto map = ctx.CheckMap(0);
+    if (!map)
+        return std::unexpected(map.error());
 
-    auto& entries = AsObject(map)->As<Map>().GetEntries();
+    const Value& key = ctx.GetArg(1);
+    auto& entries = (*map)->GetEntries();
     if (!entries.contains(key))
     {
         return std::unexpected(Str{
@@ -384,257 +477,204 @@ NativeResult builtin::MapRemove(NativeArgs args)
     return std::monostate{};
 }
 
-NativeResult builtin::MapKeys(NativeArgs args)
+FunctionResult builtin::MapKeys(NativeContext& ctx)
 {
-    auto map = args[0];
-    if (!IsMap(map))
-    {
-        return std::unexpected(Str{ "keys() expects a map first argument" });
-    }
+    auto map = ctx.CheckMap(0);
+    if (!map)
+        return std::unexpected(map.error());
 
-    const auto& entries = AsObject(map)->As<Map>().GetEntries();
-    auto result = std::make_shared<List>(Vec<Value>{});
-    auto& elements = result->As<List>().GetElements();
+    const auto& entries = (*map)->GetEntries();
+    Vec<Value> out;
+    out.reserve(entries.size());
     for (const auto& [k, _] : entries)
-        elements.push_back(k);
+        out.push_back(k);
 
-    return result;
+    return MakeObject<List>(std::move(out));
 }
 
-NativeResult builtin::MapValues(NativeArgs args)
+FunctionResult builtin::MapValues(NativeContext& ctx)
 {
-    auto map = args[0];
-    if (!IsMap(map))
-    {
-        return std::unexpected(Str{ "values() expects a map first argument" });
-    }
+    auto map = ctx.CheckMap(0);
+    if (!map)
+        return std::unexpected(map.error());
 
-    const auto& entries = AsObject(map)->As<Map>().GetEntries();
-    auto result = std::make_shared<List>(Vec<Value>{});
-    auto& elements = result->As<List>().GetElements();
+    const auto& entries = (*map)->GetEntries();
+    Vec<Value> out;
+    out.reserve(entries.size());
     for (const auto& [_, v] : entries)
-        elements.push_back(v);
+        out.push_back(v);
 
-    return result;
+    return MakeObject<List>(std::move(out));
 }
 
-NativeResult builtin::StrContains(NativeArgs args)
+FunctionResult builtin::StrContains(NativeContext& ctx)
 {
-    auto str = args[0];
-    if (!IsString(str))
-    {
-        return std::unexpected(Str{
-            "contains() expects a string first argument" });
-    }
-    auto sub = args[1];
-    if (!IsString(sub))
-    {
-        return std::unexpected(Str{
-            "contains() expects a string second argument" });
-    }
-    return AsString(str).contains(AsString(sub));
+    auto str = ctx.CheckString(0);
+    if (!str)
+        return std::unexpected(str.error());
+
+    auto sub = ctx.CheckString(1);
+    if (!sub)
+        return std::unexpected(sub.error());
+
+    return str->contains(*sub);
 }
 
-NativeResult builtin::StrFind(NativeArgs args)
+FunctionResult builtin::StrFind(NativeContext& ctx)
 {
-    auto str = args[0];
-    auto sub = args[1];
-    if (!IsString(sub))
-    {
-        return std::unexpected(Str{ "find() expects a string second argument" }
-        );
-    }
+    auto str = ctx.CheckString(0);
+    if (!str)
+        return std::unexpected(str.error());
 
-    auto strVal = AsString(str);
-    auto subVal = AsString(sub);
-    auto it = strVal.find(subVal);
-    if (it == strVal.npos)
-    {
+    auto sub = ctx.CheckString(1);
+    if (!sub)
+        return std::unexpected(sub.error());
+
+    auto pos = str->find(*sub);
+    if (pos == Str::npos)
         return std::monostate{};
-    }
 
-    return static_cast<f64>(it);
+    return static_cast<f64>(pos);
 }
 
-NativeResult builtin::StrSplit(NativeArgs args)
+FunctionResult builtin::StrSplit(NativeContext& ctx)
 {
-    auto str = args[0];
-    if (!IsString(str))
-    {
-        return std::unexpected(Str{ "split() expects a string first argument" }
-        );
-    }
+    auto str = ctx.CheckString(0);
+    if (!str)
+        return std::unexpected(str.error());
 
-    auto delim = args[1];
-    if (!IsString(delim))
-    {
-        return std::unexpected(Str{ "split() expects a string second argument" }
-        );
-    }
+    auto delim = ctx.CheckString(1);
+    if (!delim)
+        return std::unexpected(delim.error());
 
-    auto strVal = AsString(str);
-    auto delimVal = AsString(delim);
-    if (delimVal.empty())
-    {
+    if (delim->empty())
         return std::unexpected(Str{ "split() delimiter cannot be empty" });
-    }
 
-    auto result = std::make_shared<List>(Vec<Value>{});
-    auto& elements = result->As<List>().GetElements();
-
-    auto it = strVal.find(delimVal);
-    while (it != strVal.npos)
+    Vec<Value> elements;
+    usize start = 0;
+    usize pos = str->find(*delim, start);
+    while (pos != Str::npos)
     {
-        elements.push_back(MakeObject<String>(strVal.substr(0, it)));
-        strVal = strVal.substr(it + delimVal.size());
-        it = strVal.find(delimVal);
+        elements.push_back(MakeObject<String>(str->substr(start, pos - start)));
+        start = pos + delim->size();
+        pos = str->find(*delim, start);
     }
-    elements.push_back(MakeObject<String>(strVal));
+    elements.push_back(MakeObject<String>(str->substr(start)));
 
-    return result;
+    return MakeObject<List>(std::move(elements));
 }
 
-NativeResult builtin::StrJoin(NativeArgs args)
+FunctionResult builtin::StrJoin(NativeContext& ctx)
 {
-    auto list = args[0];
-    if (!IsList(list))
-    {
-        return std::unexpected(Str{ "join() expects a list first argument" });
-    }
+    auto list = ctx.CheckList(0);
+    if (!list)
+        return std::unexpected(list.error());
 
-    auto sep = args[1];
-    if (!IsString(sep))
-    {
-        return std::unexpected(Str{ "join() expects a string second argument" }
-        );
-    }
+    auto sep = ctx.CheckString(1);
+    if (!sep)
+        return std::unexpected(sep.error());
 
-    auto strList = AsList(list);
-    auto sepVal = AsString(sep);
-
+    const auto& elements = (*list)->GetElements();
     Str result{};
-
-    for (auto& v : strList)
+    for (usize i = 0; i < elements.size(); i++)
     {
-        result += FormatValue(v);
-        result += sepVal;
-    }
-    if (!strList.empty())
-    {
-        result.resize(result.size() - sepVal.size());
+        if (i > 0)
+            result += *sep;
+        result += FormatValue(elements[i]);
     }
 
-    return MakeObject<String>(result);
+    return MakeObject<String>(std::move(result));
 }
 
-NativeResult builtin::StrTrim(NativeArgs args)
+FunctionResult builtin::StrTrim(NativeContext& ctx)
 {
-    auto str = args[0];
-    if (!IsString(str))
-    {
-        return std::unexpected(Str{ "trim() expects a string first argument" });
-    }
+    auto str = ctx.CheckString(0);
+    if (!str)
+        return std::unexpected(str.error());
 
-    auto valStr = AsString(str);
-
-    auto first = valStr.find_first_not_of(" \t\n\r\f\v");
+    auto first = str->find_first_not_of(" \t\n\r\f\v");
     if (first == Str::npos)
-    {
-        return MakeObject<String>("");
-    }
+        return MakeObject<String>(Str{});
 
-    auto last = valStr.find_last_not_of(" \t\n\r\f\v");
-    auto trimmed = valStr.substr(first, (last - first) + 1);
-
-    return MakeObject<String>(trimmed);
+    auto last = str->find_last_not_of(" \t\n\r\f\v");
+    return MakeObject<String>(str->substr(first, (last - first) + 1));
 }
 
-NativeResult builtin::StrReplace(NativeArgs args)
+FunctionResult builtin::StrReplace(NativeContext& ctx)
 {
-    auto str = args[0];
-    auto from = args[1];
-    auto to = args[2];
+    auto str = ctx.CheckString(0);
+    if (!str)
+        return std::unexpected(str.error());
 
-    if (!IsString(str) || !IsString(from) || !IsString(to))
-    {
-        return std::unexpected(Str{
-            "replace() expects three strings as arguments" });
-    }
+    auto from = ctx.CheckString(1);
+    if (!from)
+        return std::unexpected(from.error());
 
-    auto valStr = AsString(str);
-    auto fromVal = AsString(from);
-    auto toVal = AsString(to);
-    if (fromVal.empty())
+    auto to = ctx.CheckString(2);
+    if (!to)
+        return std::unexpected(to.error());
+
+    if (from->empty())
     {
         return std::unexpected(Str{
             "replace() target substring cannot be empty" });
     }
 
-    auto result = valStr;
+    Str result = std::move(*str);
     usize pos = 0;
-    while ((pos = result.find(fromVal, pos)) != result.npos)
+    while ((pos = result.find(*from, pos)) != Str::npos)
     {
-        result.replace(pos, fromVal.size(), toVal);
-        pos += toVal.size();
+        result.replace(pos, from->size(), *to);
+        pos += to->size();
     }
 
-    return MakeObject<String>(result);
+    return MakeObject<String>(std::move(result));
 }
 
-NativeResult builtin::StrLower(NativeArgs args)
+FunctionResult builtin::StrLower(NativeContext& ctx)
 {
-    auto str = args[0];
-    if (!IsString(str))
-    {
-        return std::unexpected(Str{ "lower() expects a string first argument" }
-        );
-    }
+    auto str = ctx.CheckString(0);
+    if (!str)
+        return std::unexpected(str.error());
 
-    auto valStr = AsString(str);
-    auto result = valStr;
+    Str result = std::move(*str);
     std::transform(
         result.begin(), result.end(), result.begin(),
         [](unsigned char c) { return static_cast<char>(std::tolower(c)); }
     );
-
-    return MakeObject<String>(result);
+    return MakeObject<String>(std::move(result));
 }
 
-NativeResult builtin::StrUpper(NativeArgs args)
+FunctionResult builtin::StrUpper(NativeContext& ctx)
 {
-    auto str = args[0];
-    if (!IsString(str))
-    {
-        return std::unexpected(Str{ "upper() expects a string first argument" }
-        );
-    }
+    auto str = ctx.CheckString(0);
+    if (!str)
+        return std::unexpected(str.error());
 
-    auto valStr = AsString(str);
-    auto result = valStr;
+    Str result = std::move(*str);
     std::transform(
         result.begin(), result.end(), result.begin(),
         [](unsigned char c) { return static_cast<char>(std::toupper(c)); }
     );
-
-    return MakeObject<String>(result);
+    return MakeObject<String>(std::move(result));
 }
 
-NativeResult builtin::Find(NativeArgs args)
+FunctionResult builtin::Find(NativeContext& ctx)
 {
-    if (IsList(args[0]))
-        return ListFind(args);
-    else if (IsString(args[0]))
-        return StrFind(args);
-    else
-        return std::unexpected(Str{ "find() expects a list or string" });
+    const Value& target = ctx.GetArg(0);
+    if (IsList(target))
+        return ListFind(ctx);
+    if (IsString(target))
+        return StrFind(ctx);
+    return std::unexpected(Str{ "find() expects a list or string" });
 }
 
-NativeResult builtin::Remove(NativeArgs args)
+FunctionResult builtin::Remove(NativeContext& ctx)
 {
-    if (IsList(args[0]))
-        return ListRemove(args);
-    else if (IsMap(args[0]))
-        return MapRemove(args);
-    else
-        return std::unexpected(Str{ "remove() expects a list or map" });
+    const Value& target = ctx.GetArg(0);
+    if (IsList(target))
+        return ListRemove(ctx);
+    if (IsMap(target))
+        return MapRemove(ctx);
+    return std::unexpected(Str{ "remove() expects a list or map" });
 }

@@ -4,6 +4,9 @@
 #include <memory>
 #include <concepts>
 
+template <typename T>
+using SP = std::shared_ptr<T>;
+
 enum class ObjectType : u8
 {
     String,

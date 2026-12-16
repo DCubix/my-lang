@@ -24,11 +24,16 @@ struct CallFrame
 
 class VM
 {
+    friend class NativeContext;
+
 public:
     explicit VM(DiagnosticEngine& diagnostics);
 
     InterpretResult Interpret(std::shared_ptr<Function> script);
+    FunctionResult CallValue(const Value& callee, std::span<const Value> args);
     void SetTrace(bool enabled) { m_trace = enabled; }
+
+    const Vec<Value>& GetStack() const { return m_stack; }
 
 private:
     DiagnosticEngine& m_diagnostics;
@@ -77,5 +82,5 @@ private:
 
     Opt<usize> ResolveIndex(f64 raw, usize size);
 
-    InterpretResult Run();
+    InterpretResult Run(usize baseFrameCount = 0);
 };
