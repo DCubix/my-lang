@@ -1,16 +1,16 @@
-# Project Roadmap
+# Koda — Project Roadmap
 
-A dynamically typed scripting language implemented in **C++23** using a **Bytecode VM** and **Reference Counting (RC)** for memory management.
+A dynamically typed coding language for embedding and quick scripts (`*.koda`), implemented in **C++23** using a **Bytecode VM** and **Reference Counting (RC)** for memory management.
 
 > **How to use this roadmap:** Each phase is broken into small **microtasks** so you can learn, build, and test bit by bit. Every item includes a short **Why** explaining the concept or invariant behind it.
 
 ---
 
 ## Phase 0: Project Setup & Tooling (Done)
-- [x] **C++23 + Xmake build setup** (`lang_core` static library + `lang` binary) — *Why:* Separating the language core into a static library lets the CLI, REPL, and future tests link the exact same engine.
+- [x] **C++23 + Xmake build setup** (`koda_core` static library + `koda` binary) — *Why:* Separating the language core into a static library lets the CLI, REPL, and future tests link the exact same engine.
 - [x] **`fmt` and `argparse` integration** — *Why:* Gives clean diagnostic formatting and structured CLI flag parsing without boilerplate.
 - [x] **IDE tooling (`clangd`, `.clang-format`, `.clang-tidy`)** — *Why:* Catches style and naming drift automatically while learning C++23 patterns.
-- [x] **Basic CLI entry point** (`lang <file>` or interactive REPL) — *Why:* Provides an immediate feedback loop to test every new compiler/VM feature from day one.
+- [x] **Basic CLI entry point** (`koda <file>` or interactive REPL) — *Why:* Provides an immediate feedback loop to test every new compiler/VM feature from day one.
 
 ## Phase 0.5: Language Design (Done)
 - [x] **Blocks & statements:** C-style `{ }` blocks with optional `;` (newline-terminated) — *Why:* Familiar C-like structure without forcing semicolons at the end of every line.
@@ -47,14 +47,14 @@ fn inc(c) {
 - [x] **`Token` and `TokenType`** (literals, keywords, operators, `Newline`) — *Why:* Making `Newline` an explicit token lets the parser treat line breaks as optional statement terminators.
 - [x] **Single-pass `Lexer`** (`//` & `/* */` comments, numbers, strings & escapes) — *Why:* Scanning characters lazily/linearly keeps tokenization fast and easy to reason about.
 - [x] **`{expr}` string interpolation lexing** (interpolation state stack) — *Why:* Nested `{ ... }` inside `{...}` needs a stack so the lexer knows when a `}` closes a block versus resuming the surrounding string.
-- **Runnable Milestone:** `xmake run lang` tokenizes input and renders caret diagnostics on lex errors.
+- **Runnable Milestone:** `xmake run koda` tokenizes input and renders caret diagnostics on lex errors.
 
 ## Phase 2: Bytecode VM & Expression Evaluator (Done)
 - [x] **`Value` representation** (`std::variant` for `nil`, `bool`, `f64`) and `IsTruthy` — *Why:* A tagged variant makes dynamic type checks explicit and type-safe in C++.
 - [x] **`Op` enum, `Chunk`, and bytecode disassembler** — *Why:* Inspecting disassembled instructions makes compiler output visible instead of a black box.
 - [x] **Stack-based `VM` loop** (arithmetic, comparisons, `!`, unary `-`, `Print`) — *Why:* A stack machine needs no register allocator, keeping code generation simple and single-pass.
 - [x] **Pratt expression compiler** (precedence table + short-circuit `&&` / `||`) — *Why:* Precedence-driven parsing handles infix/prefix operators cleanly and models short-circuiting with jumps.
-- **Runnable Milestone:** Interactive calculator REPL (`xmake run lang`) with `--disasm` / `--trace` inspection.
+- **Runnable Milestone:** Interactive calculator REPL (`xmake run koda`) with `--disasm` / `--trace` inspection.
 
 ## Phase 3: RC Strings, Interpolation & Global Variables (Done)
 - [x] **RC heap `Object` base (`ObjectPtr` = `std::shared_ptr<Object>`) and `String`** — *Why:* Heap objects outlive individual stack frames, and reference counting frees them deterministically when the last reference drops.
@@ -201,14 +201,14 @@ fn inc(c) {
 ### Microtask 9.3: C Structs & Buffers (Optional)
 - [ ] **Expose raw memory buffers and C-layout struct views:** Support allocating/reading/writing byte buffers and mapping C struct layouts — *Why:* Allows interoperating with C APIs that pass pointers to structs or byte arrays.
 
-- **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or a custom `.so` directly from `.lang` scripts.
+- **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or a custom `.so` directly from `.koda` scripts.
 
 ---
 
 ## Phase 10: Testing, Polish & Optimization
 
 ### Microtask 10.1: Automated Test Suite (Ongoing)
-- [x] **Set up automated test suite (`tests/` + `xmake test`):** Unit tests for `Lexer`, `Compiler`, `Chunk`, and `VM`, plus end-to-end `.lang` fixture scripts covering Phases 1–5 — *Why:* Automated tests catch subtle regressions immediately as the language grows, and are expanded after every verified microtask.
+- [x] **Set up automated test suite (`tests/` + `xmake test`):** Unit tests for `Lexer`, `Compiler`, `Chunk`, and `VM`, plus end-to-end `.koda` fixture scripts covering Phases 1–5 — *Why:* Automated tests catch subtle regressions immediately as the language grows, and are expanded after every verified microtask.
 
 ### Microtask 10.2: CLI & REPL Polish
 - [ ] **Multi-line REPL input:** Track unclosed `{`, `(`, `[` across REPL lines before compiling — *Why:* Lets users write multi-line functions, loops, and structs directly in the REPL.

@@ -4,11 +4,11 @@
 
 #include <argparse/argparse.hpp>
 
-#include "lang/diagnostic.hpp"
-#include "lang/lexer.hpp"
-#include "lang/source.hpp"
-#include "lang/vm.hpp"
-#include "lang/compiler.hpp"
+#include "koda/diagnostic.hpp"
+#include "koda/lexer.hpp"
+#include "koda/source.hpp"
+#include "koda/vm.hpp"
+#include "koda/compiler.hpp"
 
 static bool RunSource(
     Compiler& compiler, VM& vm, DiagnosticEngine& diagnostics,
@@ -48,7 +48,7 @@ static bool RunSource(
 
 int main(int argc, char** argv)
 {
-    argparse::ArgumentParser args("Lang");
+    argparse::ArgumentParser args("koda");
 
     args.add_argument("--disasm", "-d").flag().help("Disassemble the bytecode");
     args.add_argument("--trace", "-t").flag().help("Trace the execution");
@@ -100,7 +100,7 @@ int main(int argc, char** argv)
     // REPL
     while (true)
     {
-        fmt::print("lang> ");
+        fmt::print("koda> ");
         std::string line;
         if (!std::getline(std::cin, line))
             break;

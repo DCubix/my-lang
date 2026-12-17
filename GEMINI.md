@@ -17,18 +17,19 @@
   - Check adherence to the project's style, aliasing, and naming rules.
 - **After every check, review, and verification step:**
   - Write automated tests in `tests/` covering the newly verified behavior and edge cases (both positive cases and expected compile/runtime error cases), and run the test suite (`xmake test`) to confirm all tests pass.
-  - Add or update a runnable example script in `examples/` demonstrating the newly implemented feature, and run it with `xmake run -w . lang <file>` to confirm it executes cleanly.
+  - Add or update a runnable example script in `examples/` demonstrating the newly implemented feature, and run it with `xmake run -w . koda <file>` to confirm it executes cleanly.
 
 ---
 
 ## Project Overview
-- **Goal:** A simple, dynamically typed scripting language built as a hands-on learning project.
+- **Name:** **Koda** (`*.koda`)
+- **Goal:** A simple, dynamically typed coding language for embedding and quick scripts, built as a hands-on learning project.
 - **Language & Standard:** C++23 (`set_languages("c++23")` in `xmake.lua`, `-Wall -Wextra`).
 - **Architecture:** Single-pass Pratt/recursive-descent compiler -> Bytecode `Chunk` -> Stack-based `VM` with Reference Counting (`std::shared_ptr<Object>`) for heap objects.
 - **Core Primitives:**
   - Type aliases in `include/aliasing.hpp`: `u8`, `u16`, `i32`, `i64`, `f64`, `usize`, `isize`, `Vec<T>`, `Arr<T, N>`, `Opt<T>`, `Str`, `StrView`.
-  - `Value` (`include/lang/value.hpp`): `std::variant<std::monostate, bool, f64, ObjectPtr>`.
-  - `Object` (`include/lang/object.hpp`): base class for heap-allocated RC types managed via `ObjectPtr` (`std::shared_ptr<Object>`) and `MakeObject<T>(...)`.
+  - `Value` (`include/koda/value.hpp`): `std::variant<std::monostate, bool, f64, ObjectPtr>`.
+  - `Object` (`include/koda/object.hpp`): base class for heap-allocated RC types managed via `ObjectPtr` (`std::shared_ptr<Object>`) and `MakeObject<T>(...)`.
 - **Roadmap:** Follow the phases and microtasks in [ROADMAP.md](ROADMAP.md).
 
 ---
@@ -48,14 +49,14 @@
 
 ## Build & Tooling
 - **Build system:** Xmake (`xmake.lua`)
-  - `xmake build` — build `lang_core` and `lang`
-  - `xmake run lang` — run the CLI/REPL binary
-  - `xmake test` — build and run the automated test suite (`lang_tests`)
+  - `xmake build` — build `koda_core` and `koda`
+  - `xmake run koda` — run the CLI/REPL binary
+  - `xmake test` — build and run the automated test suite (`koda_tests`)
 - **Targets:**
-  - `lang_core`: static library (`include/` public headers + `src/**/*.cpp`, excluding `src/main.cpp`)
-  - `lang`: binary (`src/main.cpp`, links `lang_core`)
-  - `lang_tests`: test runner binary (`tests/**.cpp`, links `lang_core`, registered with `add_tests`)
-- **Dependencies:** `fmt` and `argparse` (linked publicly on `lang_core`, available across the project).
+  - `koda_core`: static library (`include/` public headers + `src/**/*.cpp`, excluding `src/main.cpp`)
+  - `koda`: binary (`src/main.cpp`, links `koda_core`)
+  - `koda_tests`: test runner binary (`tests/**.cpp`, links `koda_core`, registered with `add_tests`)
+- **Dependencies:** `fmt` and `argparse` (linked publicly on `koda_core`, available across the project).
 - **IntelliSense:** `clangd` using `build/compile_commands.json` (auto-updated by Xmake).
 
 ---

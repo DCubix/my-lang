@@ -1,5 +1,5 @@
-#include "lang/compiler.hpp"
-#include "lang/struct.hpp"
+#include "koda/compiler.hpp"
+#include "koda/struct.hpp"
 
 #include <cassert>
 #include <unordered_map>

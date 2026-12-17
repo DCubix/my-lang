@@ -1,6 +1,6 @@
-#include "lang/chunk.hpp"
+#include "koda/chunk.hpp"
 
-#include "lang/function.hpp"
+#include "koda/function.hpp"
 
 #include <limits>
 #include <cassert>

@@ -15,7 +15,7 @@ TEST_CASE("Phase 3: String concatenation, escapes, and single/double quotes")
 TEST_CASE("Phase 3: Braces-only {expr} string interpolation")
 {
     auto res = test::RunSource(
-        "const name = \"Lang\"\n"
+        "const name = \"Koda\"\n"
         "let n = 3\n"
         "print(\"Hello, {name}! {n} + {n * 2} = {n + n * 2}\")\n"
         "print('single {name} {nil} {true}')\n"
@@ -24,8 +24,8 @@ TEST_CASE("Phase 3: Braces-only {expr} string interpolation")
     CHECK(res.result == InterpretResult::Ok);
     CHECK_EQ(
         res.output,
-        Str("Hello, Lang! 3 + 6 = 9\n"
-            "single Lang nil true\n"
+        Str("Hello, Koda! 3 + 6 = 9\n"
+            "single Koda nil true\n"
             "3\n")
     );
 }

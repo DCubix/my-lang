@@ -1,8 +1,8 @@
 #include "test_harness.hpp"
 
-#include "lang/lexer.hpp"
-#include "lang/source.hpp"
-#include "lang/token.hpp"
+#include "koda/lexer.hpp"
+#include "koda/source.hpp"
+#include "koda/token.hpp"
 
 namespace
 {
@@ -18,7 +18,7 @@ Vec<Token> LexAll(StrView code, DiagnosticEngine& diag)
 
 TEST_CASE("Phase 1: SourceFile line and column mapping")
 {
-    SourceFile src("test.lang", "let a = 1\nlet b = 2\nfoo");
+    SourceFile src("test.koda", "let a = 1\nlet b = 2\nfoo");
     auto loc1 = src.GetLocation({ 0, 3 });
     CHECK_EQ(loc1.line, usize{ 1 });
     CHECK_EQ(loc1.column, usize{ 1 });

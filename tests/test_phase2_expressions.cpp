@@ -1,7 +1,7 @@
 #include "test_harness.hpp"
 
-#include "lang/object.hpp"
-#include "lang/value.hpp"
+#include "koda/object.hpp"
+#include "koda/value.hpp"
 
 TEST_CASE("Phase 2: Value truthiness, equality, and formatting")
 {

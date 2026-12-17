@@ -1,8 +1,8 @@
-#include "lang/builtins.hpp"
+#include "koda/builtins.hpp"
 
-#include "lang/native_context.hpp"
-#include "lang/value.hpp"
-#include "lang/collection.hpp"
+#include "koda/native_context.hpp"
+#include "koda/value.hpp"
+#include "koda/collection.hpp"
 
 #include <iostream>
 #include <utility>

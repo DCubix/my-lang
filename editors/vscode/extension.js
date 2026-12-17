@@ -269,7 +269,7 @@ function makeCallSnippet(name, params) {
 }
 
 function activate(context) {
-    const selector = { language: "lang", scheme: "file" };
+    const selector = { language: "koda", scheme: "file" };
 
     const completionProvider = vscode.languages.registerCompletionItemProvider(
         selector,
@@ -416,7 +416,7 @@ function activate(context) {
                 const md = new vscode.MarkdownString();
                 md.appendCodeblock(
                     `builtin fn ${builtin.name}(${builtin.params.join(", ")})`,
-                    "lang"
+                    "koda"
                 );
                 md.appendMarkdown(builtin.doc);
                 return new vscode.Hover(md, range);
@@ -426,7 +426,7 @@ function activate(context) {
             if (symbols.functions.has(word)) {
                 const params = symbols.functions.get(word);
                 const md = new vscode.MarkdownString();
-                md.appendCodeblock(`fn ${word}(${params.join(", ")})`, "lang");
+                md.appendCodeblock(`fn ${word}(${params.join(", ")})`, "koda");
                 return new vscode.Hover(md, range);
             }
 
@@ -435,7 +435,7 @@ function activate(context) {
                 const md = new vscode.MarkdownString();
                 md.appendCodeblock(
                     `struct ${word} { ${fields.join(", ")} }`,
-                    "lang"
+                    "koda"
                 );
                 return new vscode.Hover(md, range);
             }

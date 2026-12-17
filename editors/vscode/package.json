@@ -1,7 +1,7 @@
 {
-    "name": "lang-vscode",
-    "displayName": "Lang Language Support",
-    "description": "Syntax highlighting, snippets, and basic completions for .lang files",
+    "name": "koda-vscode",
+    "displayName": "Koda Language Support",
+    "description": "Syntax highlighting, snippets, and basic completions for .koda files",
     "version": "0.1.0",
     "publisher": "local",
     "engines": {
@@ -12,34 +12,34 @@
         "Snippets"
     ],
     "activationEvents": [
-        "onLanguage:lang"
+        "onLanguage:koda"
     ],
     "main": "./extension.js",
     "contributes": {
         "languages": [
             {
-                "id": "lang",
+                "id": "koda",
                 "aliases": [
-                    "Lang",
-                    "lang"
+                    "Koda",
+                    "koda"
                 ],
                 "extensions": [
-                    ".lang"
+                    ".koda"
                 ],
                 "configuration": "./language-configuration.json"
             }
         ],
         "grammars": [
             {
-                "language": "lang",
-                "scopeName": "source.lang",
-                "path": "./syntaxes/lang.tmLanguage.json"
+                "language": "koda",
+                "scopeName": "source.koda",
+                "path": "./syntaxes/koda.tmLanguage.json"
             }
         ],
         "snippets": [
             {
-                "language": "lang",
-                "path": "./snippets/lang.json"
+                "language": "koda",
+                "path": "./snippets/koda.json"
             }
         ]
     }

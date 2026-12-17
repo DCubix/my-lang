@@ -1,4 +1,4 @@
-#include "lang/struct.hpp"
+#include "koda/struct.hpp"
 
 StructType::StructType(Str name, Vec<Str> fieldNames)
     : Object(ObjectType::StructType), m_name(std::move(name)),

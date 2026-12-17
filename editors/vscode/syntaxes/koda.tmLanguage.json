@@ -1,7 +1,7 @@
 {
     "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
-    "name": "Lang",
-    "scopeName": "source.lang",
+    "name": "Koda",
+    "scopeName": "source.koda",
     "patterns": [
         {
             "include": "#expression"
@@ -48,21 +48,21 @@
         "comments": {
             "patterns": [
                 {
-                    "name": "comment.line.double-slash.lang",
+                    "name": "comment.line.double-slash.koda",
                     "match": "//.*$"
                 },
                 {
-                    "name": "comment.block.lang",
+                    "name": "comment.block.koda",
                     "begin": "/\\*",
                     "end": "\\*/",
                     "beginCaptures": {
                         "0": {
-                            "name": "punctuation.definition.comment.begin.lang"
+                            "name": "punctuation.definition.comment.begin.koda"
                         }
                     },
                     "endCaptures": {
                         "0": {
-                            "name": "punctuation.definition.comment.end.lang"
+                            "name": "punctuation.definition.comment.end.koda"
                         }
                     }
                 }
@@ -71,17 +71,17 @@
         "strings": {
             "patterns": [
                 {
-                    "name": "string.quoted.double.lang",
+                    "name": "string.quoted.double.koda",
                     "begin": "\"",
                     "end": "\"",
                     "beginCaptures": {
                         "0": {
-                            "name": "punctuation.definition.string.begin.lang"
+                            "name": "punctuation.definition.string.begin.koda"
                         }
                     },
                     "endCaptures": {
                         "0": {
-                            "name": "punctuation.definition.string.end.lang"
+                            "name": "punctuation.definition.string.end.koda"
                         }
                     },
                     "patterns": [
@@ -94,17 +94,17 @@
                     ]
                 },
                 {
-                    "name": "string.quoted.single.lang",
+                    "name": "string.quoted.single.koda",
                     "begin": "'",
                     "end": "'",
                     "beginCaptures": {
                         "0": {
-                            "name": "punctuation.definition.string.begin.lang"
+                            "name": "punctuation.definition.string.begin.koda"
                         }
                     },
                     "endCaptures": {
                         "0": {
-                            "name": "punctuation.definition.string.end.lang"
+                            "name": "punctuation.definition.string.end.koda"
                         }
                     },
                     "patterns": [
@@ -121,23 +121,23 @@
         "string-escapes": {
             "patterns": [
                 {
-                    "name": "constant.character.escape.lang",
+                    "name": "constant.character.escape.koda",
                     "match": "\\\\[\\\\'\"0nrtbfv{}]"
                 }
             ]
         },
         "string-interpolation": {
-            "name": "meta.embedded.expression.lang",
+            "name": "meta.embedded.expression.koda",
             "begin": "\\{",
             "end": "\\}",
             "beginCaptures": {
                 "0": {
-                    "name": "punctuation.section.interpolation.begin.lang"
+                    "name": "punctuation.section.interpolation.begin.koda"
                 }
             },
             "endCaptures": {
                 "0": {
-                    "name": "punctuation.section.interpolation.end.lang"
+                    "name": "punctuation.section.interpolation.end.koda"
                 }
             },
             "patterns": [
@@ -167,10 +167,10 @@
                     "match": "\\b(fn)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
                     "captures": {
                         "1": {
-                            "name": "storage.type.function.lang"
+                            "name": "storage.type.function.koda"
                         },
                         "2": {
-                            "name": "entity.name.function.lang"
+                            "name": "entity.name.function.koda"
                         }
                     }
                 },
@@ -178,10 +178,10 @@
                     "match": "\\b(struct)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
                     "captures": {
                         "1": {
-                            "name": "storage.type.struct.lang"
+                            "name": "storage.type.struct.koda"
                         },
                         "2": {
-                            "name": "entity.name.type.struct.lang"
+                            "name": "entity.name.type.struct.koda"
                         }
                     }
                 }
@@ -190,19 +190,19 @@
         "keywords": {
             "patterns": [
                 {
-                    "name": "keyword.control.lang",
+                    "name": "keyword.control.koda",
                     "match": "\\b(if|else|for|in|break|continue|return|match|import)\\b"
                 },
                 {
-                    "name": "storage.type.lang",
+                    "name": "storage.type.koda",
                     "match": "\\b(let|const|fn|struct)\\b"
                 },
                 {
-                    "name": "constant.language.lang",
+                    "name": "constant.language.koda",
                     "match": "\\b(true|false|nil)\\b"
                 },
                 {
-                    "name": "variable.language.lang",
+                    "name": "variable.language.koda",
                     "match": "\\b(self|_)\\b"
                 }
             ]
@@ -210,23 +210,23 @@
         "numbers": {
             "patterns": [
                 {
-                    "name": "constant.numeric.hex.lang",
+                    "name": "constant.numeric.hex.koda",
                     "match": "\\b0[xX][0-9a-fA-F]+\\b"
                 },
                 {
-                    "name": "constant.numeric.binary.lang",
+                    "name": "constant.numeric.binary.koda",
                     "match": "\\b0[bB][01]+\\b"
                 },
                 {
-                    "name": "constant.numeric.octal.lang",
+                    "name": "constant.numeric.octal.koda",
                     "match": "\\b0[oO][0-7]+\\b"
                 },
                 {
-                    "name": "constant.numeric.float.lang",
+                    "name": "constant.numeric.float.koda",
                     "match": "\\b\\d+\\.\\d+([eE][+-]?\\d+)?\\b|\\b\\d+[eE][+-]?\\d+\\b"
                 },
                 {
-                    "name": "constant.numeric.integer.lang",
+                    "name": "constant.numeric.integer.koda",
                     "match": "\\b\\d+\\b"
                 }
             ]
@@ -234,7 +234,7 @@
         "builtins": {
             "patterns": [
                 {
-                    "name": "support.function.builtin.lang",
+                    "name": "support.function.builtin.koda",
                     "match": "\\b(print|clock|len|type|as_map|push|pop|insert|sort|reverse|flatten|map|where|reduce|any|all|unique|zip|as_list|has|keys|values|trim|join|split|contains|replace|lower|upper|find|remove|slice)\\b"
                 }
             ]
@@ -245,10 +245,10 @@
                     "match": "(?<!\\.)(\\.)(?!\\.)([a-zA-Z_][a-zA-Z0-9_]*)",
                     "captures": {
                         "1": {
-                            "name": "punctuation.accessor.lang"
+                            "name": "punctuation.accessor.koda"
                         },
                         "2": {
-                            "name": "variable.other.property.lang"
+                            "name": "variable.other.property.koda"
                         }
                     }
                 }
@@ -260,7 +260,7 @@
                     "match": "\\b([A-Z][a-zA-Z0-9_]*)\\s*(?=\\()",
                     "captures": {
                         "1": {
-                            "name": "entity.name.type.lang"
+                            "name": "entity.name.type.koda"
                         }
                     }
                 },
@@ -268,7 +268,7 @@
                     "match": "\\b([a-z_][a-zA-Z0-9_]*)\\s*(?=\\()",
                     "captures": {
                         "1": {
-                            "name": "entity.name.function.call.lang"
+                            "name": "entity.name.function.call.koda"
                         }
                     }
                 }
@@ -277,7 +277,7 @@
         "type-name": {
             "patterns": [
                 {
-                    "name": "entity.name.type.lang",
+                    "name": "entity.name.type.koda",
                     "match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
                 }
             ]
@@ -285,39 +285,39 @@
         "operators": {
             "patterns": [
                 {
-                    "name": "storage.type.function.arrow.lang",
+                    "name": "storage.type.function.arrow.koda",
                     "match": "=>"
                 },
                 {
-                    "name": "keyword.operator.range.lang",
+                    "name": "keyword.operator.range.koda",
                     "match": "\\.\\."
                 },
                 {
-                    "name": "keyword.operator.null-coalescing.lang",
+                    "name": "keyword.operator.null-coalescing.koda",
                     "match": "\\?\\?"
                 },
                 {
-                    "name": "keyword.operator.assignment.lang",
+                    "name": "keyword.operator.assignment.koda",
                     "match": "<<=|>>=|[+\\-*/%&|^]="
                 },
                 {
-                    "name": "keyword.operator.comparison.lang",
+                    "name": "keyword.operator.comparison.koda",
                     "match": "==|!=|<=|>=|<|>"
                 },
                 {
-                    "name": "keyword.operator.logical.lang",
+                    "name": "keyword.operator.logical.koda",
                     "match": "&&|\\|\\||!"
                 },
                 {
-                    "name": "keyword.operator.bitwise.lang",
+                    "name": "keyword.operator.bitwise.koda",
                     "match": "<<|>>|[&|^~]"
                 },
                 {
-                    "name": "keyword.operator.arithmetic.lang",
+                    "name": "keyword.operator.arithmetic.koda",
                     "match": "[+\\-*/%]"
                 },
                 {
-                    "name": "keyword.operator.assignment.lang",
+                    "name": "keyword.operator.assignment.koda",
                     "match": "="
                 }
             ]
@@ -325,11 +325,11 @@
         "punctuation": {
             "patterns": [
                 {
-                    "name": "punctuation.separator.lang",
+                    "name": "punctuation.separator.koda",
                     "match": "[,:;]"
                 },
                 {
-                    "name": "punctuation.bracket.lang",
+                    "name": "punctuation.bracket.koda",
                     "match": "[{}\\[\\]()]"
                 }
             ]

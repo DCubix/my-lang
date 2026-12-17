@@ -15,7 +15,7 @@ print("sorted:", xs, "| slice(1, 3):", slice(xs, 1, 3))
 reverse(xs)
 print("reversed:", xs)
 
-let tags = ["dev", "lang", "dev", "vm", "lang"]
+let tags = ["dev", "koda", "dev", "vm", "koda"]
 unique(tags)
 print("unique tags:", tags, "| find 'vm':", find(tags, "vm"))
 print("flattened:", flatten([1, [2, [3, 4]], 5]))
@@ -30,7 +30,7 @@ print("keys:", keys(scores), "| values:", values(scores))
 print("as_list:", as_list(scores))
 
 print("\n=== String Functions ===")
-let raw = "   hello, world, from, lang   "
+let raw = "   hello, world, from, koda   "
 let cleaned = trim(raw)
 let words = split(cleaned, ", ")
 print("words:", words)

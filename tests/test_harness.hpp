@@ -9,11 +9,11 @@
 #include <fmt/core.h>
 
 #include "aliasing.hpp"
-#include "lang/compiler.hpp"
-#include "lang/diagnostic.hpp"
-#include "lang/lexer.hpp"
-#include "lang/source.hpp"
-#include "lang/vm.hpp"
+#include "koda/compiler.hpp"
+#include "koda/diagnostic.hpp"
+#include "koda/lexer.hpp"
+#include "koda/source.hpp"
+#include "koda/vm.hpp"
 
 namespace test
 {

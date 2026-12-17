@@ -1,8 +1,8 @@
-#include "lang/function.hpp"
+#include "koda/function.hpp"
 
 #include <fmt/format.h>
 
-#include "lang/native_context.hpp"
+#include "koda/native_context.hpp"
 
 FunctionResult NativeFunction::Call(NativeContext& ctx) const
 {

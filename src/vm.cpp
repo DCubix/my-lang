@@ -1,13 +1,13 @@
-#include "lang/vm.hpp"
-#include "lang/collection.hpp"
-#include "lang/struct.hpp"
+#include "koda/vm.hpp"
+#include "koda/collection.hpp"
+#include "koda/struct.hpp"
 
 #include <cassert>
 #include <cmath>
 
-#include "lang/builtins.hpp"
-#include "lang/native_context.hpp"
-#include "lang/value.hpp"
+#include "koda/builtins.hpp"
+#include "koda/native_context.hpp"
+#include "koda/value.hpp"
 
 VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
 {

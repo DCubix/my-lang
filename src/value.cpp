@@ -1,11 +1,11 @@
-#include "lang/value.hpp"
+#include "koda/value.hpp"
 #include <fmt/format.h>
 
 #include <cassert>
 
-#include "lang/function.hpp"
-#include "lang/collection.hpp"
-#include "lang/struct.hpp"
+#include "koda/function.hpp"
+#include "koda/collection.hpp"
+#include "koda/struct.hpp"
 #include "aliasing.hpp"
 
 namespace

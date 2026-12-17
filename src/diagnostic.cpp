@@ -1,4 +1,4 @@
-#include "lang/diagnostic.hpp"
+#include "koda/diagnostic.hpp"
 
 #include <filesystem>
 
