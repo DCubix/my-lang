@@ -10,11 +10,18 @@ enum class Severity
     Error
 };
 
+struct StackFrame
+{
+    Str functionName;
+    SourceSpan span;
+};
+
 struct Diagnostic
 {
     Severity severity{ Severity::Info };
     SourceSpan span{};
     Str message{};
+    Vec<StackFrame> stackTrace{};
 };
 
 class DiagnosticEngine
@@ -22,7 +29,7 @@ class DiagnosticEngine
 public:
     bool HasErrors() const noexcept { return m_hasErrors; }
 
-    void Report(Severity severity, SourceSpan span, Str message);
+    void Report(Severity severity, SourceSpan span, Str message, Vec<StackFrame> stackTrace = {});
 
     template <typename... Args>
     void Info(
@@ -54,6 +61,19 @@ public:
         Report(
             Severity::Error, span,
             fmt::format(fmtStr, std::forward<Args>(args)...)
+        );
+    }
+
+    template <typename... Args>
+    void ErrorWithTrace(
+        SourceSpan span, Vec<StackFrame> stackTrace,
+        fmt::format_string<Args...> fmtStr, Args&&... args
+    )
+    {
+        Report(
+            Severity::Error, span,
+            fmt::format(fmtStr, std::forward<Args>(args)...),
+            std::move(stackTrace)
         );
     }
 

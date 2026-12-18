@@ -80,7 +80,39 @@ u16 VM::ReadU16()
 
 InterpretResult VM::RuntimeError(usize opOffset, StrView message)
 {
-    m_diagnostics.Error(CurrentChunk().GetSpan(opOffset), "{}", message);
+    Vec<StackFrame> stackTrace;
+    stackTrace.reserve(m_frames.size());
+
+    for (usize i = m_frames.size(); i-- > 0;)
+    {
+        const auto& frame = m_frames[i];
+        Str name = frame.closure->GetFunction()->GetName().empty()
+                       ? "<script>"
+                       : frame.closure->GetFunction()->GetName();
+
+        // topmost frame?
+        if (i == m_frames.size() - 1)
+        {
+            // failing instruction is at opOffset
+            stackTrace.emplace_back(
+                name, frame.closure->GetFunction()->GetChunk().GetSpan(opOffset)
+            );
+        }
+        else
+        {
+            // otherwise, frame.ip points one byte past the call instruction
+            stackTrace.emplace_back(
+                name, frame.closure->GetFunction()->GetChunk().GetSpan(
+                          frame.ip > 0 ? frame.ip - 1 : 0
+                      )
+            );
+        }
+    }
+
+    m_diagnostics.ErrorWithTrace(
+        CurrentChunk().GetSpan(opOffset), std::move(stackTrace), "{}", message
+    );
+
     m_stack.clear();
     m_frames.clear();
     m_openUpvalues.clear();

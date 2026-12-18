@@ -174,7 +174,7 @@ fn inc(c) {
 ## Phase 8: Error Reporting, Modules & Standard Library
 
 ### Microtask 8.1: Full Call-Stack Traces
-- [ ] **Print multi-frame stack traces in `VM::RuntimeError`:** Walk `m_frames` from top to bottom, printing each function name and `Chunk::GetSpan(ip)` source line — *Why:* Without exceptions (C-style error handling), clear multi-frame stack traces are essential to pinpoint which caller passed bad data into a helper.
+- [x] **Print multi-frame stack traces in `VM::RuntimeError`:** Walk `m_frames` from top to bottom, printing each function name and `Chunk::GetSpan(ip)` source line — *Why:* Without exceptions (C-style error handling), clear multi-frame stack traces are essential to pinpoint which caller passed bad data into a helper.
 
 ### Microtask 8.2: Modules & `import`
 - [ ] **Path resolution & module cache in `VM`:** Resolve relative paths (and stdlib names) canonically and cache loaded module export maps — *Why:* Caching guarantees each module executes once even if imported by multiple files.

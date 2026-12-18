@@ -48,12 +48,32 @@ void DiagnosticEngine::PrintAll(const SourceFile& source) const
 
         fmt::println(stderr, " {:>{}} | {}", loc.line, gutterWidth, loc.text);
         fmt::println(stderr, " {:>{}} | {}{}", "", gutterWidth, indent, caret);
+
+        if (!diagnostic.stackTrace.empty())
+        {
+            fmt::println(stderr, "Stack trace:");
+            for (const auto& frame : diagnostic.stackTrace)
+            {
+                auto floc = source.GetLocation(frame.span);
+                auto funcName = frame.functionName.contains("<")
+                                    ? frame.functionName
+                                    : fmt::format("{}()", frame.functionName);
+                fmt::println(
+                    stderr, "  at {} ({}:{}:{})", funcName, baseNameWithExt,
+                    floc.line, floc.column
+                );
+            }
+        }
     }
 }
 
-void DiagnosticEngine::Report(Severity severity, SourceSpan span, Str message)
+void DiagnosticEngine::Report(
+    Severity severity, SourceSpan span, Str message, Vec<StackFrame> stackTrace
+)
 {
-    m_diagnostics.emplace_back(severity, span, std::move(message));
+    m_diagnostics.emplace_back(
+        severity, span, std::move(message), std::move(stackTrace)
+    );
     if (severity == Severity::Error)
     {
         m_hasErrors = true;
