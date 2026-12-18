@@ -4,6 +4,7 @@
 #include "function.hpp"
 
 #include <unordered_map>
+#include <expected>
 
 static constexpr usize kMaxFrames = 256;
 
@@ -29,7 +30,9 @@ class VM
 public:
     explicit VM(DiagnosticEngine& diagnostics);
 
-    InterpretResult Interpret(std::shared_ptr<Function> script);
+    InterpretResult Interpret(
+        std::shared_ptr<Function> script, StrView sourcePath = ""
+    );
     FunctionResult CallValue(const Value& callee, std::span<const Value> args);
     void SetTrace(bool enabled) { m_trace = enabled; }
 
@@ -41,8 +44,11 @@ private:
     bool m_trace{ false };
 
     Vec<CallFrame> m_frames{};
-    Vec<std::shared_ptr<Upvalue>> m_openUpvalues{};
+    Vec<SP<Upvalue>> m_openUpvalues{};
     std::unordered_map<Str, Value> m_globals{};
+
+    SP<Module> m_mainModule{};
+    std::unordered_map<Str, SP<Module>> m_modules{};
 
     void Push(Value value);
     void PushI64(i64 i);
@@ -66,6 +72,12 @@ private:
     {
         return CurrentChunk().GetConstants();
     }
+    SP<Module> CurrentModule() const
+    {
+        return CurrentFrame().closure->GetModule();
+    }
+    Str ResolveModulePath(StrView specifier) const;
+    Value* GetGlobal(StrView name);
 
     usize IP() const { return CurrentFrame().ip; }
     usize StackBase() const { return CurrentFrame().stackBase; }

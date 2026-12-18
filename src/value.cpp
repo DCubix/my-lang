@@ -6,6 +6,8 @@
 #include "koda/function.hpp"
 #include "koda/collection.hpp"
 #include "koda/struct.hpp"
+#include "koda/module.hpp"
+
 #include "aliasing.hpp"
 
 namespace
@@ -101,6 +103,8 @@ StrView ValueTypeName(const Value& v)
                         const auto& inst = obj->As<StructInstance>();
                         return inst.GetStructType()->GetName();
                     }
+                    case ObjectType::Module:
+                        return "module";
                     default:
                         return "object";
                 }
@@ -204,6 +208,10 @@ Str FormatValue(const Value& v)
                         ret += " }";
                         return ret;
                     }
+                    case ObjectType::Module:
+                        return fmt::format(
+                            "<module {}>", obj->As<Module>().GetName()
+                        );
                     default:
                         return fmt::format("object@{}", fmt::ptr(obj.get()));
                 }

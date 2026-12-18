@@ -18,6 +18,7 @@ enum class ObjectType : u8
     Map,
     StructType,
     StructInstance,
+    Module,
 };
 
 class Object
@@ -54,6 +55,7 @@ public:
     {
         return m_type == ObjectType::StructInstance;
     }
+    bool IsModule() const { return m_type == ObjectType::Module; }
 
 private:
     ObjectType m_type;

@@ -37,7 +37,7 @@ static bool RunSource(
         script->GetChunk().Disassemble(source.GetPath(), &source);
     }
 
-    auto result = vm.Interpret(script);
+    auto result = vm.Interpret(script, isRepl ? StrView{} : source.GetPath());
     if (diagnostics.HasErrors())
     {
         diagnostics.PrintAll(source);

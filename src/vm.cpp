@@ -4,6 +4,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <filesystem>
 
 #include "koda/builtins.hpp"
 #include "koda/native_context.hpp"
@@ -11,6 +12,8 @@
 
 VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
 {
+    m_mainModule = std::make_shared<Module>("<main>", "");
+
     DefineNative("print", std::nullopt, builtin::Print);
     DefineNative("clock", 0, builtin::Clock);
     DefineNative("len", 1, builtin::Len);
@@ -119,14 +122,19 @@ InterpretResult VM::RuntimeError(usize opOffset, StrView message)
     return InterpretResult::RuntimeError;
 }
 
-InterpretResult VM::Interpret(std::shared_ptr<Function> script)
+InterpretResult VM::Interpret(
+    std::shared_ptr<Function> script, StrView scriptPath
+)
 {
     assert(script != nullptr);
     m_frames.clear();
     m_stack.clear();
     m_openUpvalues.clear();
 
-    auto closure = std::make_shared<Closure>(std::move(script));
+    if (!scriptPath.empty())
+        m_mainModule = std::make_shared<Module>("<main>", Str{ scriptPath });
+
+    auto closure = std::make_shared<Closure>(std::move(script), m_mainModule);
 
     m_stack.push_back(closure);
     m_frames.push_back({ .closure = std::move(closure), .stackBase = 0 });
@@ -387,25 +395,30 @@ InterpretResult VM::Run(usize baseFrameCount)
             case Op::DefineGlobal:
             {
                 auto name = AsString(ChunkConstants()[ReadU16()]);
-                m_globals[name] = Pop();
+                auto& globs = CurrentModule()->GetGlobals();
+                globs[name] = Pop();
             }
             break;
             case Op::GetGlobal:
             {
                 auto name = AsString(ChunkConstants()[ReadU16()]);
-                auto it = m_globals.find(name);
-                if (it == m_globals.end())
-                    return RuntimeError(opOffset, "Undefined variable");
-                Push(it->second);
+                auto glob = GetGlobal(name);
+                if (!glob)
+                    return RuntimeError(
+                        opOffset, fmt::format("Undefined variable '{}'", name)
+                    );
+                Push(*glob);
             }
             break;
             case Op::SetGlobal:
             {
                 auto name = AsString(ChunkConstants()[ReadU16()]);
-                auto it = m_globals.find(name);
-                if (it == m_globals.end())
-                    return RuntimeError(opOffset, "Undefined variable");
-                it->second = Peek(0); // leave value on the stack
+                auto glob = GetGlobal(name);
+                if (!glob)
+                    return RuntimeError(
+                        opOffset, fmt::format("Undefined variable '{}'", name)
+                    );
+                *glob = Peek(0);
             }
             break;
             case Op::GetLocal:
@@ -433,7 +446,7 @@ InterpretResult VM::Run(usize baseFrameCount)
                 auto fn = std::static_pointer_cast<Function>(
                     AsObject(ChunkConstants()[ReadU16()])
                 );
-                auto closure = std::make_shared<Closure>(fn);
+                auto closure = std::make_shared<Closure>(fn, CurrentModule());
                 for (int i = 0; i < fn->GetUpvalueCount(); i++)
                 {
                     bool isLocal = ReadByte() != 0;
@@ -957,4 +970,34 @@ FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
 
     return std::unexpected(Str{
         "Attempted to call something that's not callable" });
+}
+
+Value* VM::GetGlobal(StrView name)
+{
+    auto& globs = CurrentModule()->GetGlobals();
+    auto it = globs.find(Str{ name });
+    if (it != globs.end())
+        return &it->second;
+
+    auto it2 = m_globals.find(Str{ name });
+    if (it2 != m_globals.end())
+        return &it2->second;
+
+    return nullptr;
+}
+
+Str VM::ResolveModulePath(StrView specifier) const
+{
+    auto spec = Str{ specifier };
+    if (m_modules.contains(spec))
+        return spec;
+
+    auto baseDir =
+        CurrentModule()->GetPath().empty()
+            ? std::filesystem::current_path()
+            : std::filesystem::path(CurrentModule()->GetPath()).parent_path();
+    auto joined = baseDir / specifier;
+    if (!joined.has_extension())
+        joined += ".koda";
+    return std::filesystem::weakly_canonical(joined).string();
 }

@@ -77,6 +77,10 @@ inline bool IsStructInstance(const Value& v)
 {
     return IsObjectType(v, ObjectType::StructInstance);
 }
+inline bool IsModule(const Value& v)
+{
+    return IsObjectType(v, ObjectType::Module);
+}
 
 const Str& AsString(const Value& v);
 const Vec<Value>& AsList(const Value& v);

@@ -3,6 +3,7 @@
 #include "object.hpp"
 #include "chunk.hpp"
 #include "value.hpp"
+#include "module.hpp"
 
 #include <functional>
 #include <expected>
@@ -93,12 +94,14 @@ private:
 class Closure : public Object
 {
 public:
-    explicit Closure(std::shared_ptr<Function> function)
-        : Object(ObjectType::Closure), m_function(std::move(function))
+    explicit Closure(SP<Function> function, SP<Module> module = nullptr)
+        : Object(ObjectType::Closure), m_function(std::move(function)),
+          m_module(std::move(module))
     {
     }
 
-    std::shared_ptr<Function> GetFunction() const { return m_function; }
+    SP<Function> GetFunction() const { return m_function; }
+    SP<Module> GetModule() const { return m_module; }
     Vec<std::shared_ptr<Upvalue>>& GetUpvalues() { return m_upvalues; }
     const Vec<std::shared_ptr<Upvalue>>& GetUpvalues() const
     {
@@ -117,4 +120,5 @@ public:
 private:
     std::shared_ptr<Function> m_function{ nullptr };
     Vec<std::shared_ptr<Upvalue>> m_upvalues;
+    SP<Module> m_module;
 };
