@@ -1,50 +1,9 @@
-#include <fstream>
 #include <iostream>
 #include <fmt/core.h>
 
 #include <argparse/argparse.hpp>
 
-#include "koda/diagnostic.hpp"
-#include "koda/lexer.hpp"
-#include "koda/source.hpp"
-#include "koda/vm.hpp"
-#include "koda/compiler.hpp"
-
-static bool RunSource(
-    Compiler& compiler, VM& vm, DiagnosticEngine& diagnostics,
-    const SourceFile& source, bool disasm, bool isRepl
-)
-{
-    Lexer lexer(source, diagnostics);
-    auto tokens = lexer.Tokenize();
-
-    if (diagnostics.HasErrors())
-    {
-        diagnostics.PrintAll(source);
-        return false;
-    }
-
-    auto script = compiler.Compile(tokens, isRepl);
-
-    if (!script)
-    {
-        diagnostics.PrintAll(source);
-        return false;
-    }
-
-    if (disasm)
-    {
-        script->GetChunk().Disassemble(source.GetPath(), &source);
-    }
-
-    auto result = vm.Interpret(script, isRepl ? StrView{} : source.GetPath());
-    if (diagnostics.HasErrors())
-    {
-        diagnostics.PrintAll(source);
-    }
-
-    return result == InterpretResult::Ok && !diagnostics.HasErrors();
-}
+#include "koda/engine.hpp"
 
 int main(int argc, char** argv)
 {
@@ -73,54 +32,42 @@ int main(int argc, char** argv)
     bool disasm = args.get<bool>("disasm");
     bool trace = args.get<bool>("trace");
     bool eval = args.is_used("eval");
+    Str file = args.get<Str>("file");
 
-    if (eval && !args.get<Str>("file").empty())
+    if (eval && !file.empty())
     {
         fmt::println(stderr, "Error: Cannot evaluate and compile a file");
         return 1;
     }
 
-    DiagnosticEngine diagnostics{};
-    Compiler compiler(diagnostics);
-    VM vm(diagnostics);
-    vm.SetTrace(trace);
+    koda::Engine engine{};
+    engine.SetTrace(trace);
+    engine.SetDisasm(disasm);
 
     Vec<Str> scriptArgs(argv + 1, argv + argc);
-    vm.SetArgs(scriptArgs);
+    engine.SetArgs(scriptArgs);
 
-    if (!args.get<std::string>("file").empty())
+    if (!file.empty())
     {
-        std::ifstream ifs(args.get<std::string>("file"));
-        if (!ifs)
-        {
-            fmt::println(
-                stderr, "Error: Could not open file {}",
-                args.get<std::string>("file")
-            );
-            return 1;
-        }
-
-        std::string fileContent(
-            std::istreambuf_iterator<char>{ ifs },
-            std::istreambuf_iterator<char>{}
-        );
-
-        auto source = SourceFile(args.get<std::string>("file"), fileContent);
-        return RunSource(compiler, vm, diagnostics, source, disasm, false) ? 0
-                                                                           : 1;
+        auto result = engine.RunFile(file);
+        if (engine.HasErrors())
+            engine.PrintDiagnostics();
+        return result == InterpretResult::Ok && !engine.HasErrors() ? 0 : 1;
     }
-    else if (eval)
+
+    if (eval)
     {
-        auto source = SourceFile("<eval>", args.get<std::string>("eval"));
-        return RunSource(compiler, vm, diagnostics, source, disasm, false) ? 0
-                                                                           : 1;
+        auto result = engine.Eval(args.get<Str>("eval"), "<eval>", false);
+        if (engine.HasErrors())
+            engine.PrintDiagnostics();
+        return result == InterpretResult::Ok && !engine.HasErrors() ? 0 : 1;
     }
 
     // REPL
     while (true)
     {
         fmt::print("koda> ");
-        std::string line;
+        Str line;
         if (!std::getline(std::cin, line))
             break;
         if (line == "exit")
@@ -128,11 +75,9 @@ int main(int argc, char** argv)
         if (line.empty())
             continue;
 
-        diagnostics.Clear();
-        RunSource(
-            compiler, vm, diagnostics, SourceFile("<repl>", std::move(line)),
-            disasm, true
-        );
+        engine.Eval(line, "<repl>", true);
+        if (engine.HasErrors())
+            engine.PrintDiagnostics();
     }
 
     return 0;

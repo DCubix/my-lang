@@ -3,6 +3,7 @@
 #include "koda/source.hpp"
 #include "koda/lexer.hpp"
 
+#include <fmt/core.h>
 #include <fstream>
 
 namespace koda
@@ -12,10 +13,9 @@ InterpretResult Engine::EvalInternal(
 )
 {
     m_diagnostics.Clear();
+    m_lastSource.emplace(Str{ sourceName }, Str{ code });
 
-    SourceFile src{ Str{ sourceName }, Str{ code } };
-
-    Lexer lexer{ src, m_diagnostics };
+    Lexer lexer{ *m_lastSource, m_diagnostics };
     auto tokens = lexer.Tokenize();
 
     if (m_diagnostics.HasErrors())
@@ -29,6 +29,11 @@ InterpretResult Engine::EvalInternal(
         return InterpretResult::CompileError;
     }
 
+    if (m_disasm)
+    {
+        fn->GetChunk().Disassemble(m_lastSource->GetPath(), &*m_lastSource);
+    }
+
     return m_vm.Interpret(fn, scriptPath);
 }
 
@@ -40,6 +45,7 @@ InterpretResult Engine::Eval(StrView code, StrView sourceName, bool isRepl)
 InterpretResult Engine::RunFile(const std::filesystem::path& path)
 {
     m_diagnostics.Clear();
+    m_lastSource.reset();
 
     std::ifstream file{ path };
     if (!file.is_open())
@@ -56,6 +62,20 @@ InterpretResult Engine::RunFile(const std::filesystem::path& path)
     };
     auto pathStr = path.string();
     return EvalInternal(contents, pathStr, pathStr, false);
+}
+
+void Engine::PrintDiagnostics() const
+{
+    if (m_lastSource)
+    {
+        m_diagnostics.PrintAll(*m_lastSource);
+        return;
+    }
+
+    for (const auto& d : m_diagnostics.Diagnostics())
+    {
+        fmt::println(stderr, "error: {}", d.message);
+    }
 }
 
 void Engine::SetGlobal(Str name, Value value)

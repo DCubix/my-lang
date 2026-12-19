@@ -4,6 +4,7 @@
 
 #include "compiler.hpp"
 #include "diagnostic.hpp"
+#include "source.hpp"
 #include "vm.hpp"
 #include "native_binder.hpp"
 
@@ -21,11 +22,13 @@ public:
     void SetGlobal(Str name, Value value);
 
     void SetTrace(bool enabled) { m_vm.SetTrace(enabled); }
+    void SetDisasm(bool enabled) { m_disasm = enabled; }
     void SetArgs(std::span<const Str> args) { m_vm.SetArgs(args); }
 
     DiagnosticEngine& GetDiagnostics() { return m_diagnostics; }
     const DiagnosticEngine& GetDiagnostics() const { return m_diagnostics; }
     bool HasErrors() const { return m_diagnostics.HasErrors(); }
+    void PrintDiagnostics() const;
 
     ModuleBuilder RegisterModule(Str name);
     FunctionResult CallValue(StrView fnName, std::span<const Value> args = {});
@@ -68,6 +71,8 @@ private:
     DiagnosticEngine m_diagnostics{};
     Compiler m_compiler{ m_diagnostics };
     VM m_vm{ m_diagnostics };
+    Opt<SourceFile> m_lastSource{};
+    bool m_disasm{ false };
 
     InterpretResult EvalInternal(
         StrView code, StrView sourceName, StrView scriptPath, bool isRepl
