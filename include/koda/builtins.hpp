@@ -43,6 +43,8 @@ FunctionResult StrTrim(NativeContext& ctx);
 FunctionResult StrReplace(NativeContext& ctx);
 FunctionResult StrLower(NativeContext& ctx);
 FunctionResult StrUpper(NativeContext& ctx);
+FunctionResult StrBytes(NativeContext& ctx);
+FunctionResult StrChars(NativeContext& ctx);
 
 // with overloads
 FunctionResult Find(NativeContext& ctx);

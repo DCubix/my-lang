@@ -1,0 +1,21 @@
+// 11: IEEE-754 NaN/Infinity & UTF-8 String Helpers
+
+import "math"
+
+print("=== IEEE-754 NaN & Infinity ===")
+print("nan == nan:", math.nan == math.nan, "| is_nan:", math.is_nan(math.nan))
+print("inf == inf:", math.inf == math.inf, "| is_inf:", math.is_inf(math.inf))
+print("is_finite(pi):", math.is_finite(math.pi), "| is_finite(inf):", math.is_finite(math.inf))
+
+let m = {}
+m[math.nan] = "first"
+m[math.sqrt(-1)] = "updated"
+print("NaN map key -> len:", len(m), "| value:", m[math.nan])
+
+print("\n=== UTF-8 bytes() & chars() ===")
+let greeting = "café € 🚀"
+print("string:", greeting)
+print("byte length len():", len(greeting))
+print("code points len(chars()):", len(chars(greeting)))
+print("chars:", chars(greeting))
+print("bytes of \"Aé\":", bytes("Aé"))

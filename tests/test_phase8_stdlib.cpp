@@ -28,8 +28,8 @@ TEST_CASE("phase8: math stdlib module")
 {
     auto out = test::RunSource(
         "import \"math\"\n"
-        "print(math.PI > 3.14 && math.PI < 3.15)\n"
-        "print(math.E > 2.71 && math.E < 2.72)\n"
+        "print(math.pi > 3.14 && math.pi < 3.15)\n"
+        "print(math.e > 2.71 && math.e < 2.72)\n"
         "print(math.sqrt(16))\n"
         "print(math.pow(2, 10))\n"
         "print(math.abs(-42))\n"

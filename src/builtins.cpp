@@ -427,9 +427,8 @@ FunctionResult builtin::ListZip(NativeContext& ctx)
     {
         Value first = (i < A.size()) ? A[i] : Value{ std::monostate{} };
         Value second = (i < B.size()) ? B[i] : Value{ std::monostate{} };
-        out.push_back(
-            MakeObject<List>(Vec<Value>{ std::move(first), std::move(second) })
-        );
+        out.push_back(MakeObject<List>(Vec<Value>{ std::move(first),
+                                                   std::move(second) }));
     }
 
     return MakeObject<List>(std::move(out));
@@ -657,6 +656,62 @@ FunctionResult builtin::StrUpper(NativeContext& ctx)
         [](unsigned char c) { return static_cast<char>(std::toupper(c)); }
     );
     return MakeObject<String>(std::move(result));
+}
+
+FunctionResult builtin::StrBytes(NativeContext& ctx)
+{
+    auto str = ctx.CheckString(0);
+    if (!str)
+        return std::unexpected(str.error());
+
+    Vec<Value> result;
+    result.reserve(str->size());
+    for (auto c : *str)
+        result.push_back(static_cast<f64>(static_cast<u8>(c)));
+
+    return MakeObject<List>(std::move(result));
+}
+
+FunctionResult builtin::StrChars(NativeContext& ctx)
+{
+    auto str = ctx.CheckString(0);
+    if (!str)
+        return std::unexpected(str.error());
+
+    Vec<Value> result;
+    result.reserve(str->size());
+    usize i{ 0 };
+    while (i < str->size())
+    {
+        u8 b = static_cast<u8>((*str)[i]);
+        usize charLen = 1;
+        if ((b & 0xE0) == 0xC0)
+            charLen = 2;
+        else if ((b & 0xF0) == 0xE0)
+            charLen = 3;
+        else if ((b & 0xF8) == 0xF0)
+            charLen = 4;
+
+        if (i + charLen > str->size())
+            charLen = 1;
+        else
+        {
+            for (usize k = 1; k < charLen; k++)
+            {
+                u8 nb = static_cast<u8>((*str)[i + k]);
+                if ((nb & 0xC0) != 0x80)
+                {
+                    charLen = 1;
+                    break;
+                }
+            }
+        }
+
+        result.push_back(MakeObject<String>(str->substr(i, charLen)));
+        i += charLen;
+    }
+
+    return MakeObject<List>(std::move(result));
 }
 
 FunctionResult builtin::Find(NativeContext& ctx)

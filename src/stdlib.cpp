@@ -4,6 +4,7 @@
 #include <numbers>
 #include <random>
 #include <fstream>
+#include <limits>
 
 #include <fmt/format.h>
 
@@ -154,8 +155,10 @@ void stdlib::RegisterAll(VM& vm)
 {
     // Math module
     vm.RegisterModule("math")
-        .Const("PI", f64(std::numbers::pi_v<f64>))
-        .Const("E", f64(std::numbers::e_v<f64>))
+        .Const("pi", f64(std::numbers::pi_v<f64>))
+        .Const("e", f64(std::numbers::e_v<f64>))
+        .Const("nan", f64(std::numeric_limits<f64>::quiet_NaN()))
+        .Const("inf", f64(std::numeric_limits<f64>::infinity()))
         .Fn("sin", Wrap<f64, f64>(std::sin))
         .Fn("cos", Wrap<f64, f64>(std::cos))
         .Fn("tan", Wrap<f64, f64>(std::tan))
@@ -185,7 +188,10 @@ void stdlib::RegisterAll(VM& vm)
         .Fn("tanh", Wrap<f64, f64>(std::tanh))
         .Fn("asinh", Wrap<f64, f64>(std::asinh))
         .Fn("acosh", Wrap<f64, f64>(std::acosh))
-        .Fn("atanh", Wrap<f64, f64>(std::atanh));
+        .Fn("atanh", Wrap<f64, f64>(std::atanh))
+        .Fn("is_nan", Wrap<bool, f64>(std::isnan))
+        .Fn("is_inf", Wrap<bool, f64>(std::isinf))
+        .Fn("is_finite", Wrap<bool, f64>(std::isfinite));
 
     // Random module (Python-inspired)
     vm.RegisterModule("random")

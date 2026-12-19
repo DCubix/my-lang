@@ -6,9 +6,9 @@ import "sys"
 import "io"
 
 print("=== math ===")
-print("PI =", math.PI, "| E =", math.E)
+print("pi =", math.pi, "| e =", math.e)
 print("sqrt(2) =", math.sqrt(2), "| hypot(3, 4) =", math.hypot(3, 4))
-print("sin(PI / 2) =", math.sin(math.PI / 2), "| pow(2, 8) =", math.pow(2, 8))
+print("sin(pi / 2) =", math.sin(math.pi / 2), "| pow(2, 8) =", math.pow(2, 8))
 
 print("\n=== random ===")
 let deck = ["A", "K", "Q", "J"]

@@ -1157,6 +1157,8 @@ void VM::RegisterCore()
         .RawFn("replace", 3, builtin::StrReplace)
         .RawFn("lower", 1, builtin::StrLower)
         .RawFn("upper", 1, builtin::StrUpper)
+        .RawFn("bytes", 1, builtin::StrBytes)
+        .RawFn("chars", 1, builtin::StrChars)
 
         // overloads
         .RawFn("find", 2, builtin::Find)

@@ -26,7 +26,7 @@ bool IsTruthy(const Value& v)
         Overloaded{
             [](std::monostate) { return false; },
             [](bool b) { return b; },
-            [](f64 n) { return n != 0.0; },
+            [](f64 n) { return n != 0.0 || std::isnan(n); },
             [](const ObjectPtr& obj)
             {
                 if (obj->IsString())
@@ -246,6 +246,9 @@ const Vec<Value>& AsList(const Value& v)
 
 bool ValueKeyEqual::operator()(const Value& a, const Value& b) const
 {
+    if (IsNumber(a) && IsNumber(b) && std::isnan(AsNumber(a)) &&
+        std::isnan(AsNumber(b)))
+        return true;
     return ValueEqual(a, b);
 }
 
@@ -255,8 +258,10 @@ usize ValueHash::operator()(const Value& v) const
         Overloaded{
             [](std::monostate) { return 0x9e3779b97f4a7c15; },
             [](bool b) { return std::hash<bool>{}(b); },
-            [](f64 n)
+            [](f64 n) -> usize
             {
+                if (std::isnan(n))
+                    return 0x7ff8000000000000ULL;
                 n = (n == 0.0 ? 0.0 : n);
                 return std::hash<f64>{}(n);
             },
