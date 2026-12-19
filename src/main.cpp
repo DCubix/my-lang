@@ -3,7 +3,6 @@
 #include <fmt/core.h>
 
 #include <argparse/argparse.hpp>
-#include <ranges>
 
 #include "koda/diagnostic.hpp"
 #include "koda/lexer.hpp"
@@ -53,6 +52,9 @@ int main(int argc, char** argv)
 
     args.add_argument("--disasm", "-d").flag().help("Disassemble the bytecode");
     args.add_argument("--trace", "-t").flag().help("Trace the execution");
+    args.add_argument("--eval", "-e")
+        .default_value("")
+        .help("Evaluate the given expression");
 
     args.add_argument("file").nargs(1).default_value("").help(
         "The source file to compile"
@@ -70,6 +72,13 @@ int main(int argc, char** argv)
 
     bool disasm = args.get<bool>("disasm");
     bool trace = args.get<bool>("trace");
+    bool eval = args.is_used("eval");
+
+    if (eval && !args.get<Str>("file").empty())
+    {
+        fmt::println(stderr, "Error: Cannot evaluate and compile a file");
+        return 1;
+    }
 
     DiagnosticEngine diagnostics{};
     Compiler compiler(diagnostics);
@@ -97,6 +106,12 @@ int main(int argc, char** argv)
         );
 
         auto source = SourceFile(args.get<std::string>("file"), fileContent);
+        return RunSource(compiler, vm, diagnostics, source, disasm, false) ? 0
+                                                                           : 1;
+    }
+    else if (eval)
+    {
+        auto source = SourceFile("<eval>", args.get<std::string>("eval"));
         return RunSource(compiler, vm, diagnostics, source, disasm, false) ? 0
                                                                            : 1;
     }

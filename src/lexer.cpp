@@ -358,6 +358,17 @@ Vec<Token> Lexer::Tokenize()
 {
     Vec<Token> tokens;
 
+    // Shebang handling
+    if (Peek() == '#' && PeekNext() == '!')
+    {
+        while (!IsEof() && Peek() != '\n')
+        {
+            Advance();
+        }
+        if (Peek() == '\n')
+            Advance();
+    }
+
     while (!IsEof())
     {
         SkipWhitespaceAndComments();

@@ -1,0 +1,9 @@
+#!/usr/bin/env koda
+// Run directly (if koda is on PATH): chmod +x examples/10_shebang_cli.koda && ./examples/10_shebang_cli.koda
+// Or via CLI: xmake run -w . koda examples/10_shebang_cli.koda
+// Inline one-liner: xmake run koda -e "print(1 + 2)"
+
+import "sys"
+
+print("Running via shebang script!")
+print("Args count: {len(sys.args())}")

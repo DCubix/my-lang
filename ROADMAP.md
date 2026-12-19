@@ -189,32 +189,110 @@ fn inc(c) {
 
 ---
 
-## Phase 9: Foreign Function Interface (FFI)
+## Phase 9: CLI, Module & Edge-Case Hardening — Complexity: Low (1/5)
 
-### Microtask 9.1: Dynamic Library Loading
+### Microtask 9.1: CLI Ergonomics
+- [x] **Add `-e` / `--eval` flag and shebang (`#!`) support:** Allow `koda -e "print(1 + 2)"` one-liners and skip a leading `#!...` line in `Lexer` — *Why:* Makes `.koda` files directly executable (`chmod +x script.koda`) and handy for shell one-liners.
+
+### Microtask 9.2: Module & Value Edge Cases
+- [ ] **Detect circular imports and define module export visibility:** Report a clear runtime error (or handle partially initialized modules explicitly) on `a -> b -> a` cycles, and decide whether `_name` or an `export` keyword controls public symbols — *Why:* Prevents stack overflows and accidental namespace leaks in multi-file projects.
+- [ ] **Clarify string indexing (bytes vs. UTF-8) and `NaN`/`Infinity` semantics:** Document and test `len(s)`/`s[i]` on UTF-8 strings (adding `bytes(s)`/`chars(s)` if needed) and verify `NaN`/`Infinity` comparisons, `is_nan`/`is_inf`, and `Map` key behavior — *Why:* Catches subtle cross-platform and numeric edge cases before scripts rely on them.
+
+- **Runnable Milestone:** Executable shebang scripts, `-e` one-liners, and clean diagnostics on circular imports and numeric/UTF-8 edge cases.
+
+---
+
+## Phase 10: Embedding API & Sandboxing — Complexity: Low–Medium (2/5)
+
+### Microtask 10.1: High-Level C++ `Engine` Facade
+- [ ] **Create a `koda::Engine` wrapper around `DiagnosticEngine`, `Lexer`, `Compiler`, and `VM`:** Provide clean host methods (`Eval(code)`, `RunFile(path)`, `SetGlobal(name, val)`, `GetGlobal(name)`, `Call(fnName, args...)`) — *Why:* C++ applications embedding Koda should need a few lines of setup instead of wiring compiler pipeline stages manually.
+
+### Microtask 10.2: Redirectable I/O & Diagnostic Sinks
+- [ ] **Replace hardcoded `std::cout`/`std::cerr` with configurable callbacks/streams:** Let hosts capture `print()` output and `DiagnosticEngine` errors into logs, UI consoles, or buffers — *Why:* Embedded hosts (games, editors, servers) rarely want script output going straight to stdout.
+
+### Microtask 10.3: Execution Guardrails & Sandboxing
+- [ ] **Add instruction budget, timeout, and memory/stack limits:** Optionally decrement a step counter in `VM::Run` and cap stack/collection growth, plus allow disabling sensitive stdlib modules (`io`, `fs`, `os`, `ffi`) — *Why:* Prevents untrusted or buggy embedded scripts from freezing or exhausting the host process.
+
+- **Runnable Milestone:** A small C++ host example embedding `koda::Engine` with custom native bindings, captured output, and a step-limit sandbox.
+
+---
+
+## Phase 11: Extended Standard Library — Complexity: Low–Medium (2.5/5)
+
+### Microtask 11.1: `fs` & `path` Modules
+- [ ] **Expose filesystem & path utilities via C++23 `<filesystem>`:** Add `fs` (`exists`, `is_file`, `is_dir`, `list_dir`, `mkdir`, `remove`, `copy`, `rename`, `read_file`, `write_file`) and `path` (`join`, `dirname`, `basename`, `ext`, `abs`) — *Why:* Covers 90% of file-automation scripting tasks with zero third-party C++ dependencies.
+
+### Microtask 11.2: `json` Module
+- [ ] **Implement `json.parse(str)` and `json.stringify(val)`:** Parse JSON text into `Map`, `List`, `String`, `f64`, `bool`, and `nil`, and serialize Koda values back to JSON (with cycle detection) — *Why:* JSON is the universal interchange format for configs, APIs, and CLI tooling.
+
+### Microtask 11.3: `os` / `process` & Interactive I/O
+- [ ] **Add `input(prompt)`, `io.stdin`, and `io.stderr`:** Support reading from standard input and writing to standard error — *Why:* Enables interactive CLI scripts and Unix-style stdin/stdout pipelines.
+- [ ] **Add `os` / `process` utilities:** Expose `cwd`, `chdir`, `sleep`, wall-clock `time`, `platform`, and subprocess execution (`run` / `spawn` with exit code and captured stdout/stderr) — *Why:* Lets Koda glue together system tools and shell commands.
+
+- **Runnable Milestone:** Everyday automation scripts using `fs`, `path`, `json`, interactive `stdin`, and subprocesses.
+
+---
+
+## Phase 12: Language Ergonomics & Recoverable Errors — Complexity: Medium (3/5)
+
+### Microtask 12.1: Anonymous Functions & Lambdas
+- [ ] **Support inline function expressions (`fn(x) { ... }` and/or `(x) => expr`):** Register `KwFn` (and arrow syntax if desired) as a Pratt prefix expression that compiles a nested `FunctionContext` and emits `Op::Closure` without binding a name — *Why:* Inline callbacks make higher-order builtins like `map`, `where`, `reduce`, and `sort` ergonomic without cluttering scopes with one-off helper names.
+
+### Microtask 12.2: Conversions, Assertions & Recoverable C-Style Errors
+- [ ] **Add conversion & assertion builtins (`num`, `int`, `str`, `bool`, `assert`):** Convert between numbers, strings, and booleans explicitly and provide `assert(cond, msg)` for quick script checks — *Why:* Parsing numbers from CLI args or files and validating invariants are everyday scripting needs.
+- [ ] **Adopt a recoverable C-style error convention:** Return structured error results (e.g., `[value, err]` tuples or a built-in `Result` struct) from fallible operations like `io.open` or `num()`, paired with `match` / `??` — *Why:* Because Koda has no exceptions, scripts need a clean way to handle missing files or bad input without halting the VM.
+
+### Microtask 12.3: Ternary Operator & Named Struct Literals
+- [ ] **Implement ternary expressions (`cond ? a : b`):** Wire existing `TokenType::Question` and `TokenType::Colon` into the Pratt parser using the same jump-backpatching pattern as `if`/`else` — *Why:* Compact conditional expressions keep value selection concise inside arguments, return statements, and bindings.
+- [ ] **Support named struct literals (`Point { x: 1, y: 2 }`):** Allow initializing struct fields by name with defaults (`nil`) for omitted fields — *Why:* Positional construction (`Point(1, 2)`) becomes error-prone once structs have more than a few fields.
+
+### Microtask 12.4: Loops, Default Parameters & Destructuring
+- [ ] **Index/key-value iteration (`for (let i, x in list)` / `for (let k, v in map)`):** Allow a second loop variable in `ForStatement()` to receive the current index or map value alongside the key — *Why:* Avoids manual counter variables and redundant `map[k]` lookups inside loops.
+- [ ] **Default parameter values (`fn log(msg, level = "info")`):** Track minimum required arity on `Function` and fill omitted trailing arguments with compiled defaults — *Why:* Reduces wrapper functions and makes library APIs more ergonomic.
+- [ ] **Destructuring bindings (`let [a, b] = pair`, `let { x, y } = pt`):** Desugar list/struct patterns in `let`/`const` declarations into index/property loads — *Why:* Pairs naturally with `[value, err]` error returns and multi-value helpers.
+
+- **Runnable Milestone:** Expressive scripts using lambdas, destructuring, named structs, and recoverable error handling without exceptions.
+
+---
+
+## Phase 13: Cooperative Concurrency (Fibers) — Complexity: Medium–High (3.5/5)
+
+### Microtask 13.1: `Fiber` Execution State
+- [ ] **Extract `Fiber` (`ObjectType::Fiber`) with its own `Vec<Value>` stack, `Vec<CallFrame>`, and `Vec<SP<Upvalue>>`:** Move active execution state out of `VM` into a `Fiber` struct (keeping a pointer to the current active fiber) — *Why:* Decoupling the call stack from `VM` lets multiple execution contexts suspend and resume cleanly on a single thread with zero mutexes or data races.
+
+### Microtask 13.2: `fiber` Stdlib Module (`create`, `resume`, `yield`, `status`)
+- [ ] **Implement `fiber.create(fn)`, `fiber.resume(f, val?)`, `fiber.yield(val?)`, and `fiber.status(f)`:** Switch the active fiber on `resume`/`yield`, pass values in and out, and reject yielding across C++ native callbacks (e.g., inside `map`/`sort`) — *Why:* Gives scripts lightweight generators, iterators, and cooperative tasks without OS thread overhead or C-stack re-entrancy complexity.
+
+- **Runnable Milestone:** Scripts using `fiber` generators, lazy sequences, and cooperative task schedulers (relying on Phase 11's `process.spawn` if multi-core work is needed).
+
+---
+
+## Phase 14: Foreign Function Interface (FFI)
+
+### Microtask 14.1: Dynamic Library Loading
 - [ ] **Add `Library` / `NativeSymbol` objects backed by `dlopen` / `dlsym` / `dlclose`:** Load shared libraries (`.so` / `.dylib` / `.dll`) at runtime and look up C symbol addresses with RC-managed handle lifetimes — *Why:* Letting scripts load native shared libraries unlocks existing C libraries without recompiling the VM.
 
-### Microtask 9.2: C Type Marshalling & Foreign Calls
+### Microtask 14.2: C Type Marshalling & Foreign Calls
 - [ ] **Define C type descriptors & value marshalling:** Map between `Value` (`f64`, `bool`, `nil`, `String`, raw `Pointer` handle) and C ABI types (`i32`, `i64`, `f64`, `cstr`, `ptr`, `void`) — *Why:* Dynamically typed VM values must be converted safely to and from the C ABI before jumping into native code.
 - [ ] **Invoke foreign C functions (via `libffi` or typed trampolines):** Bind loaded C symbols as callable foreign functions with signature validation — *Why:* Enables calling arbitrary C functions directly from scripts using standard call syntax.
 
-### Microtask 9.3: C Structs & Buffers (Optional)
+### Microtask 14.3: C Structs & Buffers (Optional)
 - [ ] **Expose raw memory buffers and C-layout struct views:** Support allocating/reading/writing byte buffers and mapping C struct layouts — *Why:* Allows interoperating with C APIs that pass pointers to structs or byte arrays.
 
 - **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or a custom `.so` directly from `.koda` scripts.
 
 ---
 
-## Phase 10: Testing, Polish & Optimization
+## Phase 15: Testing, Polish & Optimization
 
-### Microtask 10.1: Automated Test Suite (Ongoing)
-- [x] **Set up automated test suite (`tests/` + `xmake test`):** Unit tests for `Lexer`, `Compiler`, `Chunk`, and `VM`, plus end-to-end `.koda` fixture scripts covering Phases 1–5 — *Why:* Automated tests catch subtle regressions immediately as the language grows, and are expanded after every verified microtask.
+### Microtask 15.1: Automated Test Suite (Ongoing)
+- [x] **Set up automated test suite (`tests/` + `xmake test`):** Unit tests for `Lexer`, `Compiler`, `Chunk`, and `VM`, plus end-to-end `.koda` fixture scripts covering Phases 1–8 — *Why:* Automated tests catch subtle regressions immediately as the language grows, and are expanded after every verified microtask.
 
-### Microtask 10.2: CLI & REPL Polish
+### Microtask 15.2: CLI & REPL Polish
 - [ ] **Multi-line REPL input:** Track unclosed `{`, `(`, `[` across REPL lines before compiling — *Why:* Lets users write multi-line functions, loops, and structs directly in the REPL.
 - [ ] **Diagnostic & inspection polish:** Refine error spans, `--disasm`, and `--trace` output — *Why:* Keeps the compiler and VM great tools for learning and debugging.
 
-### Microtask 10.3: VM Performance Explorations (Optional)
+### Microtask 15.3: VM Performance Explorations (Optional)
 - [ ] **Benchmark & profile baseline scripts:** Measure execution time on recursive and loop-heavy benchmarks before changing anything — *Why:* Guessing bottlenecks leads to wasted complexity; profiling reveals where time actually goes.
 - [ ] **Explore NaN-boxing `Value` or constant folding:** Shrink `Value` from `std::variant` to 64 bits and/or fold constant expressions at compile time — *Why:* Demonstrates classic interpreter optimization techniques and their C++ trade-offs.
 
@@ -223,7 +301,8 @@ fn inc(c) {
 ---
 
 ## Future Work
-- **Async / Concurrency:** Promises/Futures (`async` / `await`) and an event loop — *Why:* Enables non-blocking I/O without exposing raw OS threads to scripts.
+- **Async / Event Loop:** Promises/Futures (`async` / `await`) built atop Phase 13's fibers and an I/O event loop — *Why:* Enables non-blocking I/O without manually orchestrating fibers or OS threads.
+- **Multi-threaded Workers & Channels:** Isolated `koda::Engine` instances on OS threads communicating via message-passing channels (`thread` / `channel` / `parallel.map`) — *Why:* Unlocks multi-core CPU parallelism without sharing mutable RC objects across threads.
 - **RC Cycle Handling:** Weak references (`weak`) or a cycle collector for cyclic closures/objects — *Why:* Pure reference counting cannot free reference cycles (e.g., `a.next = b; b.next = a`) on its own.
 - **Deterministic Cleanup:** `defer` statement for scope-exit resource cleanup — *Why:* Guarantees cleanup runs on every exit path (`return`, `break`) right at the point of acquisition.
 - **Tooling:** Language server (LSP) or bytecode serializer (`.bc` compiled files) — *Why:* Adds editor diagnostics/autocomplete and skips recompiling unchanged scripts.
