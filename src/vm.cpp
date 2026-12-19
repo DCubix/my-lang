@@ -116,6 +116,7 @@ InterpretResult VM::Interpret(
     m_frames.push_back({ .closure = std::move(closure), .stackBase = 0 });
 
     auto result = Run();
+    m_stack.clear();
     m_frames.clear();
     m_loadingModules.clear();
     return result;
@@ -580,12 +581,6 @@ InterpretResult VM::Run(usize baseFrameCount)
                 CloseUpvalues(base);
 
                 m_frames.pop_back();
-
-                if (m_frames.empty())
-                {
-                    m_stack.clear();
-                    return InterpretResult::Ok;
-                }
 
                 m_stack.resize(base);
                 Push(std::move(result));
@@ -1087,6 +1082,30 @@ ModuleBuilder VM::RegisterModule(Str name)
     auto mod = std::make_shared<Module>(name, "");
     m_modules[name] = mod;
     return ModuleBuilder(mod->GetGlobals());
+}
+
+Opt<Value> VM::FindGlobal(StrView name) const
+{
+    auto it = m_mainModule->GetGlobals().find(Str{ name });
+    if (it != m_mainModule->GetGlobals().end())
+        return it->second;
+
+    auto it2 = m_globals.find(Str{ name });
+    if (it2 != m_globals.end())
+        return it2->second;
+
+    return std::nullopt;
+}
+
+void VM::SetGlobal(Str name, Value value)
+{
+    auto it = m_mainModule->GetGlobals().find(name);
+    if (it != m_mainModule->GetGlobals().end())
+    {
+        it->second = std::move(value);
+        return;
+    }
+    m_globals[std::move(name)] = std::move(value);
 }
 
 Value* VM::GetGlobal(StrView name)

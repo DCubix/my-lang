@@ -5,6 +5,7 @@
 
 #include <unordered_map>
 #include <expected>
+#include <span>
 
 static constexpr usize kMaxFrames = 256;
 
@@ -47,6 +48,9 @@ public:
     {
         m_args.assign(args.begin(), args.end());
     }
+
+    Opt<Value> FindGlobal(StrView name) const;
+    void SetGlobal(Str name, Value value);
 
 private:
     DiagnosticEngine& m_diagnostics;

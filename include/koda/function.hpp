@@ -7,7 +7,6 @@
 
 #include <functional>
 #include <expected>
-#include <span>
 
 class Function : public Object
 {
