@@ -195,7 +195,7 @@ fn inc(c) {
 - [x] **Add `-e` / `--eval` flag and shebang (`#!`) support:** Allow `koda -e "print(1 + 2)"` one-liners and skip a leading `#!...` line in `Lexer` — *Why:* Makes `.koda` files directly executable (`chmod +x script.koda`) and handy for shell one-liners.
 
 ### Microtask 9.2: Module & Value Edge Cases
-- [ ] **Detect circular imports and define module export visibility:** Report a clear runtime error (or handle partially initialized modules explicitly) on `a -> b -> a` cycles, and decide whether `_name` or an `export` keyword controls public symbols — *Why:* Prevents stack overflows and accidental namespace leaks in multi-file projects.
+- [x] **Detect circular imports and define module export visibility:** Report a clear runtime error (or handle partially initialized modules explicitly) on `a -> b -> a` cycles, and decide whether `_name` or an `export` keyword controls public symbols — *Why:* Prevents stack overflows and accidental namespace leaks in multi-file projects.
 - [ ] **Clarify string indexing (bytes vs. UTF-8) and `NaN`/`Infinity` semantics:** Document and test `len(s)`/`s[i]` on UTF-8 strings (adding `bytes(s)`/`chars(s)` if needed) and verify `NaN`/`Infinity` comparisons, `is_nan`/`is_inf`, and `Map` key behavior — *Why:* Catches subtle cross-platform and numeric edge cases before scripts rely on them.
 
 - **Runnable Milestone:** Executable shebang scripts, `-e` one-liners, and clean diagnostics on circular imports and numeric/UTF-8 edge cases.

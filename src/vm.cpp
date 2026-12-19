@@ -15,6 +15,9 @@
 #include "koda/native_binder.hpp"
 #include "koda/stdlib.hpp"
 
+#include "fmt/format.h"
+#include "fmt/ranges.h"
+
 VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
 {
     m_mainModule = std::make_shared<Module>("<main>", "");
@@ -97,9 +100,15 @@ InterpretResult VM::Interpret(
     m_frames.clear();
     m_stack.clear();
     m_openUpvalues.clear();
+    m_loadingModules.clear();
 
     if (!scriptPath.empty())
+    {
+        m_loadingModules.push_back(
+            std::filesystem::weakly_canonical(scriptPath).string()
+        );
         m_mainModule = std::make_shared<Module>("<main>", Str{ scriptPath });
+    }
 
     auto closure = std::make_shared<Closure>(std::move(script), m_mainModule);
 
@@ -108,6 +117,7 @@ InterpretResult VM::Interpret(
 
     auto result = Run();
     m_frames.clear();
+    m_loadingModules.clear();
     return result;
 }
 
@@ -782,6 +792,17 @@ InterpretResult VM::Run(usize baseFrameCount)
                     const auto& mod = AsObject(target)->As<Module>();
                     const auto& globals = mod.GetGlobals();
 
+                    if (fieldName.starts_with("_"))
+                    {
+                        return RuntimeError(
+                            opOffset, fmt::format(
+                                          "Cannot access private symbol '{}' "
+                                          "of module '{}'",
+                                          fieldName, mod.GetName()
+                                      )
+                        );
+                    }
+
                     auto it = globals.find(fieldName);
                     if (it == globals.end())
                     {
@@ -853,6 +874,18 @@ InterpretResult VM::Run(usize baseFrameCount)
                     break;
                 }
 
+                if (std::find(
+                        m_loadingModules.cbegin(), m_loadingModules.cend(), key
+                    ) != m_loadingModules.cend())
+                {
+                    return RuntimeError(
+                        opOffset, fmt::format(
+                                      "Circular import detected: {} -> *{}*",
+                                      fmt::join(m_loadingModules, " -> "), key
+                                  )
+                    );
+                }
+
                 std::ifstream file(key);
                 if (!file.is_open())
                 {
@@ -891,7 +924,7 @@ InterpretResult VM::Run(usize baseFrameCount)
                     );
                 }
 
-                auto mod = m_modules[key] = std::make_shared<Module>(
+                auto mod = std::make_shared<Module>(
                     std::filesystem::path(key).stem().string(), key
                 );
 
@@ -910,10 +943,16 @@ InterpretResult VM::Run(usize baseFrameCount)
                     .stackBase = m_stack.size() - 1,
                 });
 
+                m_loadingModules.push_back(key);
+
                 if (Run(baseFrameCount) != InterpretResult::Ok)
                 {
+                    m_loadingModules.pop_back();
                     return InterpretResult::RuntimeError;
                 }
+
+                m_loadingModules.pop_back();
+                m_modules[key] = mod;
 
                 Pop();
                 Push(std::move(mod));

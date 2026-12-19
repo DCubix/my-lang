@@ -15,6 +15,11 @@ fn dot(a, b) {
     return a.x * b.x + a.y * b.y
 }
 
+// Private helper (leading '_' cannot be accessed from outside the module)
+fn _square(n) {
+    return n * n
+}
+
 fn circleArea(r) {
-    return PI * r * r
+    return PI * _square(r)
 }

@@ -59,6 +59,7 @@ private:
 
     SP<Module> m_mainModule{};
     std::unordered_map<Str, SP<Module>> m_modules{};
+    Vec<Str> m_loadingModules{};
 
     Vec<Str> m_args{};
 

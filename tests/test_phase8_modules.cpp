@@ -251,8 +251,8 @@ TEST_CASE("phase8: circular imports do not infinitely recurse")
     );
 
     auto out = RunFile(mainPath);
-    CHECK(out.result == InterpretResult::Ok);
-    CHECK_EQ(out.output, Str("3\n"));
+    CHECK(out.result == InterpretResult::RuntimeError);
+    CHECK(out.HasDiagnosticContaining("Circular import detected"));
 }
 
 TEST_CASE("phase8: module import error cases")
