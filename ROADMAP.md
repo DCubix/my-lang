@@ -177,8 +177,8 @@ fn inc(c) {
 - [x] **Print multi-frame stack traces in `VM::RuntimeError`:** Walk `m_frames` from top to bottom, printing each function name and `Chunk::GetSpan(ip)` source line — *Why:* Without exceptions (C-style error handling), clear multi-frame stack traces are essential to pinpoint which caller passed bad data into a helper.
 
 ### Microtask 8.2: Modules & `import`
-- [ ] **Path resolution & module cache in `VM`:** Resolve relative paths (and stdlib names) canonically and cache loaded module export maps — *Why:* Caching guarantees each module executes once even if imported by multiple files.
-- [ ] **Compile and execute `import` statements:** Run imported files in isolated module scopes/frames and bind exported symbols into the importer — *Why:* Prevents top-level names from one file from silently colliding with another file's globals.
+- [x] **Path resolution & module cache in `VM`:** Resolve relative paths (and stdlib names) canonically and cache loaded module export maps — *Why:* Caching guarantees each module executes once even if imported by multiple files.
+- [x] **Compile and execute `import` statements:** Run imported files in isolated module scopes/frames and bind exported symbols into the importer — *Why:* Prevents top-level names from one file from silently colliding with another file's globals.
 
 ### Microtask 8.3: Standard Library Modules
 - [ ] **`math` module:** `sin`, `cos`, `sqrt`, `floor`, `ceil`, `round`, `abs`, `random`, `pi` — *Why:* Exposes `<cmath>` and `<random>` cleanly via native functions.

@@ -1,0 +1,20 @@
+// Helper module for 08_modules.koda
+
+const PI = 3.141592653589793
+
+struct Vec2 {
+    x,
+    y,
+}
+
+fn add(a, b) {
+    return Vec2(a.x + b.x, a.y + b.y)
+}
+
+fn dot(a, b) {
+    return a.x * b.x + a.y * b.y
+}
+
+fn circleArea(r) {
+    return PI * r * r
+}

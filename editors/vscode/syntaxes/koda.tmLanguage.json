@@ -122,7 +122,7 @@
             "patterns": [
                 {
                     "name": "constant.character.escape.koda",
-                    "match": "\\\\[\\\\'\"0nrtbfv{}]"
+                    "match": "\\\\(?:[\\\\'\"0nrtbfv{}]|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})"
                 }
             ]
         },
@@ -163,6 +163,23 @@
         },
         "declarations": {
             "patterns": [
+                {
+                    "match": "\\b(import)\\s+(\"[^\"]*\"|'[^']*')(?:\\s+(as)\\s+([a-zA-Z_][a-zA-Z0-9_]*))?",
+                    "captures": {
+                        "1": {
+                            "name": "keyword.control.import.koda"
+                        },
+                        "2": {
+                            "name": "string.quoted.koda"
+                        },
+                        "3": {
+                            "name": "keyword.control.import.koda"
+                        },
+                        "4": {
+                            "name": "entity.name.namespace.koda"
+                        }
+                    }
+                },
                 {
                     "match": "\\b(fn)\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
                     "captures": {
@@ -241,6 +258,39 @@
         },
         "property-access": {
             "patterns": [
+                {
+                    "match": "(?<!\\.)(\\.)(?!\\.)([A-Z][a-zA-Z0-9_]*)\\s*(?=\\()",
+                    "captures": {
+                        "1": {
+                            "name": "punctuation.accessor.koda"
+                        },
+                        "2": {
+                            "name": "entity.name.type.koda"
+                        }
+                    }
+                },
+                {
+                    "match": "(?<!\\.)(\\.)(?!\\.)([a-z_][a-zA-Z0-9_]*)\\s*(?=\\()",
+                    "captures": {
+                        "1": {
+                            "name": "punctuation.accessor.koda"
+                        },
+                        "2": {
+                            "name": "entity.name.function.call.koda"
+                        }
+                    }
+                },
+                {
+                    "match": "(?<!\\.)(\\.)(?!\\.)([A-Z][A-Z0-9_]+)\\b",
+                    "captures": {
+                        "1": {
+                            "name": "punctuation.accessor.koda"
+                        },
+                        "2": {
+                            "name": "variable.other.constant.koda"
+                        }
+                    }
+                },
                 {
                     "match": "(?<!\\.)(\\.)(?!\\.)([a-zA-Z_][a-zA-Z0-9_]*)",
                     "captures": {

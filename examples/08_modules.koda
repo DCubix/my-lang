@@ -1,0 +1,15 @@
+// 08: Modules & import
+
+import "./modules/geometry.koda"
+import "./modules/geometry" as geo
+
+const PI = 3 // local top-level PI does not collide with geometry.PI
+
+let a = geometry.Vec2(3, 4)
+let b = geo.Vec2(1, 2)
+let c = geo.add(a, b)
+
+print("a + b =", c)
+print("a . b =", geometry.dot(a, b))
+print("circleArea(2) =", geo.circleArea(2))
+print("local PI =", PI, "| module PI =", geometry.PI)

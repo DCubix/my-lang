@@ -7,6 +7,7 @@
 #include <limits>
 #include <utility>
 #include <algorithm>
+#include <filesystem>
 
 using ParseFn = void (Compiler::*)(bool canAssign);
 
@@ -673,6 +674,8 @@ void Compiler::Declaration()
         FnDeclaration();
     else if (Match(TokenType::KwStruct))
         StructDeclaration();
+    else if (Match(TokenType::KwImport))
+        ImportDeclaration();
     else
         Statement();
 }
@@ -1966,6 +1969,58 @@ void Compiler::StructDeclaration()
         if (!m_panicMode)
             LastLocal().initialized = true;
     }
+}
+
+void Compiler::ImportDeclaration()
+{
+    Consume(TokenType::String, "Expected module path");
+    if (m_panicMode)
+        return;
+
+    auto tok = Previous();
+    auto specifier = UnescapeString(tok.lexeme, true, true);
+    auto bindingName = std::filesystem::path(specifier).stem().string();
+
+    if (Check(TokenType::Identifier) && Current().lexeme == "as")
+    {
+        Advance(); // consume "as"
+        Consume(TokenType::Identifier, "Expected module alias name");
+        if (m_panicMode)
+            return;
+        bindingName = Previous().lexeme;
+    }
+
+    if (bindingName.empty())
+    {
+        Error("Invalid module path");
+        return;
+    }
+
+    EmitOp(Op::Import, tok.span);
+    CurrentChunk().WriteU16(IdentifierConstant(specifier), tok.span);
+
+    // define a bindingName global like VarDeclaration or local at depth > 0
+    if (CurrentScopeDepth() == 0)
+    {
+        if (m_globals.contains(Str{ bindingName }))
+        {
+            ErrorAt(tok, "Duplicate declaration in global scope");
+            return;
+        }
+        m_globals[Str{ bindingName }] = true;
+        EmitOp(Op::DefineGlobal, tok.span);
+        CurrentChunk().WriteU16(IdentifierConstant(bindingName), tok.span);
+    }
+    else
+    {
+        DeclareLocal(
+            Token{ TokenType::Identifier, tok.span, bindingName }, true
+        );
+        CurrentStackDepth()++;
+        if (!m_panicMode)
+            LastLocal().initialized = true;
+    }
+    ConsumeEndOfStatement();
 }
 
 void Compiler::Dot(bool canAssign)

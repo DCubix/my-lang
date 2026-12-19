@@ -93,6 +93,9 @@ enum class Op : u8
     SetProperty,
     Dup,
     Dup2,
+
+    // Modules
+    Import,
 };
 
 class Chunk

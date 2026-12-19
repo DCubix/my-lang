@@ -1,3 +1,5 @@
+const fs = require("fs");
+const path = require("path");
 const vscode = require("vscode");
 
 const KEYWORDS = [
@@ -205,9 +207,44 @@ function stripCommentsAndStrings(text) {
         .replace(/'(?:\\.|[^'\\])*'/g, "''");
 }
 
+function scanImports(text) {
+    // Strip comments only so string specifiers stay intact
+    const noComments = text
+        .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+        .replace(/\/\/[^\n]*/g, "");
+    const imports = new Map(); // bindingName -> specifier
+    const importRegex =
+        /\bimport\s+(?:"([^"]*)"|'([^']*)')(?:\s+as\s+([a-zA-Z_][a-zA-Z0-9_]*))?/g;
+    let match;
+    while ((match = importRegex.exec(noComments)) !== null) {
+        const specifier = match[1] ?? match[2] ?? "";
+        const alias = match[3] || path.basename(specifier, path.extname(specifier));
+        if (alias) {
+            imports.set(alias, specifier);
+        }
+    }
+    return imports;
+}
+
+function resolveImportedSymbols(docPath, specifier) {
+    if (!docPath || !specifier) {
+        return null;
+    }
+    let resolved = path.resolve(path.dirname(docPath), specifier);
+    if (!path.extname(resolved)) {
+        resolved += ".koda";
+    }
+    try {
+        const content = fs.readFileSync(resolved, "utf8");
+        return scanDocument(content);
+    } catch {
+        return null;
+    }
+}
+
 /**
  * Scan a document for local functions, structs (with fields), variables,
- * constants, parameters, and simple variable -> struct type bindings.
+ * constants, parameters, imports, and simple variable -> struct type bindings.
  */
 function scanDocument(text) {
     const clean = stripCommentsAndStrings(text);
@@ -215,6 +252,7 @@ function scanDocument(text) {
     const structs = new Map(); // name -> field[]
     const variables = new Map(); // name -> "let" | "const" | "param"
     const varStructTypes = new Map(); // varName -> structName
+    const imports = scanImports(text); // alias -> specifier
 
     // fn name(a, b)
     const fnRegex = /\bfn\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([^)]*)\)/g;
@@ -257,7 +295,7 @@ function scanDocument(text) {
         }
     }
 
-    return { functions, structs, variables, varStructTypes };
+    return { functions, structs, variables, varStructTypes, imports };
 }
 
 function makeCallSnippet(name, params) {
@@ -287,6 +325,49 @@ function activate(context) {
                 if (dotMatch) {
                     const targetVar = dotMatch[1];
                     const items = [];
+
+                    // Module member completion (`mod.`)
+                    if (symbols.imports.has(targetVar)) {
+                        const modSymbols = resolveImportedSymbols(
+                            document.uri.fsPath,
+                            symbols.imports.get(targetVar)
+                        );
+                        if (modSymbols) {
+                            for (const [name, params] of modSymbols.functions) {
+                                const item = new vscode.CompletionItem(
+                                    name,
+                                    vscode.CompletionItemKind.Function
+                                );
+                                item.detail = `${targetVar}.${name}(${params.join(", ")})`;
+                                item.insertText = makeCallSnippet(name, params);
+                                items.push(item);
+                            }
+                            for (const [name, fields] of modSymbols.structs) {
+                                const item = new vscode.CompletionItem(
+                                    name,
+                                    vscode.CompletionItemKind.Struct
+                                );
+                                item.detail = `${targetVar}.${name} { ${fields.join(", ")} }`;
+                                item.insertText = makeCallSnippet(name, fields);
+                                items.push(item);
+                            }
+                            for (const [name, kind] of modSymbols.variables) {
+                                if (kind === "param") {
+                                    continue;
+                                }
+                                const item = new vscode.CompletionItem(
+                                    name,
+                                    kind === "const"
+                                        ? vscode.CompletionItemKind.Constant
+                                        : vscode.CompletionItemKind.Variable
+                                );
+                                item.detail = `${kind} ${targetVar}.${name}`;
+                                items.push(item);
+                            }
+                            return items;
+                        }
+                    }
+
                     const knownStruct = symbols.varStructTypes.get(targetVar);
 
                     if (knownStruct && symbols.structs.has(knownStruct)) {
@@ -347,7 +428,21 @@ function activate(context) {
                     added.add(name);
                 }
 
-                // 3. Document-local variables & parameters
+                // 3. Imported module bindings
+                for (const [alias, specifier] of symbols.imports) {
+                    if (added.has(alias)) {
+                        continue;
+                    }
+                    const item = new vscode.CompletionItem(
+                        alias,
+                        vscode.CompletionItemKind.Module
+                    );
+                    item.detail = `module "${specifier}"`;
+                    items.push(item);
+                    added.add(alias);
+                }
+
+                // 4. Document-local variables & parameters
                 for (const [name, kind] of symbols.variables) {
                     if (added.has(name)) {
                         continue;
@@ -423,6 +518,13 @@ function activate(context) {
             }
 
             const symbols = scanDocument(document.getText());
+            if (symbols.imports.has(word)) {
+                const specifier = symbols.imports.get(word);
+                const md = new vscode.MarkdownString();
+                md.appendCodeblock(`import "${specifier}" as ${word}`, "koda");
+                return new vscode.Hover(md, range);
+            }
+
             if (symbols.functions.has(word)) {
                 const params = symbols.functions.get(word);
                 const md = new vscode.MarkdownString();

@@ -5,10 +5,13 @@
 #include <cassert>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 
 #include "koda/builtins.hpp"
 #include "koda/native_context.hpp"
 #include "koda/value.hpp"
+#include "koda/compiler.hpp"
+#include "koda/lexer.hpp"
 
 VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
 {
@@ -793,26 +796,48 @@ InterpretResult VM::Run(usize baseFrameCount)
                 const auto& fieldName = AsString(ChunkConstants()[nameIdx]);
 
                 auto target = Pop();
-                if (!IsStructInstance(target))
+                if (IsStructInstance(target))
+                {
+                    const auto& inst = AsObject(target)->As<StructInstance>();
+                    auto idx = inst.GetStructType()->FindField(fieldName);
+                    if (!idx)
+                    {
+                        return RuntimeError(
+                            opOffset,
+                            fmt::format(
+                                "Struct '{}' has no field '{}'",
+                                inst.GetStructType()->GetName(), fieldName
+                            )
+                        );
+                    }
+
+                    Push(inst.GetFields()[*idx]);
+                }
+                else if (IsModule(target))
+                {
+                    const auto& mod = AsObject(target)->As<Module>();
+                    const auto& globals = mod.GetGlobals();
+
+                    auto it = globals.find(fieldName);
+                    if (it == globals.end())
+                    {
+                        return RuntimeError(
+                            opOffset,
+                            fmt::format(
+                                "Module '{}' has no export named '{}'",
+                                mod.GetName(), fieldName
+                            )
+                        );
+                    }
+
+                    Push(it->second);
+                }
+                else
                 {
                     return RuntimeError(
-                        opOffset, "Object is not a struct instance"
+                        opOffset, "Cannot get property of non-indexable object"
                     );
                 }
-
-                const auto& inst = AsObject(target)->As<StructInstance>();
-                auto idx = inst.GetStructType()->FindField(fieldName);
-                if (!idx)
-                {
-                    return RuntimeError(
-                        opOffset, fmt::format(
-                                      "Struct '{}' has no field '{}'",
-                                      inst.GetStructType()->GetName(), fieldName
-                                  )
-                    );
-                }
-
-                Push(inst.GetFields()[*idx]);
             }
             break;
             case Op::SetProperty:
@@ -822,6 +847,14 @@ InterpretResult VM::Run(usize baseFrameCount)
 
                 auto value = Pop();
                 auto target = Pop();
+
+                if (IsModule(target))
+                {
+                    return RuntimeError(
+                        opOffset, "Cannot modify a module object"
+                    );
+                }
+
                 if (!IsStructInstance(target))
                 {
                     return RuntimeError(
@@ -843,6 +876,83 @@ InterpretResult VM::Run(usize baseFrameCount)
 
                 inst.GetFields()[*idx] = value;
                 Push(std::move(value));
+            }
+            break;
+            case Op::Import:
+            {
+                auto idx = ReadU16();
+                const auto& specifier = AsString(ChunkConstants()[idx]);
+                auto key = ResolveModulePath(specifier);
+                if (m_modules.contains(key))
+                {
+                    Push(m_modules[key]);
+                    break;
+                }
+
+                std::ifstream file(key);
+                if (!file.is_open())
+                {
+                    return RuntimeError(
+                        opOffset,
+                        fmt::format("Failed to open module '{}'", specifier)
+                    );
+                }
+
+                Str src(
+                    (std::istreambuf_iterator<char>(file)),
+                    std::istreambuf_iterator<char>()
+                );
+                SourceFile modSrc{ key, src };
+                DiagnosticEngine modDiag{};
+
+                Lexer lexer{ modSrc, modDiag };
+                auto tokens = lexer.Tokenize();
+                if (modDiag.HasErrors())
+                {
+                    modDiag.PrintAll(modSrc);
+                    return RuntimeError(
+                        opOffset,
+                        fmt::format("Failed to parse module '{}'", specifier)
+                    );
+                }
+
+                Compiler compiler{ modDiag };
+                auto fn = compiler.Compile(tokens, false);
+                if (!fn || modDiag.HasErrors())
+                {
+                    modDiag.PrintAll(modSrc);
+                    return RuntimeError(
+                        opOffset,
+                        fmt::format("Failed to compile module '{}'", specifier)
+                    );
+                }
+
+                auto mod = m_modules[key] = std::make_shared<Module>(
+                    std::filesystem::path(key).stem().string(), key
+                );
+
+                if (m_frames.size() >= kMaxFrames)
+                {
+                    return RuntimeError(opOffset, "Stack overflow");
+                }
+
+                auto closure = std::make_shared<Closure>(std::move(fn), mod);
+                usize baseFrameCount = m_frames.size();
+
+                Push(closure);
+                m_frames.push_back({
+                    .closure = std::move(closure),
+                    .ip = 0,
+                    .stackBase = m_stack.size() - 1,
+                });
+
+                if (Run(baseFrameCount) != InterpretResult::Ok)
+                {
+                    return InterpretResult::RuntimeError;
+                }
+
+                Pop();
+                Push(std::move(mod));
             }
             break;
             // Stack and I/O

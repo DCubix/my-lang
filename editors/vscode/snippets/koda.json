@@ -93,6 +93,16 @@
         "body": "const ${1:name} = ${0:value}",
         "description": "Declare an immutable binding"
     },
+    "Import Module": {
+        "prefix": "imp",
+        "body": "import \"${1:./module.koda}\"",
+        "description": "Import a Koda module"
+    },
+    "Import Module as Alias": {
+        "prefix": "impa",
+        "body": "import \"${1:./module.koda}\" as ${2:alias}",
+        "description": "Import a Koda module with an alias"
+    },
     "Print": {
         "prefix": "pr",
         "body": "print(${0})",

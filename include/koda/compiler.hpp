@@ -199,6 +199,8 @@ private:
     // Struct
     void StructDeclaration();
 
+    void ImportDeclaration();
+
     void PushFunction(Str name, FunctionType type);
     void PopFunction();
 
