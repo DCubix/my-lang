@@ -958,7 +958,7 @@ InterpretResult VM::Run(usize baseFrameCount)
                 Pop();
                 break;
             case Op::Print:
-                fmt::println("{}", FormatValue(Pop()));
+                WriteOutput(fmt::format("{}\n", FormatValue(Pop())));
                 break;
         }
     }
@@ -1106,6 +1106,17 @@ void VM::SetGlobal(Str name, Value value)
         return;
     }
     m_globals[std::move(name)] = std::move(value);
+}
+
+void VM::WriteOutput(StrView text) const
+{
+    if (m_outputSink)
+    {
+        m_outputSink(text);
+        return;
+    }
+    fmt::print("{}", text);
+    std::fflush(stdout);
 }
 
 Value* VM::GetGlobal(StrView name)

@@ -26,6 +26,8 @@ public:
 
     FunctionResult Call(const Value& callee, std::span<const Value> args);
 
+    void WriteOutput(StrView text) const { m_vm.WriteOutput(text); }
+
 private:
     VM& m_vm;
     usize m_argBase, m_argCount;

@@ -4,7 +4,6 @@
 #include "koda/value.hpp"
 #include "koda/collection.hpp"
 
-#include <iostream>
 #include <utility>
 #include <chrono>
 #include <algorithm>
@@ -13,13 +12,16 @@
 FunctionResult builtin::Print(NativeContext& ctx)
 {
     usize count = ctx.GetArgCount();
+
+    Str out{};
     for (usize i = 0; i < count; i++)
     {
-        std::cout << FormatValue(ctx.GetArg(i));
+        out.append(FormatValue(ctx.GetArg(i)));
         if (i + 1 < count)
-            std::cout << " ";
+            out.append(" ");
     }
-    std::cout << std::endl;
+    out.append("\n");
+    ctx.WriteOutput(out);
     return std::monostate{};
 }
 

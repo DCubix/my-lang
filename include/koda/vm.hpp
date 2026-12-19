@@ -6,10 +6,12 @@
 #include <unordered_map>
 #include <expected>
 #include <span>
+#include <functional>
 
 static constexpr usize kMaxFrames = 256;
 
 class ModuleBuilder;
+using OutputSink = std::function<void(StrView)>;
 
 enum class InterpretResult
 {
@@ -52,6 +54,9 @@ public:
     Opt<Value> FindGlobal(StrView name) const;
     void SetGlobal(Str name, Value value);
 
+    void SetOutputSink(OutputSink sink) { m_outputSink = std::move(sink); }
+    void WriteOutput(StrView text) const;
+
 private:
     DiagnosticEngine& m_diagnostics;
     Vec<Value> m_stack{};
@@ -66,6 +71,8 @@ private:
     Vec<Str> m_loadingModules{};
 
     Vec<Str> m_args{};
+
+    OutputSink m_outputSink{};
 
     void Push(Value value);
     void PushI64(i64 i);

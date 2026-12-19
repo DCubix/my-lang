@@ -4,9 +4,26 @@
 
 void DiagnosticEngine::PrintAll(const SourceFile& source) const
 {
+    auto formatted = FormatAll(source);
+    Emit(formatted);
+}
+
+void DiagnosticEngine::Emit(StrView text) const
+{
+    if (m_sink)
+    {
+        m_sink(text);
+        return;
+    }
+    fmt::print(stderr, "{}", text);
+}
+
+Str DiagnosticEngine::FormatAll(const SourceFile& source) const
+{
     const Str baseNameWithExt =
         std::filesystem::path(source.GetPath()).filename().string();
 
+    Str out{};
     for (const auto& diagnostic : m_diagnostics)
     {
         auto loc = source.GetLocation(diagnostic.span);
@@ -24,10 +41,10 @@ void DiagnosticEngine::PrintAll(const SourceFile& source) const
                 break;
         }
 
-        fmt::println(
-            stderr, "{}:{}:{}: {}: {}", baseNameWithExt, loc.line, loc.column,
+        out.append(fmt::format(
+            "{}:{}:{}: {}: {}\n", baseNameWithExt, loc.line, loc.column,
             severityStr, diagnostic.message
-        );
+        ));
 
         const usize gutterWidth = fmt::formatted_size("{}", loc.line);
         const usize colIdx = (loc.column > 0) ? loc.column - 1 : 0;
@@ -46,25 +63,30 @@ void DiagnosticEngine::PrintAll(const SourceFile& source) const
 
         const Str caret = "^" + Str(underlineLen - 1, '~');
 
-        fmt::println(stderr, " {:>{}} | {}", loc.line, gutterWidth, loc.text);
-        fmt::println(stderr, " {:>{}} | {}{}", "", gutterWidth, indent, caret);
+        out.append(
+            fmt::format(" {:>{}} | {}\n", loc.line, gutterWidth, loc.text)
+        );
+        out.append(
+            fmt::format(" {:>{}} | {}{}\n", "", gutterWidth, indent, caret)
+        );
 
         if (!diagnostic.stackTrace.empty())
         {
-            fmt::println(stderr, "Stack trace:");
+            out.append(fmt::format("Stack trace:\n"));
             for (const auto& frame : diagnostic.stackTrace)
             {
                 auto floc = source.GetLocation(frame.span);
                 auto funcName = frame.functionName.contains("<")
                                     ? frame.functionName
                                     : fmt::format("{}()", frame.functionName);
-                fmt::println(
-                    stderr, "  at {} ({}:{}:{})", funcName, baseNameWithExt,
+                out.append(fmt::format(
+                    "  at {} ({}:{}:{})\n", funcName, baseNameWithExt,
                     floc.line, floc.column
-                );
+                ));
             }
         }
     }
+    return out;
 }
 
 void DiagnosticEngine::Report(

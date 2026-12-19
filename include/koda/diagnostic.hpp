@@ -1,7 +1,10 @@
 #pragma once
 
 #include <fmt/format.h>
+#include <functional>
 #include "source.hpp"
+
+using DiagnosticSink = std::function<void(StrView)>;
 
 enum class Severity
 {
@@ -29,7 +32,10 @@ class DiagnosticEngine
 public:
     bool HasErrors() const noexcept { return m_hasErrors; }
 
-    void Report(Severity severity, SourceSpan span, Str message, Vec<StackFrame> stackTrace = {});
+    void Report(
+        Severity severity, SourceSpan span, Str message,
+        Vec<StackFrame> stackTrace = {}
+    );
 
     template <typename... Args>
     void Info(
@@ -77,6 +83,7 @@ public:
         );
     }
 
+    Str FormatAll(const SourceFile& source) const;
     void PrintAll(const SourceFile& source) const;
 
     void Clear()
@@ -85,12 +92,18 @@ public:
         m_hasErrors = false;
     }
 
+    bool HasSink() const { return (bool)m_sink; }
+    void Emit(StrView text) const;
+
     const Vec<Diagnostic>& Diagnostics() const noexcept
     {
         return m_diagnostics;
     }
 
+    void SetSink(DiagnosticSink sink) { m_sink = std::move(sink); }
+
 private:
     Vec<Diagnostic> m_diagnostics{};
+    DiagnosticSink m_sink{};
     bool m_hasErrors{ false };
 };

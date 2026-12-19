@@ -24,11 +24,20 @@ public:
     void SetTrace(bool enabled) { m_vm.SetTrace(enabled); }
     void SetDisasm(bool enabled) { m_disasm = enabled; }
     void SetArgs(std::span<const Str> args) { m_vm.SetArgs(args); }
+    void SetOutputSink(std::function<void(StrView)> sink)
+    {
+        m_vm.SetOutputSink(std::move(sink));
+    }
+    void SetDiagnosticSink(std::function<void(StrView)> sink)
+    {
+        m_diagnostics.SetSink(std::move(sink));
+    }
 
     DiagnosticEngine& GetDiagnostics() { return m_diagnostics; }
     const DiagnosticEngine& GetDiagnostics() const { return m_diagnostics; }
     bool HasErrors() const { return m_diagnostics.HasErrors(); }
     void PrintDiagnostics() const;
+    Str FormatDiagnostics() const;
 
     ModuleBuilder RegisterModule(Str name);
     FunctionResult CallValue(StrView fnName, std::span<const Value> args = {});
