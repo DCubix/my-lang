@@ -1,0 +1,238 @@
+#include "test_harness.hpp"
+
+#include <filesystem>
+
+namespace
+{
+
+struct TempDir
+{
+    std::filesystem::path root;
+
+    explicit TempDir(StrView suffix)
+        : root(
+              std::filesystem::temp_directory_path() /
+              fmt::format("koda_stdlib_test_{}", suffix)
+          )
+    {
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+    }
+
+    ~TempDir() { std::filesystem::remove_all(root); }
+};
+
+} // namespace
+
+TEST_CASE("phase8: math stdlib module")
+{
+    auto out = test::RunSource(
+        "import \"math\"\n"
+        "print(math.PI > 3.14 && math.PI < 3.15)\n"
+        "print(math.E > 2.71 && math.E < 2.72)\n"
+        "print(math.sqrt(16))\n"
+        "print(math.pow(2, 10))\n"
+        "print(math.abs(-42))\n"
+        "print(math.floor(3.9))\n"
+        "print(math.ceil(3.1))\n"
+        "print(math.round(3.6))\n"
+        "print(math.hypot(3, 4))\n"
+        "print(math.log10(1000))\n"
+        "print(math.log2(8))\n"
+        "print(math.cos(0))\n"
+        "print(math.sin(0))\n"
+    );
+
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str("true\ntrue\n4\n1024\n42\n3\n4\n4\n5\n3\n3\n1\n0\n")
+    );
+
+    auto err = test::RunSource(
+        "import \"math\"\n"
+        "math.sqrt(\"nope\")\n"
+    );
+    CHECK(err.result == InterpretResult::RuntimeError);
+}
+
+TEST_CASE("phase8: random stdlib module")
+{
+    auto out = test::RunSource(
+        "import \"random\"\n"
+        "let r = random.random()\n"
+        "print(r >= 0 && r < 1)\n"
+        "let n = random.randint(5, 10)\n"
+        "print(n >= 5 && n <= 10)\n"
+        "let u = random.uniform(2.5, 5.5)\n"
+        "print(u >= 2.5 && u <= 5.5)\n"
+        "let xs = [10, 20, 30]\n"
+        "let c = random.choice(xs)\n"
+        "print(c == 10 || c == 20 || c == 30)\n"
+        "random.shuffle(xs)\n"
+        "print(len(xs))\n"
+    );
+
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(out.output, Str("true\ntrue\ntrue\ntrue\n3\n"));
+
+    auto badRange = test::RunSource(
+        "import \"random\"\n"
+        "random.randint(10, 5)\n"
+    );
+    CHECK(badRange.result == InterpretResult::RuntimeError);
+
+    auto badUniform = test::RunSource(
+        "import \"random\"\n"
+        "random.uniform(5.0, 1.0)\n"
+    );
+    CHECK(badUniform.result == InterpretResult::RuntimeError);
+
+    auto emptyChoice = test::RunSource(
+        "import \"random\"\n"
+        "random.choice([])\n"
+    );
+    CHECK(emptyChoice.result == InterpretResult::RuntimeError);
+}
+
+TEST_CASE("phase8: sys stdlib module")
+{
+    SourceFile source(
+        "<test>",
+        "import \"sys\"\n"
+        "print(sys.args())\n"
+        "print(sys.env(\"KODA_DEFINITELY_UNSET_ENV_VAR_99999\") == nil)\n"
+    );
+    DiagnosticEngine diagnostics{};
+    Lexer lexer(source, diagnostics);
+    Compiler compiler(diagnostics);
+    auto script = compiler.Compile(lexer.Tokenize(), false);
+    CHECK(script != nullptr);
+
+    VM vm(diagnostics);
+    Vec<Str> args{ "script.koda", "--flag", "42" };
+    vm.SetArgs(args);
+
+    int pipeFd[2];
+    CHECK(pipe(pipeFd) == 0);
+    std::fflush(stdout);
+    int savedStdout = dup(STDOUT_FILENO);
+    dup2(pipeFd[1], STDOUT_FILENO);
+    close(pipeFd[1]);
+
+    auto res = vm.Interpret(script);
+
+    std::fflush(stdout);
+    dup2(savedStdout, STDOUT_FILENO);
+    close(savedStdout);
+
+    Str output;
+    char buf[4096];
+    ssize_t n = 0;
+    while ((n = read(pipeFd[0], buf, sizeof(buf))) > 0)
+        output.append(buf, static_cast<usize>(n));
+    close(pipeFd[0]);
+
+    CHECK(res == InterpretResult::Ok);
+    CHECK_EQ(output, Str("[script.koda, --flag, 42]\ntrue\n"));
+}
+
+TEST_CASE("phase8: io stdlib text and binary file handles")
+{
+    TempDir dir("io");
+    Str txtPath = (dir.root / "hello.txt").string();
+    Str binPath = (dir.root / "data.bin").string();
+
+    auto out = test::RunSource(fmt::format(
+        "import \"io\"\n"
+        "let wf = io.open(\"{0}\", \"w\")\n"
+        "print(type(wf))\n"
+        "print(io.is_open(wf))\n"
+        "io.write_string(wf, \"line1\\nline2\")\n"
+        "io.close(wf)\n"
+        "print(io.is_open(wf))\n"
+        "\n"
+        "let rf = io.open(\"{0}\", \"r\")\n"
+        "print(io.read_line(rf))\n"
+        "print(io.read_string(rf))\n"
+        "io.close(rf)\n"
+        "\n"
+        "let bf = io.open(\"{1}\", \"wb\")\n"
+        "io.write_bytes(bf, [72, 105, 33])\n"
+        "io.close(bf)\n"
+        "\n"
+        "let br = io.open(\"{1}\", \"rb\")\n"
+        "print(io.read_bytes(br, 3))\n"
+        "io.close(br)\n",
+        txtPath, binPath
+    ));
+
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str("File\ntrue\nfalse\nline1\nline2\n[72, 105, 33]\n")
+    );
+}
+
+TEST_CASE("phase8: io stdlib error handling")
+{
+    TempDir dir("io_err");
+    Str txtPath = (dir.root / "sample.txt").string();
+
+    // Invalid file mode
+    {
+        auto out = test::RunSource(fmt::format(
+            "import \"io\"\n"
+            "io.open(\"{}\", \"zzz\")\n",
+            txtPath
+        ));
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("Invalid file mode"));
+    }
+
+    // Missing file
+    {
+        auto out = test::RunSource(fmt::format(
+            "import \"io\"\n"
+            "io.open(\"{}\", \"r\")\n",
+            (dir.root / "does_not_exist.txt").string()
+        ));
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("Failed to open file"));
+    }
+
+    // Operations on a closed file
+    {
+        auto out = test::RunSource(fmt::format(
+            "import \"io\"\n"
+            "let f = io.open(\"{}\", \"w\")\n"
+            "io.close(f)\n"
+            "io.write_string(f, \"x\")\n",
+            txtPath
+        ));
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("File is closed"));
+    }
+
+    // Byte out of 0..255 range
+    {
+        auto out = test::RunSource(fmt::format(
+            "import \"io\"\n"
+            "let f = io.open(\"{}\", \"wb\")\n"
+            "io.write_bytes(f, [300])\n",
+            txtPath
+        ));
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("out of range"));
+    }
+
+    // Wrong userdata argument type
+    {
+        auto out = test::RunSource(
+            "import \"io\"\n"
+            "io.close(123)\n"
+        );
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("Expected userdata"));
+    }
+}

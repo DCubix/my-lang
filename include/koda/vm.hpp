@@ -8,6 +8,8 @@
 
 static constexpr usize kMaxFrames = 256;
 
+class ModuleBuilder;
+
 enum class InterpretResult
 {
     Ok,
@@ -38,6 +40,14 @@ public:
 
     const Vec<Value>& GetStack() const { return m_stack; }
 
+    ModuleBuilder RegisterModule(Str name);
+
+    const Vec<Str>& GetArgs() const { return m_args; }
+    void SetArgs(std::span<const Str> args)
+    {
+        m_args.assign(args.begin(), args.end());
+    }
+
 private:
     DiagnosticEngine& m_diagnostics;
     Vec<Value> m_stack{};
@@ -49,6 +59,8 @@ private:
 
     SP<Module> m_mainModule{};
     std::unordered_map<Str, SP<Module>> m_modules{};
+
+    Vec<Str> m_args{};
 
     void Push(Value value);
     void PushI64(i64 i);
@@ -87,7 +99,7 @@ private:
     u8 ReadByte() { return CurrentChunk().ReadByte(IP()++); }
     u16 ReadU16();
 
-    void DefineNative(Str name, Opt<u8> arity, NativeCallback callback);
+    void RegisterCore();
 
     std::shared_ptr<Upvalue> CaptureUpvalue(usize stackIndex);
     void CloseUpvalues(usize lastStackIndex);

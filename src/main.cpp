@@ -3,6 +3,7 @@
 #include <fmt/core.h>
 
 #include <argparse/argparse.hpp>
+#include <ranges>
 
 #include "koda/diagnostic.hpp"
 #include "koda/lexer.hpp"
@@ -74,6 +75,9 @@ int main(int argc, char** argv)
     Compiler compiler(diagnostics);
     VM vm(diagnostics);
     vm.SetTrace(trace);
+
+    Vec<Str> scriptArgs(argv + 1, argv + argc);
+    vm.SetArgs(scriptArgs);
 
     if (!args.get<std::string>("file").empty())
     {

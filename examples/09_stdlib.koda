@@ -1,0 +1,34 @@
+// 09: Standard Library (math, random, sys, io)
+
+import "math"
+import "random"
+import "sys"
+import "io"
+
+print("=== math ===")
+print("PI =", math.PI, "| E =", math.E)
+print("sqrt(2) =", math.sqrt(2), "| hypot(3, 4) =", math.hypot(3, 4))
+print("sin(PI / 2) =", math.sin(math.PI / 2), "| pow(2, 8) =", math.pow(2, 8))
+
+print("\n=== random ===")
+let deck = ["A", "K", "Q", "J"]
+random.shuffle(deck)
+print("shuffled deck:", deck)
+print("drawn card:", random.choice(deck))
+print("d20 roll:", random.randint(1, 20))
+
+print("\n=== sys ===")
+print("args:", sys.args())
+print("HOME set?", sys.env("HOME") != nil)
+
+print("\n=== io (UserData File handles) ===")
+const tmpPath = "/tmp/koda_example_09.txt"
+let wf = io.open(tmpPath, "w")
+print("handle type:", type(wf), "| open:", io.is_open(wf))
+io.write_string(wf, "Hello from Koda stdlib!\nSecond line.")
+io.close(wf)
+
+let rf = io.open(tmpPath, "r")
+print("line 1:", io.read_line(rf))
+print("rest:", io.read_string(rf))
+io.close(rf)

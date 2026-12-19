@@ -1,0 +1,275 @@
+#include "koda/stdlib.hpp"
+
+#include <cmath>
+#include <numbers>
+#include <random>
+#include <fstream>
+
+#include <fmt/format.h>
+
+#include "koda/native_binder.hpp"
+
+template <typename R, typename... Args>
+auto Wrap(R (*fn)(Args...))
+{
+    return fn;
+}
+
+struct FileHandle
+{
+    std::fstream stream;
+    Str path;
+    bool closed{ false };
+};
+
+static const std::unordered_map<Str, std::ios::openmode> kOpenModes{
+    { "r", std::ios::in },
+    { "w", std::ios::out },
+    { "a", std::ios::app },
+    { "r+", std::ios::in | std::ios::out },
+    { "w+", std::ios::in | std::ios::out | std::ios::trunc },
+    { "a+", std::ios::in | std::ios::out | std::ios::app },
+    { "rb", std::ios::in | std::ios::binary },
+    { "wb", std::ios::out | std::ios::binary },
+    { "ab", std::ios::app | std::ios::binary },
+    { "r+b", std::ios::in | std::ios::out | std::ios::binary },
+    { "w+b",
+      std::ios::in | std::ios::out | std::ios::trunc | std::ios::binary },
+    { "a+b", std::ios::in | std::ios::out | std::ios::app | std::ios::binary },
+};
+
+static std::expected<SP<UserData>, Str> IOOpenFile(Str path, Str mode)
+{
+    std::transform(mode.begin(), mode.end(), mode.begin(), ::tolower);
+
+    auto it = kOpenModes.find(mode);
+    if (it == kOpenModes.end())
+    {
+        return std::unexpected{ fmt::format("Invalid file mode '{}'", mode) };
+    }
+
+    FileHandle fh;
+    fh.path = path;
+    fh.stream.open(path.c_str(), it->second);
+    if (!fh.stream.is_open())
+    {
+        return std::unexpected{ fmt::format("Failed to open file '{}'", path) };
+    }
+
+    return UserData::Make<FileHandle>("File", std::move(fh));
+}
+
+static std::expected<Str, Str> IOReadToString(FileHandle* fh)
+{
+    if (fh->closed)
+    {
+        return std::unexpected{ "File is closed" };
+    }
+
+    Str content{ std::istreambuf_iterator<char>(fh->stream),
+                 std::istreambuf_iterator<char>() };
+
+    return content;
+}
+
+static std::expected<Vec<u8>, Str> IOReadBytes(FileHandle* fh, i64 size)
+{
+    if (fh->closed)
+    {
+        return std::unexpected{ "File is closed" };
+    }
+
+    if (size < 0)
+    {
+        return std::unexpected{ "Size must be non-negative" };
+    }
+
+    if (size == 0)
+    {
+        return Vec<u8>{};
+    }
+
+    // check bounds
+    auto current_pos = fh->stream.tellg();
+    fh->stream.seekg(0, std::ios::end);
+    auto end_pos = fh->stream.tellg();
+    fh->stream.seekg(current_pos, std::ios::beg);
+    if (end_pos - current_pos < size)
+    {
+        return std::unexpected{ "Not enough bytes to read" };
+    }
+
+    Vec<u8> buffer;
+    buffer.resize(size);
+    fh->stream.read(reinterpret_cast<char*>(buffer.data()), size);
+    return buffer;
+}
+
+static std::expected<Str, Str> IOReadLine(FileHandle* fh)
+{
+    if (fh->closed)
+    {
+        return std::unexpected{ "File is closed" };
+    }
+
+    Str line;
+    std::getline(fh->stream, line);
+    return line;
+}
+
+static std::expected<void, Str> IOClose(FileHandle* fh)
+{
+    if (fh->closed)
+    {
+        return std::unexpected{ "File is closed" };
+    }
+    fh->stream.close();
+    fh->closed = true;
+    return {};
+}
+
+static std::expected<bool, Str> IOIsOpen(FileHandle* fh) { return !fh->closed; }
+
+static std::expected<void, Str> IOWriteString(FileHandle* fh, Str data)
+{
+    if (fh->closed)
+    {
+        return std::unexpected{ "File is closed" };
+    }
+    fh->stream << data;
+    return {};
+}
+
+static std::expected<void, Str> IOWriteBytes(FileHandle* fh, Vec<u8> data)
+{
+    if (fh->closed)
+    {
+        return std::unexpected{ "File is closed" };
+    }
+    fh->stream.write(reinterpret_cast<const char*>(data.data()), data.size());
+    return {};
+}
+
+void stdlib::RegisterAll(VM& vm)
+{
+    // Math module
+    vm.RegisterModule("math")
+        .Const("PI", f64(std::numbers::pi_v<f64>))
+        .Const("E", f64(std::numbers::e_v<f64>))
+        .Fn("sin", Wrap<f64, f64>(std::sin))
+        .Fn("cos", Wrap<f64, f64>(std::cos))
+        .Fn("tan", Wrap<f64, f64>(std::tan))
+        .Fn("asin", Wrap<f64, f64>(std::asin))
+        .Fn("acos", Wrap<f64, f64>(std::acos))
+        .Fn("atan", Wrap<f64, f64>(std::atan))
+        .Fn("atan2", Wrap<f64, f64, f64>(std::atan2))
+        .Fn("sqrt", Wrap<f64, f64>(std::sqrt))
+        .Fn("cbrt", Wrap<f64, f64>(std::cbrt))
+        .Fn("pow", Wrap<f64, f64, f64>(std::pow))
+        .Fn("exp", Wrap<f64, f64>(std::exp))
+        .Fn("log", Wrap<f64, f64>(std::log))
+        .Fn("log10", Wrap<f64, f64>(std::log10))
+        .Fn("log2", Wrap<f64, f64>(std::log2))
+        .Fn("abs", Wrap<f64, f64>(std::abs))
+        .Fn("ceil", Wrap<f64, f64>(std::ceil))
+        .Fn("floor", Wrap<f64, f64>(std::floor))
+        .Fn("round", Wrap<f64, f64>(std::round))
+        .Fn("trunc", Wrap<f64, f64>(std::trunc))
+        .Fn("fmod", Wrap<f64, f64, f64>(std::fmod))
+        .Fn("remainder", Wrap<f64, f64, f64>(std::remainder))
+        .Fn("hypot", Wrap<f64, f64, f64>(std::hypot))
+        .Fn("expm1", Wrap<f64, f64>(std::expm1))
+        .Fn("log1p", Wrap<f64, f64>(std::log1p))
+        .Fn("sinh", Wrap<f64, f64>(std::sinh))
+        .Fn("cosh", Wrap<f64, f64>(std::cosh))
+        .Fn("tanh", Wrap<f64, f64>(std::tanh))
+        .Fn("asinh", Wrap<f64, f64>(std::asinh))
+        .Fn("acosh", Wrap<f64, f64>(std::acosh))
+        .Fn("atanh", Wrap<f64, f64>(std::atanh));
+
+    // Random module (Python-inspired)
+    vm.RegisterModule("random")
+        .Fn("randint",
+            [](i64 a, i64 b) -> std::expected<i64, Str>
+            {
+                if (a > b)
+                    return std::unexpected{
+                        "a must be less than or equal to b"
+                    };
+                std::random_device rd{};
+                std::mt19937 gen{ rd() };
+                return std::uniform_int_distribution<i64>(a, b)(gen);
+            })
+        .Fn("random",
+            []()
+            {
+                std::random_device rd{};
+                std::mt19937 gen{ rd() };
+                return std::uniform_real_distribution<f64>(0.0, 1.0)(gen);
+            })
+        .Fn("uniform",
+            [](f64 a, f64 b) -> std::expected<f64, Str>
+            {
+                if (a > b)
+                    return std::unexpected{
+                        "a must be less than or equal to b"
+                    };
+                std::random_device rd{};
+                std::mt19937 gen{ rd() };
+                return std::uniform_real_distribution<f64>(a, b)(gen);
+            })
+        .Fn("shuffle",
+            [](SP<List> list)
+            {
+                std::random_device rd{};
+                std::mt19937 gen{ rd() };
+                auto& values = list->GetElements();
+                std::shuffle(values.begin(), values.end(), gen);
+            })
+        .Fn("choice",
+            [](SP<List> list) -> std::expected<Value, Str>
+            {
+                std::random_device rd{};
+                std::mt19937 gen{ rd() };
+                auto& values = list->GetElements();
+                if (values.empty())
+                    return std::unexpected{ "List is empty" };
+                return values[std::uniform_int_distribution<
+                    size_t>(0, values.size() - 1)(gen)];
+            });
+
+    // sys module
+    vm.RegisterModule("sys")
+        .Fn("args",
+            [&vm]()
+            {
+                Vec<Value> args;
+                args.reserve(vm.GetArgs().size());
+                for (const auto& arg : vm.GetArgs())
+                    args.push_back(MakeObject<String>(arg));
+                return args;
+            })
+        .Fn("env",
+            [](Str name) -> Value
+            {
+                auto val = std::getenv(name.c_str());
+                if (!val)
+                    return std::monostate{};
+                return MakeObject<String>(Str{ val });
+            })
+        .Fn("exit", [](i64 code) { std::exit(code); });
+
+    // io module
+    vm.RegisterModule("io")
+        .Fn("open", [](Str path, Str mode) { return IOOpenFile(path, mode); })
+        .Fn("read_string", [](FileHandle* fh) { return IOReadToString(fh); })
+        .Fn("read_bytes",
+            [](FileHandle* fh, i64 size) { return IOReadBytes(fh, size); })
+        .Fn("read_line", [](FileHandle* fh) { return IOReadLine(fh); })
+        .Fn("write_string",
+            [](FileHandle* fh, Str data) { return IOWriteString(fh, data); })
+        .Fn("write_bytes",
+            [](FileHandle* fh, Vec<u8> data) { return IOWriteBytes(fh, data); })
+        .Fn("close", [](FileHandle* fh) { return IOClose(fh); })
+        .Fn("is_open", [](FileHandle* fh) { return IOIsOpen(fh); });
+}

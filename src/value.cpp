@@ -7,6 +7,7 @@
 #include "koda/collection.hpp"
 #include "koda/struct.hpp"
 #include "koda/module.hpp"
+#include "koda/userdata.hpp"
 
 #include "aliasing.hpp"
 
@@ -105,6 +106,8 @@ StrView ValueTypeName(const Value& v)
                     }
                     case ObjectType::Module:
                         return "module";
+                    case ObjectType::UserData:
+                        return obj->As<UserData>().GetTypeName();
                     default:
                         return "object";
                 }
@@ -212,6 +215,14 @@ Str FormatValue(const Value& v)
                         return fmt::format(
                             "<module {}>", obj->As<Module>().GetName()
                         );
+                    case ObjectType::UserData:
+                    {
+                        const auto& ud = obj->As<UserData>();
+                        return fmt::format(
+                            "<{} {}>", ud.GetTypeName(),
+                            fmt::ptr(ud.GetRawPtr().get())
+                        );
+                    }
                     default:
                         return fmt::format("object@{}", fmt::ptr(obj.get()));
                 }

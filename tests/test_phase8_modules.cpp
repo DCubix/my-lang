@@ -1,4 +1,5 @@
 #include "test_harness.hpp"
+#include "koda/native_binder.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -305,4 +306,80 @@ TEST_CASE("phase8: module import error cases")
         CHECK(out.result == InterpretResult::RuntimeError);
         CHECK(out.HasDiagnosticContaining("Failed to compile module"));
     }
+}
+
+TEST_CASE("phase8: ModuleBuilder and BindNative template marshalling")
+{
+    SourceFile source(
+        "<test>",
+        "import \"demo\"\n"
+        "print(demo.VERSION)\n"
+        "print(demo.zero())\n"
+        "print(demo.add(3, 4))\n"
+        "print(demo.greet(\"koda\"))\n"
+        "print(demo.noop())\n"
+        "print(demo.safeDiv(10, 2))\n"
+    );
+    DiagnosticEngine diagnostics{};
+    Lexer lexer(source, diagnostics);
+    auto tokens = lexer.Tokenize();
+    Compiler compiler(diagnostics);
+    auto script = compiler.Compile(tokens, false);
+    CHECK(script != nullptr);
+
+    VM vm(diagnostics);
+    vm.RegisterModule("demo")
+        .Const("VERSION", MakeObject<String>("1.0"))
+        .Fn("zero", []() -> i64 { return 42; })
+        .Fn("add", [](f64 a, f64 b) -> f64 { return a + b; })
+        .Fn("greet", [](Str s) -> Str { return "hi " + s; })
+        .Fn("noop", []() {})
+        .Fn("safeDiv", [](f64 a, f64 b) -> std::expected<f64, Str> {
+            if (b == 0)
+                return std::unexpected(Str("div by zero"));
+            return a / b;
+        });
+
+    int pipeFd[2];
+    CHECK(pipe(pipeFd) == 0);
+    std::fflush(stdout);
+    int savedStdout = dup(STDOUT_FILENO);
+    dup2(pipeFd[1], STDOUT_FILENO);
+    close(pipeFd[1]);
+
+    auto res = vm.Interpret(script);
+
+    std::fflush(stdout);
+    dup2(savedStdout, STDOUT_FILENO);
+    close(savedStdout);
+
+    Str output;
+    char buf[4096];
+    ssize_t n = 0;
+    while ((n = read(pipeFd[0], buf, sizeof(buf))) > 0)
+        output.append(buf, static_cast<usize>(n));
+    close(pipeFd[0]);
+
+    CHECK(res == InterpretResult::Ok);
+    CHECK_EQ(output, Str("1.0\n42\n7\nhi koda\nnil\n5\n"));
+
+    // Verify expected<T, Str> error propagation + type/arity checks
+    SourceFile errSrc("<test>", "import \"demo\"\ndemo.safeDiv(1, 0)\n");
+    DiagnosticEngine errDiag{};
+    Lexer errLex(errSrc, errDiag);
+    Compiler errComp(errDiag);
+    auto errScript = errComp.Compile(errLex.Tokenize(), false);
+    VM errVm(errDiag);
+    errVm.RegisterModule("demo").Fn(
+        "safeDiv",
+        [](f64 a, f64 b) -> std::expected<f64, Str>
+        {
+            if (b == 0)
+                return std::unexpected(Str("div by zero"));
+            return a / b;
+        }
+    );
+    CHECK(errVm.Interpret(errScript) == InterpretResult::RuntimeError);
+    CHECK(!errDiag.Diagnostics().empty());
+    CHECK(errDiag.Diagnostics()[0].message.find("div by zero") != Str::npos);
 }

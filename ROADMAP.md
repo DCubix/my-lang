@@ -171,7 +171,7 @@ fn inc(c) {
 
 ---
 
-## Phase 8: Error Reporting, Modules & Standard Library
+## Phase 8: Error Reporting, Modules & Standard Library (Done)
 
 ### Microtask 8.1: Full Call-Stack Traces
 - [x] **Print multi-frame stack traces in `VM::RuntimeError`:** Walk `m_frames` from top to bottom, printing each function name and `Chunk::GetSpan(ip)` source line — *Why:* Without exceptions (C-style error handling), clear multi-frame stack traces are essential to pinpoint which caller passed bad data into a helper.
@@ -181,9 +181,9 @@ fn inc(c) {
 - [x] **Compile and execute `import` statements:** Run imported files in isolated module scopes/frames and bind exported symbols into the importer — *Why:* Prevents top-level names from one file from silently colliding with another file's globals.
 
 ### Microtask 8.3: Standard Library Modules
-- [ ] **`math` module:** `sin`, `cos`, `sqrt`, `floor`, `ceil`, `round`, `abs`, `random`, `pi` — *Why:* Exposes `<cmath>` and `<random>` cleanly via native functions.
-- [ ] **`io` module:** `readFile`, `writeFile`, `readLine` — *Why:* Lets scripts process files and interactive input.
-- [ ] **`sys` module:** `args`, `env`, `exit`, `clock` — *Why:* Connects scripts to CLI arguments and environment variables.
+- [x] **`math` & `random` modules:** `sin`, `cos`, `sqrt`, `floor`, `ceil`, `round`, `abs`, `pow`, `PI`, `E`, plus `random` (`random`, `randint`, `uniform`, `shuffle`, `choice`) — *Why:* Exposes `<cmath>` and `<random>` cleanly via `ModuleBuilder` + `BindNative`.
+- [x] **`io` module & `UserData`:** RC-managed `UserData` handles with `open`, `read_string`, `read_bytes`, `read_line`, `write_string`, `write_bytes`, `close`, `is_open` — *Why:* Lets scripts process text/binary files with automatic RAII handle cleanup.
+- [x] **`sys` module:** `args`, `env`, `exit` — *Why:* Connects scripts to CLI arguments and environment variables.
 
 - **Runnable Milestone:** Multi-file projects with full stack traces, file I/O, and standard library modules.
 

@@ -12,51 +12,15 @@
 #include "koda/value.hpp"
 #include "koda/compiler.hpp"
 #include "koda/lexer.hpp"
+#include "koda/native_binder.hpp"
+#include "koda/stdlib.hpp"
 
 VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
 {
     m_mainModule = std::make_shared<Module>("<main>", "");
 
-    DefineNative("print", std::nullopt, builtin::Print);
-    DefineNative("clock", 0, builtin::Clock);
-    DefineNative("len", 1, builtin::Len);
-    DefineNative("type", 1, builtin::Type);
-
-    // lists
-    DefineNative("as_map", 1, builtin::ListAsMap);
-    DefineNative("push", std::nullopt, builtin::ListPush);
-    DefineNative("pop", 1, builtin::ListPop);
-    DefineNative("insert", 3, builtin::ListInsert);
-    DefineNative("sort", 1, builtin::ListSort);
-    DefineNative("reverse", 1, builtin::ListReverse);
-    DefineNative("flatten", 1, builtin::ListFlatten);
-    DefineNative("map", 2, builtin::ListMap);
-    DefineNative("where", 2, builtin::ListWhere);
-    DefineNative("reduce", 3, builtin::ListReduce);
-    DefineNative("any", 2, builtin::ListAny);
-    DefineNative("all", 2, builtin::ListAll);
-    DefineNative("unique", 1, builtin::ListUnique);
-    DefineNative("zip", 2, builtin::ListZip);
-
-    // maps
-    DefineNative("as_list", 1, builtin::MapAsList);
-    DefineNative("has", 2, builtin::MapHas);
-    DefineNative("keys", 1, builtin::MapKeys);
-    DefineNative("values", 1, builtin::MapValues);
-
-    // strings
-    DefineNative("trim", 1, builtin::StrTrim);
-    DefineNative("join", 2, builtin::StrJoin);
-    DefineNative("split", 2, builtin::StrSplit);
-    DefineNative("contains", 2, builtin::StrContains);
-    DefineNative("replace", 3, builtin::StrReplace);
-    DefineNative("lower", 1, builtin::StrLower);
-    DefineNative("upper", 1, builtin::StrUpper);
-
-    // overloads
-    DefineNative("find", 2, builtin::Find);
-    DefineNative("remove", 2, builtin::Remove);
-    DefineNative("slice", 3, builtin::Slice);
+    RegisterCore();
+    stdlib::RegisterAll(*this);
 }
 
 void VM::Push(Value value) { m_stack.push_back(std::move(value)); }
@@ -967,12 +931,6 @@ InterpretResult VM::Run(usize baseFrameCount)
     return InterpretResult::Ok;
 }
 
-void VM::DefineNative(Str name, Opt<u8> arity, NativeCallback callback)
-{
-    m_globals[std::move(name)] =
-        MakeObject<NativeFunction>(name, std::move(callback), arity);
-}
-
 std::shared_ptr<Upvalue> VM::CaptureUpvalue(usize stackIndex)
 {
     for (auto& upvalue : m_openUpvalues)
@@ -1082,6 +1040,16 @@ FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
         "Attempted to call something that's not callable" });
 }
 
+ModuleBuilder VM::RegisterModule(Str name)
+{
+    if (name.empty())
+        return ModuleBuilder(m_globals);
+
+    auto mod = std::make_shared<Module>(name, "");
+    m_modules[name] = mod;
+    return ModuleBuilder(mod->GetGlobals());
+}
+
 Value* VM::GetGlobal(StrView name)
 {
     auto& globs = CurrentModule()->GetGlobals();
@@ -1110,4 +1078,49 @@ Str VM::ResolveModulePath(StrView specifier) const
     if (!joined.has_extension())
         joined += ".koda";
     return std::filesystem::weakly_canonical(joined).string();
+}
+
+void VM::RegisterCore()
+{
+    RegisterModule("") // empty = global builtins
+        .RawFn("print", std::nullopt, builtin::Print)
+        .RawFn("clock", 0, builtin::Clock)
+        .RawFn("len", 1, builtin::Len)
+        .RawFn("type", 1, builtin::Type)
+
+        // lists
+        .RawFn("as_map", 1, builtin::ListAsMap)
+        .RawFn("push", std::nullopt, builtin::ListPush)
+        .RawFn("pop", 1, builtin::ListPop)
+        .RawFn("insert", 3, builtin::ListInsert)
+        .RawFn("sort", 1, builtin::ListSort)
+        .RawFn("reverse", 1, builtin::ListReverse)
+        .RawFn("flatten", 1, builtin::ListFlatten)
+        .RawFn("map", 2, builtin::ListMap)
+        .RawFn("where", 2, builtin::ListWhere)
+        .RawFn("reduce", 3, builtin::ListReduce)
+        .RawFn("any", 2, builtin::ListAny)
+        .RawFn("all", 2, builtin::ListAll)
+        .RawFn("unique", 1, builtin::ListUnique)
+        .RawFn("zip", 2, builtin::ListZip)
+
+        // maps
+        .RawFn("as_list", 1, builtin::MapAsList)
+        .RawFn("has", 2, builtin::MapHas)
+        .RawFn("keys", 1, builtin::MapKeys)
+        .RawFn("values", 1, builtin::MapValues)
+
+        // strings
+        .RawFn("trim", 1, builtin::StrTrim)
+        .RawFn("join", 2, builtin::StrJoin)
+        .RawFn("split", 2, builtin::StrSplit)
+        .RawFn("contains", 2, builtin::StrContains)
+        .RawFn("replace", 3, builtin::StrReplace)
+        .RawFn("lower", 1, builtin::StrLower)
+        .RawFn("upper", 1, builtin::StrUpper)
+
+        // overloads
+        .RawFn("find", 2, builtin::Find)
+        .RawFn("remove", 2, builtin::Remove)
+        .RawFn("slice", 3, builtin::Slice);
 }

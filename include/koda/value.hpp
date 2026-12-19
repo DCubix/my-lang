@@ -81,6 +81,10 @@ inline bool IsModule(const Value& v)
 {
     return IsObjectType(v, ObjectType::Module);
 }
+inline bool IsUserData(const Value& v)
+{
+    return IsObjectType(v, ObjectType::UserData);
+}
 
 const Str& AsString(const Value& v);
 const Vec<Value>& AsList(const Value& v);
