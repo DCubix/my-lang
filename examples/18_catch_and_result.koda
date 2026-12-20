@@ -4,10 +4,8 @@ import "fs"
 
 // Catching a fallible stdlib call without halting the script
 const fileRes = catch fs.read_file("/tmp/koda_nonexistent_config.txt")
-let config = "default-config"
-if (fileRes.ok) {
-    config = fileRes.value
-} else {
+const config = fileRes.ok ? fileRes.value : "default-config"
+if (!fileRes.ok) {
     print("Could not load config:", fileRes.error)
 }
 print("Using config:", config)
@@ -16,8 +14,7 @@ print("Using config:", config)
 const inputs = ["10", "oops", "25", "42"]
 const parsed = map(inputs, fn(s) {
     const r = catch int(s)
-    if (r.ok) { return r.value }
-    return 0
+    return r.ok ? r.value : 0
 })
 print("Parsed numbers:", parsed)
 

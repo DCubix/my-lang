@@ -69,6 +69,21 @@ TEST_CASE("phase12: IIFE and statement-level anonymous functions")
     CHECK_EQ(out.output, Str("42\n42\n3\n"));
 }
 
+TEST_CASE("phase12: lambda stack-depth balance with subsequent locals")
+{
+    auto out = test::RunSource(
+        "fn outer() {\n"
+        "    const f = fn(x) => x + 1\n"
+        "    let y = 41\n"
+        "    return f(y)\n"
+        "}\n"
+        "print(outer())\n"
+    );
+
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(out.output, Str("42\n"));
+}
+
 TEST_CASE("phase12: lambda compile and runtime errors")
 {
     auto badBody = test::RunSource("const f = fn(x) 123\n");

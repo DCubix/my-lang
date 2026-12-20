@@ -27,6 +27,28 @@ if (score >= 90) {
 }
 ```
 
+## Ternary Operator (`cond ? a : b`)
+
+The ternary operator is a short-circuiting conditional expression and is right-associative for chaining:
+
+```koda
+fn classify(n) => n < 0 ? "neg" : n == 0 ? "zero" : "pos"
+
+const r = catch int("42")
+const val = r.ok ? r.value : 0
+```
+
+## Recoverable Errors (`catch` & `Result`)
+
+Because Koda has no exceptions, `catch <expr>` evaluates an expression under an error barrier and returns a `Result` struct (`{ ok, value, error }`). User functions can also construct results with `ok(value)` and `err(message)`:
+
+```koda
+import "fs"
+
+const res = catch fs.read_file("config.txt")
+const text = res.ok ? res.value : "default"
+```
+
 ## `match` Expressions
 
 `match` is an **expression** that evaluates its subject once and compares it against comma-separated `pattern => arm` branches. Use `_` as a wildcard fallback.

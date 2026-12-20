@@ -244,7 +244,7 @@ fn inc(c) {
 - [x] **Adopt a recoverable C-style error convention:** Return structured error results (`Result { ok, value, error }` via `ok()`/`err()` and `catch <expr>` error-barrier expressions) without adding exceptions — *Why:* Because Koda has no exceptions, scripts need a clean way to handle missing files or bad input without halting the VM.
 
 ### Microtask 12.3: Ternary Operator & Named Struct Literals
-- [ ] **Implement ternary expressions (`cond ? a : b`):** Wire existing `TokenType::Question` and `TokenType::Colon` into the Pratt parser using the same jump-backpatching pattern as `if`/`else` — *Why:* Compact conditional expressions keep value selection concise inside arguments, return statements, and bindings.
+- [x] **Implement ternary expressions (`cond ? a : b`):** Wire existing `TokenType::Question` and `TokenType::Colon` into the Pratt parser using the same jump-backpatching pattern as `if`/`else` — *Why:* Compact conditional expressions keep value selection concise inside arguments, return statements, and bindings.
 - [ ] **Support named struct literals (`Point { x: 1, y: 2 }`):** Allow initializing struct fields by name with defaults (`nil`) for omitted fields — *Why:* Positional construction (`Point(1, 2)`) becomes error-prone once structs have more than a few fields.
 
 ### Microtask 12.4: Loops, Default Parameters & Destructuring

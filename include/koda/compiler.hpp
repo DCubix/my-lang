@@ -11,6 +11,7 @@ enum class Precedence : u8
 {
     None = 0,
     Assignment,
+    Ternary,
     NullCoalesce,
     Or,
     And,
@@ -100,6 +101,7 @@ public:
     void Dot(bool canAssign);
     void FnExpr(bool canAssign);
     void CatchExpr(bool canAssign);
+    void Ternary(bool canAssign);
 
 private:
     DiagnosticEngine& m_diagnostics;

@@ -208,6 +208,8 @@ static const std::unordered_map<TokenType, ParseRule> kParseRules = {
     { TokenType::Dot, { nullptr, &Compiler::Dot, Precedence::Call } },
     { TokenType::KwFn, { &Compiler::FnExpr, nullptr, Precedence::None } },
     { TokenType::KwCatch, { &Compiler::CatchExpr, nullptr, Precedence::None } },
+    { TokenType::Question,
+      { nullptr, &Compiler::Ternary, Precedence::Ternary } },
 };
 
 static const std::unordered_map<TokenType, Op> kCompundAssignmentOps = {
@@ -2094,7 +2096,6 @@ void Compiler::Dot(bool canAssign)
 void Compiler::FnExpr([[maybe_unused]] bool canAssign)
 {
     CompileFnBody("<anon>");
-    CurrentStackDepth()++;
 }
 
 void Compiler::CatchExpr([[maybe_unused]] bool canAssign)
@@ -2104,5 +2105,23 @@ void Compiler::CatchExpr([[maybe_unused]] bool canAssign)
     ParsePrecedence(Precedence::Or);
     EmitOp(Op::PopCatch, span);
     PatchJump(catchJump);
+}
+
+void Compiler::Ternary([[maybe_unused]] bool canAssign)
+{
+    auto span = Previous().span;
+    auto elseLabel = EmitJump(Op::JumpIfFalse, span);
+
+    Expression();
+
+    auto endLabel = EmitJump(Op::Jump, span);
+    PatchJump(elseLabel);
+
+    Consume(TokenType::Colon, "Expected ':' in ternary expression");
+    if (m_panicMode)
+        return;
+
+    ParsePrecedence(Precedence::Ternary);
+    PatchJump(endLabel);
 }
 } // namespace koda
