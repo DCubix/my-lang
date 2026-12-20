@@ -1,0 +1,36 @@
+// 13: Filesystem & Path Modules (fs, path)
+
+import "fs"
+import "path"
+
+print("=== path ===")
+const sample = path.join("/tmp", "koda_example_13", "notes", "todo.txt")
+print("sep:", path.sep)
+print("joined:", sample)
+print("dirname:", path.dirname(sample))
+print("basename:", path.basename(sample))
+print("stem:", path.stem(sample))
+print("ext:", path.ext(sample))
+print("normalized:", path.normalize("a/b/../c/./file.koda"))
+
+print("\n=== fs ===")
+const root = path.join("/tmp", "koda_example_13")
+const notesDir = path.join(root, "notes")
+fs.mkdir(notesDir)
+
+const todoFile = path.join(notesDir, "todo.txt")
+fs.write_file(todoFile, "1. Build fs module\n2. Build json module\n")
+
+print("exists?", fs.exists(todoFile), "| is_file?", fs.is_file(todoFile), "| is_dir?", fs.is_dir(notesDir))
+print("contents:\n" + fs.read_file(todoFile))
+
+const backup = path.join(notesDir, "todo.bak")
+fs.copy(todoFile, backup)
+const renamed = path.join(notesDir, "archive.txt")
+fs.rename(backup, renamed)
+
+print("entries:", fs.list_dir(notesDir))
+print("cwd:", fs.current_dir())
+
+const removed = fs.remove_all(root)
+print("cleaned up entries:", removed, "| exists?", fs.exists(root))

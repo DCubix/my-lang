@@ -5,10 +5,13 @@
 #include <random>
 #include <fstream>
 #include <limits>
+#include <filesystem>
 
 #include <fmt/format.h>
 
 #include "koda/native_binder.hpp"
+
+namespace fs = std::filesystem;
 
 namespace koda
 {
@@ -280,5 +283,182 @@ void stdlib::RegisterAll(VM& vm)
             [](FileHandle* fh, Vec<u8> data) { return IOWriteBytes(fh, data); })
         .Fn("close", [](FileHandle* fh) { return IOClose(fh); })
         .Fn("is_open", [](FileHandle* fh) { return IOIsOpen(fh); });
+
+    // fs module
+    vm.RegisterModule("fs")
+        .Fn("exists",
+            [](Str path)
+            {
+                std::error_code ec;
+                bool exists = fs::exists(path, ec);
+                if (ec)
+                    return false;
+                return exists;
+            })
+        .Fn("is_file",
+            [](Str path)
+            {
+                std::error_code ec;
+                bool isFile = fs::is_regular_file(path, ec);
+                if (ec)
+                    return false;
+                return isFile;
+            })
+        .Fn("is_dir",
+            [](Str path)
+            {
+                std::error_code ec;
+                bool isDir = fs::is_directory(path, ec);
+                if (ec)
+                    return false;
+                return isDir;
+            })
+        .Fn("list_dir",
+            [](Str path) -> std::expected<Vec<Str>, Str>
+            {
+                std::error_code ec;
+                auto dir = fs::directory_iterator(path, ec);
+                if (ec)
+                    return std::unexpected{ ec.message() };
+
+                Vec<Str> entries;
+                for (auto& it : dir)
+                    entries.push_back(it.path().filename().string());
+                std::sort(entries.begin(), entries.end());
+                return entries;
+            })
+        .Fn("mkdir",
+            [](Str path) -> std::expected<bool, Str>
+            {
+                std::error_code ec;
+                bool created = fs::create_directories(path, ec);
+                if (ec)
+                    return std::unexpected{ ec.message() };
+                return created;
+            })
+        .Fn("remove",
+            [](Str path) -> std::expected<bool, Str>
+            {
+                std::error_code ec;
+                bool removed = fs::remove(path, ec);
+                if (ec)
+                    return std::unexpected{ ec.message() };
+                return removed;
+            })
+        .Fn("remove_all",
+            [](Str path) -> std::expected<i64, Str>
+            {
+                std::error_code ec;
+                i64 removed = static_cast<i64>(fs::remove_all(path, ec));
+                if (ec)
+                    return std::unexpected{ ec.message() };
+                return removed;
+            })
+        .Fn("copy",
+            [](Str from, Str to) -> std::expected<void, Str>
+            {
+                std::error_code ec;
+                fs::copy(
+                    from, to,
+                    fs::copy_options::overwrite_existing |
+                        fs::copy_options::recursive,
+                    ec
+                );
+                if (ec)
+                    return std::unexpected{ ec.message() };
+                return {};
+            })
+        .Fn("rename",
+            [](Str from, Str to) -> std::expected<void, Str>
+            {
+                std::error_code ec;
+                fs::rename(from, to, ec);
+                if (ec)
+                    return std::unexpected{ ec.message() };
+                return {};
+            })
+        .Fn("current_dir",
+            []() -> std::expected<Str, Str>
+            {
+                std::error_code ec;
+                auto path = fs::current_path(ec);
+                if (ec)
+                    return std::unexpected{ ec.message() };
+                return path.string();
+            })
+        .Fn("read_file",
+            [](Str path) -> std::expected<Str, Str>
+            {
+                std::error_code ec;
+                auto fileSize = fs::file_size(path, ec);
+                if (ec)
+                    return std::unexpected{ ec.message() };
+
+                std::ifstream file(path, std::ios::binary);
+                if (!file.is_open())
+                    return std::unexpected{ "Failed to open file" };
+
+                std::string contents(fileSize, '\0');
+                file.read(contents.data(), fileSize);
+                if (!file)
+                    return std::unexpected{ "Failed to read file" };
+                file.close();
+
+                return contents;
+            })
+        .Fn("write_file",
+            [](Str path, Str data) -> std::expected<void, Str>
+            {
+                std::ofstream file(path, std::ios::binary);
+                if (!file.is_open())
+                    return std::unexpected{ "Failed to open file" };
+                file.write(data.data(), data.size());
+                if (!file)
+                    return std::unexpected{ "Failed to write file" };
+                file.close();
+                return {};
+            });
+
+    // path module
+    vm.RegisterModule("path")
+        .Const("sep", MakeObject<String>(Str(1, fs::path::preferred_separator)))
+        .RawFn(
+            "join", std::nullopt,
+            [](NativeContext& ctx) -> FunctionResult
+            {
+                if (ctx.GetArgCount() < 2)
+                    return std::unexpected{
+                        "join() expects at least two arguments"
+                    };
+                fs::path path;
+                for (usize i = 0; i < ctx.GetArgCount(); ++i)
+                {
+                    auto arg = ctx.CheckString(i);
+                    if (!arg)
+                        return std::unexpected{ arg.error() };
+                    path /= *arg;
+                }
+                return MakeObject<String>(path.string());
+            }
+        )
+        .Fn("dirname", [](Str path) -> Str
+            { return fs::path(path).parent_path().string(); })
+        .Fn("basename",
+            [](Str path) -> Str { return fs::path(path).filename().string(); })
+        .Fn("ext",
+            [](Str path) -> Str { return fs::path(path).extension().string(); })
+        .Fn("stem",
+            [](Str path) -> Str { return fs::path(path).stem().string(); })
+        .Fn("normalize", [](Str path) -> Str
+            { return fs::path(path).lexically_normal().string(); })
+        .Fn("abs",
+            [](Str path) -> std::expected<Str, Str>
+            {
+                std::error_code ec;
+                auto absolutePath = fs::absolute(path, ec);
+                if (ec)
+                    return std::unexpected{ ec.message() };
+                return absolutePath.string();
+            });
 }
 } // namespace koda

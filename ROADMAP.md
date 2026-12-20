@@ -220,7 +220,7 @@ fn inc(c) {
 ## Phase 11: Extended Standard Library — Complexity: Low–Medium (2.5/5)
 
 ### Microtask 11.1: `fs` & `path` Modules
-- [ ] **Expose filesystem & path utilities via C++23 `<filesystem>`:** Add `fs` (`exists`, `is_file`, `is_dir`, `list_dir`, `mkdir`, `remove`, `copy`, `rename`, `read_file`, `write_file`) and `path` (`join`, `dirname`, `basename`, `ext`, `abs`) — *Why:* Covers 90% of file-automation scripting tasks with zero third-party C++ dependencies.
+- [x] **Expose filesystem & path utilities via C++23 `<filesystem>`:** Add `fs` (`exists`, `is_file`, `is_dir`, `list_dir`, `mkdir`, `remove`, `copy`, `rename`, `read_file`, `write_file`) and `path` (`join`, `dirname`, `basename`, `ext`, `abs`) — *Why:* Covers 90% of file-automation scripting tasks with zero third-party C++ dependencies.
 
 ### Microtask 11.2: `json` Module
 - [ ] **Implement `json.parse(str)` and `json.stringify(val)`:** Parse JSON text into `Map`, `List`, `String`, `f64`, `bool`, and `nil`, and serialize Koda values back to JSON (with cycle detection) — *Why:* JSON is the universal interchange format for configs, APIs, and CLI tooling.
