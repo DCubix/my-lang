@@ -1,0 +1,157 @@
+# Standard Library
+
+Koda ships with six built-in standard library modules implemented in C++23. Import any of them with `import "<name>"`.
+
+---
+
+## `math`
+
+```koda
+import "math"
+```
+
+### Constants
+
+| Constant | Value |
+| :--- | :--- |
+| `math.pi` | $\pi \approx 3.141592653589793$ |
+| `math.e` | $e \approx 2.718281828459045$ |
+| `math.nan` | IEEE-754 quiet `NaN` |
+| `math.inf` | IEEE-754 positive infinity |
+
+### Functions
+
+| Category | Functions |
+| :--- | :--- |
+| **Trigonometric** | `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)` |
+| **Hyperbolic** | `sinh(x)`, `cosh(x)`, `tanh(x)`, `asinh(x)`, `acosh(x)`, `atanh(x)` |
+| **Powers & Roots** | `sqrt(x)`, `cbrt(x)`, `pow(x, y)`, `hypot(x, y)` |
+| **Exponential & Log** | `exp(x)`, `expm1(x)`, `log(x)`, `log10(x)`, `log2(x)`, `log1p(x)` |
+| **Rounding & Remainder** | `abs(x)`, `ceil(x)`, `floor(x)`, `round(x)`, `trunc(x)`, `fmod(x, y)`, `remainder(x, y)` |
+| **Classification** | `is_nan(x)`, `is_inf(x)`, `is_finite(x)` |
+
+---
+
+## `random`
+
+```koda
+import "random"
+```
+
+| Function | Description |
+| :--- | :--- |
+| `random.random()` | Returns a random float in $[0.0, 1.0)$. |
+| `random.randint(a, b)` | Returns a random integer in $[a, b]$ (inclusive). Errors if `a > b`. |
+| `random.uniform(a, b)` | Returns a random float in $[a, b)$. Errors if `a > b`. |
+| `random.shuffle(list)` | Shuffles `list` in place. Returns `nil`. |
+| `random.choice(list)` | Returns a random element from `list`. Errors if `list` is empty. |
+
+---
+
+## `sys`
+
+```koda
+import "sys"
+```
+
+| Function | Description |
+| :--- | :--- |
+| `sys.args()` | Returns a list of CLI argument strings passed to the VM. |
+| `sys.env(name)` | Returns the value of environment variable `name`, or `nil` if unset. |
+| `sys.exit(code)` | Terminates the process immediately with integer exit status `code`. |
+
+---
+
+## `io`
+
+```koda
+import "io"
+```
+
+The `io` module manages file and standard stream handles as RC-managed `UserData` (`"File"`).
+
+### Standard Stream Constants
+
+| Constant | Description |
+| :--- | :--- |
+| `io.stdin` | Standard input stream (readable, cannot be closed). |
+| `io.stdout` | Standard output stream (writable, cannot be closed). |
+| `io.stderr` | Standard error stream (writable, cannot be closed). |
+
+### Functions
+
+| Function | Description |
+| :--- | :--- |
+| `io.open(path, mode)` | Opens a file and returns a `File` handle. Supported modes: `"r"`, `"w"`, `"a"`, `"r+"`, `"w+"`, `"a+"`, and binary variants `"rb"`, `"wb"`, `"ab"`, `"r+b"`, `"w+b"`, `"a+b"`. |
+| `io.read_string(file)` | Reads all remaining contents of `file` as a string. |
+| `io.read_line(file)` | Reads a single line from `file` (stripping the newline), or returns `nil` at EOF. |
+| `io.read_bytes(file, size)` | Reads exactly `size` bytes and returns them as a list of numbers (`0..255`). |
+| `io.write_string(file, data)` | Writes string `data` to `file`. |
+| `io.write_bytes(file, bytes)` | Writes a list of byte values (`0..255`) to `file`. |
+| `io.close(file)` | Closes an opened file handle. |
+| `io.is_open(file)` | Returns `true` if `file` is still open. |
+
+```koda
+import "io"
+
+let f = io.open("/tmp/hello.txt", "w")
+io.write_string(f, "Hello from Koda!\n")
+io.close(f)
+
+let r = io.open("/tmp/hello.txt", "r")
+print(io.read_line(r))
+io.close(r)
+```
+
+---
+
+## `fs`
+
+```koda
+import "fs"
+```
+
+High-level filesystem helpers backed by C++23 `<filesystem>`:
+
+| Function | Description |
+| :--- | :--- |
+| `fs.exists(path)` | Returns `true` if `path` exists. |
+| `fs.is_file(path)` | Returns `true` if `path` is a regular file. |
+| `fs.is_dir(path)` | Returns `true` if `path` is a directory. |
+| `fs.list_dir(path)` | Returns a sorted list of entry filenames inside directory `path`. |
+| `fs.mkdir(path)` | Recursively creates directories (`create_directories`). Returns `true` if newly created. |
+| `fs.remove(path)` | Removes a single file or empty directory. Returns `true` if removed. |
+| `fs.remove_all(path)` | Recursively removes a file or directory tree. Returns the number of entries removed. |
+| `fs.copy(from, to)` | Copies a file or directory recursively (overwriting existing files). |
+| `fs.rename(from, to)` | Moves or renames a file or directory. |
+| `fs.current_dir()` | Returns the current working directory path string. |
+| `fs.read_file(path)` | Reads an entire file into a string in one call. |
+| `fs.write_file(path, data)` | Writes string `data` to a file (creating or truncating it). |
+
+---
+
+## `path`
+
+```koda
+import "path"
+```
+
+Cross-platform path manipulation backed by `std::filesystem::path`:
+
+### Constants
+
+| Constant | Description |
+| :--- | :--- |
+| `path.sep` | Platform preferred path separator (`"/"` on POSIX, `"\\"` on Windows). |
+
+### Functions
+
+| Function | Description |
+| :--- | :--- |
+| `path.join(parts...)` | Joins two or more path segments using the platform separator. |
+| `path.dirname(p)` | Returns the parent directory path. |
+| `path.basename(p)` | Returns the filename component (including extension). |
+| `path.stem(p)` | Returns the filename without its final extension. |
+| `path.ext(p)` | Returns the file extension (including the leading dot, e.g. `".koda"`). |
+| `path.normalize(p)` | Lexically normalizes `.` and `..` segments. |
+| `path.abs(p)` | Resolves `p` to an absolute path. |

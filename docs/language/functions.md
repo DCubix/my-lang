@@ -1,0 +1,85 @@
+# Functions & Closures
+
+## Declaring Functions
+
+Define functions with the `fn` keyword. Functions without an explicit `return` statement implicitly return `nil`.
+
+```koda
+fn add(a, b) {
+    return a + b
+}
+
+fn greet(name) {
+    if (!name) {
+        return "Hello, world!"
+    }
+    return "Hello, {name}!"
+}
+
+print(add(3, 4))      // 7
+print(greet("Koda"))  // Hello, Koda!
+```
+
+Calling a function with the wrong number of arguments raises a runtime error with a full call-stack trace.
+
+## Recursion
+
+Functions can call themselves recursively up to the VM's call-frame limit (`256` frames):
+
+```koda
+fn fib(n) {
+    if (n <= 1) {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+print(fib(10)) // 55
+```
+
+## First-Class Functions
+
+Functions (both Koda `fn` declarations and native C++ builtins) are first-class values. You can store them in variables, pass them as arguments, and return them from other functions:
+
+```koda
+fn applyTwice(f, x) {
+    return f(f(x))
+}
+
+fn inc(n) {
+    return n + 1
+}
+
+print(applyTwice(inc, 10)) // 12
+```
+
+Higher-order builtins like `map`, `where`, `reduce`, `any`, and `all` accept Koda functions, native functions, and even struct constructors:
+
+```koda
+fn square(x) { return x * x }
+print(map([1, 2, 3, 4], square)) // [1, 4, 9, 16]
+```
+
+## Closures & Upvalues
+
+Inner functions capture variables from enclosing lexical scopes **by reference** via upvalues. When an enclosing scope exits, captured variables are automatically hoisted to the heap so the closure can continue reading and mutating them safely.
+
+```koda
+fn makeCounter(start) {
+    let count = start
+    fn next() {
+        count += 1
+        return count
+    }
+    return next
+}
+
+let c1 = makeCounter(0)
+let c2 = makeCounter(100)
+
+print(c1()) // 1
+print(c1()) // 2
+print(c2()) // 101
+```
+
+If two closures capture the same local variable, they share the same underlying upvalue and observe each other's mutations.

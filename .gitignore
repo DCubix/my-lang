@@ -2,6 +2,7 @@
 build/
 .xmake/
 compile_commands.json
+site/
 
 # IDE / Editor
 .vscode/

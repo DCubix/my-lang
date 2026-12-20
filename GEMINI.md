@@ -18,6 +18,7 @@
 - **After every check, review, and verification step:**
   - Write automated tests in `tests/` covering the newly verified behavior and edge cases (both positive cases and expected compile/runtime error cases), and run the test suite (`xmake test`) to confirm all tests pass.
   - Add or update a runnable example script in `examples/` demonstrating the newly implemented feature, and run it with `xmake run -w . koda <file>` to confirm it executes cleanly.
+  - **Constantly update the docs in `docs/`** (and `mkdocs.yml` navigation if adding new pages) to document any new language features, builtins, standard library modules, CLI flags, or embedding APIs as the language develops.
 
 ---
 

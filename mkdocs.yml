@@ -1,0 +1,72 @@
+site_name: Koda
+site_description: A lightweight, dynamically typed scripting and embedding language implemented in C++23.
+docs_dir: docs
+
+theme:
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.instant
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - footnotes
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Getting Started: getting-started.md
+  - Language Guide:
+      - Basics & Operators: language/basics.md
+      - Control Flow: language/control-flow.md
+      - Functions & Closures: language/functions.md
+      - Collections: language/collections.md
+      - Structs: language/structs.md
+      - Modules: language/modules.md
+  - Reference:
+      - Built-in Functions: reference/builtins.md
+      - Standard Library: reference/stdlib.md
+  - Embedding:
+      - C++ Embedding API: embedding/cpp-api.md
+      - Sandboxing: embedding/sandboxing.md
+  - Architecture: architecture.md

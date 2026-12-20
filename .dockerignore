@@ -1,0 +1,9 @@
+.git/
+.xmake/
+.vscode/
+build/
+site/
+src/
+include/
+tests/
+examples/
