@@ -1,6 +1,7 @@
 #include "koda/stdlib.hpp"
 
 #include <cmath>
+#include <iostream>
 #include <numbers>
 #include <random>
 #include <fstream>
@@ -23,9 +24,22 @@ auto Wrap(R (*fn)(Args...))
 
 struct FileHandle
 {
-    std::fstream stream;
+    std::fstream owned{};
+    std::istream* externalIn{ nullptr };
+    std::ostream* externalOut{ nullptr };
     Str path;
+    bool isStdStream{ false };
     bool closed{ false };
+
+    std::istream* In()
+    {
+        return externalIn ? externalIn : (isStdStream ? nullptr : &owned);
+    }
+
+    std::ostream* Out()
+    {
+        return externalOut ? externalOut : (isStdStream ? nullptr : &owned);
+    }
 };
 
 static const std::unordered_map<Str, std::ios::openmode> kOpenModes{
@@ -56,8 +70,8 @@ static std::expected<SP<UserData>, Str> IOOpenFile(Str path, Str mode)
 
     FileHandle fh;
     fh.path = path;
-    fh.stream.open(path.c_str(), it->second);
-    if (!fh.stream.is_open())
+    fh.owned.open(path.c_str(), it->second);
+    if (!fh.owned.is_open())
     {
         return std::unexpected{ fmt::format("Failed to open file '{}'", path) };
     }
@@ -67,12 +81,15 @@ static std::expected<SP<UserData>, Str> IOOpenFile(Str path, Str mode)
 
 static std::expected<Str, Str> IOReadToString(FileHandle* fh)
 {
+    if (fh->In() == nullptr)
+        return std::unexpected{ "Stream is not readable" };
+
     if (fh->closed)
     {
         return std::unexpected{ "File is closed" };
     }
 
-    Str content{ std::istreambuf_iterator<char>(fh->stream),
+    Str content{ std::istreambuf_iterator<char>(*fh->In()),
                  std::istreambuf_iterator<char>() };
 
     return content;
@@ -80,6 +97,9 @@ static std::expected<Str, Str> IOReadToString(FileHandle* fh)
 
 static std::expected<Vec<u8>, Str> IOReadBytes(FileHandle* fh, i64 size)
 {
+    if (fh->In() == nullptr)
+        return std::unexpected{ "Stream is not readable" };
+
     if (fh->closed)
     {
         return std::unexpected{ "File is closed" };
@@ -95,41 +115,46 @@ static std::expected<Vec<u8>, Str> IOReadBytes(FileHandle* fh, i64 size)
         return Vec<u8>{};
     }
 
-    // check bounds
-    auto current_pos = fh->stream.tellg();
-    fh->stream.seekg(0, std::ios::end);
-    auto end_pos = fh->stream.tellg();
-    fh->stream.seekg(current_pos, std::ios::beg);
-    if (end_pos - current_pos < size)
+    Vec<u8> buffer;
+    buffer.resize(size);
+    fh->In()->read(reinterpret_cast<char*>(buffer.data()), size);
+    if (fh->In()->gcount() != size)
     {
         return std::unexpected{ "Not enough bytes to read" };
     }
-
-    Vec<u8> buffer;
-    buffer.resize(size);
-    fh->stream.read(reinterpret_cast<char*>(buffer.data()), size);
     return buffer;
 }
 
-static std::expected<Str, Str> IOReadLine(FileHandle* fh)
+static std::expected<Value, Str> IOReadLine(FileHandle* fh)
 {
+    if (fh->In() == nullptr)
+        return std::unexpected{ "Stream is not readable" };
+
     if (fh->closed)
     {
         return std::unexpected{ "File is closed" };
     }
 
+    auto in = fh->In();
+    if (in->bad())
+        return std::unexpected{ "Stream has an error" };
+
     Str line;
-    std::getline(fh->stream, line);
-    return line;
+    if (!std::getline(*in, line))
+        return std::monostate{};
+    return MakeObject<String>(std::move(line));
 }
 
 static std::expected<void, Str> IOClose(FileHandle* fh)
 {
+    if (fh->isStdStream)
+        return std::unexpected{ "Cannot close standard streams" };
+
     if (fh->closed)
     {
         return std::unexpected{ "File is closed" };
     }
-    fh->stream.close();
+    fh->owned.close();
     fh->closed = true;
     return {};
 }
@@ -138,21 +163,27 @@ static std::expected<bool, Str> IOIsOpen(FileHandle* fh) { return !fh->closed; }
 
 static std::expected<void, Str> IOWriteString(FileHandle* fh, Str data)
 {
+    if (fh->Out() == nullptr)
+        return std::unexpected{ "Stream is not writable" };
+
     if (fh->closed)
     {
         return std::unexpected{ "File is closed" };
     }
-    fh->stream << data;
+    *fh->Out() << data;
     return {};
 }
 
 static std::expected<void, Str> IOWriteBytes(FileHandle* fh, Vec<u8> data)
 {
+    if (fh->Out() == nullptr)
+        return std::unexpected{ "Stream is not writable" };
+
     if (fh->closed)
     {
         return std::unexpected{ "File is closed" };
     }
-    fh->stream.write(reinterpret_cast<const char*>(data.data()), data.size());
+    fh->Out()->write(reinterpret_cast<const char*>(data.data()), data.size());
     return {};
 }
 
@@ -272,6 +303,27 @@ void stdlib::RegisterAll(VM& vm)
 
     // io module
     vm.RegisterModule("io")
+        .Const(
+            "stdin", UserData::Make<FileHandle>(
+                         "File", FileHandle{ .externalIn = &std::cin,
+                                             .path = "stdin",
+                                             .isStdStream = true }
+                     )
+        )
+        .Const(
+            "stdout", UserData::Make<FileHandle>(
+                          "File", FileHandle{ .externalOut = &std::cout,
+                                              .path = "stdout",
+                                              .isStdStream = true }
+                      )
+        )
+        .Const(
+            "stderr", UserData::Make<FileHandle>(
+                          "File", FileHandle{ .externalOut = &std::cerr,
+                                              .path = "stderr",
+                                              .isStdStream = true }
+                      )
+        )
         .Fn("open", [](Str path, Str mode) { return IOOpenFile(path, mode); })
         .Fn("read_string", [](FileHandle* fh) { return IOReadToString(fh); })
         .Fn("read_bytes",

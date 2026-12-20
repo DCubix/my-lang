@@ -8,6 +8,7 @@
 #include <chrono>
 #include <algorithm>
 #include <cctype>
+#include <iostream>
 
 namespace koda
 {
@@ -25,6 +26,24 @@ FunctionResult builtin::Print(NativeContext& ctx)
     out.append("\n");
     ctx.WriteOutput(out);
     return std::monostate{};
+}
+
+FunctionResult builtin::Input(NativeContext& ctx)
+{
+    if (ctx.GetArgCount() > 1)
+    {
+        return std::unexpected(Str{ "input() expects at most one argument" });
+    }
+    if (ctx.GetArgCount() == 1)
+    {
+        const Value& prompt = ctx.GetArg(0);
+        ctx.WriteOutput(FormatValue(prompt));
+    }
+    std::cout << std::flush;
+    Str line;
+    if (!std::getline(std::cin, line))
+        return std::monostate{};
+    return MakeObject<String>(std::move(line));
 }
 
 FunctionResult builtin::Clock([[maybe_unused]] NativeContext& ctx)

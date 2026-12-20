@@ -226,7 +226,7 @@ fn inc(c) {
 - [ ] **Implement `json.parse(str)` and `json.stringify(val)`:** Parse JSON text into `Map`, `List`, `String`, `f64`, `bool`, and `nil`, and serialize Koda values back to JSON (with cycle detection) — *Why:* JSON is the universal interchange format for configs, APIs, and CLI tooling.
 
 ### Microtask 11.3: `os` / `process` & Interactive I/O
-- [ ] **Add `input(prompt)`, `io.stdin`, and `io.stderr`:** Support reading from standard input and writing to standard error — *Why:* Enables interactive CLI scripts and Unix-style stdin/stdout pipelines.
+- [x] **Add `input(prompt)`, `io.stdin`, and `io.stderr`:** Support reading from standard input and writing to standard error — *Why:* Enables interactive CLI scripts and Unix-style stdin/stdout pipelines.
 - [ ] **Add `os` / `process` utilities:** Expose `cwd`, `chdir`, `sleep`, wall-clock `time`, `platform`, and subprocess execution (`run` / `spawn` with exit code and captured stdout/stderr) — *Why:* Lets Koda glue together system tools and shell commands.
 
 - **Runnable Milestone:** Everyday automation scripts using `fs`, `path`, `json`, interactive `stdin`, and subprocesses.

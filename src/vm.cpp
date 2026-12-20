@@ -1221,6 +1221,7 @@ void VM::RegisterCore()
 {
     RegisterModule("") // empty = global builtins
         .RawFn("print", std::nullopt, builtin::Print)
+        .RawFn("input", std::nullopt, builtin::Input)
         .RawFn("clock", 0, builtin::Clock)
         .RawFn("len", 1, builtin::Len)
         .RawFn("type", 1, builtin::Type)

@@ -7,6 +7,7 @@ namespace koda
 namespace builtin
 {
 FunctionResult Print(NativeContext& ctx);
+FunctionResult Input(NativeContext& ctx);
 FunctionResult Clock(NativeContext& ctx);
 FunctionResult Len(NativeContext& ctx);
 FunctionResult Type(NativeContext& ctx);

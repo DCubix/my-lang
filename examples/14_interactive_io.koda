@@ -1,0 +1,11 @@
+// 14: Interactive I/O (input, io.stdin, io.stdout, io.stderr)
+
+import "io"
+
+const name = input("Enter your name: ")
+if (name == nil) {
+    io.write_string(io.stderr, "No input received on stdin.\n")
+} else {
+    io.write_string(io.stdout, "Hello, {name}!\n")
+    io.write_string(io.stderr, "[log] greeted '{name}'\n")
+}
