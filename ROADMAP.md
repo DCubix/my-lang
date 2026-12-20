@@ -227,7 +227,8 @@ fn inc(c) {
 
 ### Microtask 11.3: `os` / `process` & Interactive I/O
 - [x] **Add `input(prompt)`, `io.stdin`, and `io.stderr`:** Support reading from standard input and writing to standard error — *Why:* Enables interactive CLI scripts and Unix-style stdin/stdout pipelines.
-- [ ] **Add `os` / `process` utilities:** Expose `cwd`, `chdir`, `sleep`, wall-clock `time`, `platform`, and subprocess execution (`run` / `spawn` with exit code and captured stdout/stderr) — *Why:* Lets Koda glue together system tools and shell commands.
+- [x] **Add portable `os` utilities:** Expose `cwd`, `chdir`, `sleep`, wall-clock `time`, and `platform` — *Why:* Gives scripts portable working-directory, timing, and platform inspection without OS-specific code.
+- [ ] **Cross-platform subprocess execution (`run` / `spawn`):** Deferred until a clean cross-platform design (POSIX + Windows) is ready.
 
 - **Runnable Milestone:** Everyday automation scripts using `fs`, `path`, `json`, interactive `stdin`, and subprocesses.
 

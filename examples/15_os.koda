@@ -1,0 +1,25 @@
+// 15: OS Module (platform, cwd, chdir, sleep, time)
+
+import "os"
+import "fs"
+import "path"
+
+print("platform:", os.platform)
+print("unix time:", os.time())
+
+const startCwd = os.cwd()
+print("cwd:", startCwd)
+
+const t0 = clock()
+os.sleep(0.05)
+const elapsed = clock() - t0
+print("slept ~50ms:", elapsed >= 0.04)
+
+const tmpDir = path.join("/tmp", "koda_example_15")
+fs.mkdir(tmpDir)
+os.chdir(tmpDir)
+print("changed cwd to:", os.cwd())
+
+os.chdir(startCwd)
+fs.remove_all(tmpDir)
+print("restored cwd:", os.cwd() == startCwd)

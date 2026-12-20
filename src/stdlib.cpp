@@ -9,6 +9,7 @@
 #include <filesystem>
 
 #include <fmt/format.h>
+#include <thread>
 
 #include "koda/native_binder.hpp"
 
@@ -511,6 +512,58 @@ void stdlib::RegisterAll(VM& vm)
                 if (ec)
                     return std::unexpected{ ec.message() };
                 return absolutePath.string();
+            });
+
+    // os module
+    vm.RegisterModule("os")
+#if defined(_WIN32)
+        .Const("platform", MakeObject<String>(Str{ "windows" }))
+#elif defined(__APPLE__)
+        .Const("platform", MakeObject<String>(Str{ "macos" }))
+#elif defined(__linux__)
+        .Const("platform", MakeObject<String>(Str{ "linux" }))
+#elif defined(__ANDROID__)
+        .Const("platform", MakeObject<String>(Str{ "android" }))
+#elif defined(__ios__)
+        .Const("platform", MakeObject<String>(Str{ "ios" }))
+#else
+        .Const("platform", MakeObject<String>(Str{ "unknown" }))
+#endif
+        .Fn("cwd",
+            []() -> std::expected<Str, Str>
+            {
+                std::error_code ec;
+                auto path = fs::current_path(ec);
+                if (ec)
+                    return std::unexpected{ ec.message() };
+                return path.string();
+            })
+        .Fn("chdir",
+            [](Str dir) -> std::expected<void, Str>
+            {
+                std::error_code ec;
+                fs::current_path(dir, ec);
+                if (ec)
+                    return std::unexpected{ ec.message() };
+                return {};
+            })
+        .Fn("sleep",
+            [](f64 sec) -> std::expected<void, Str>
+            {
+                if (!std::isfinite(sec) || sec <= 0.0)
+                    return std::unexpected{
+                        "Sleep duration must be positive finite number"
+                    };
+                std::this_thread::sleep_for(std::chrono::duration<f64>(sec));
+                return {};
+            })
+        .Fn("time",
+            []() -> f64
+            {
+                return std::chrono::duration<f64>(
+                           std::chrono::system_clock::now().time_since_epoch()
+                )
+                    .count();
             });
 }
 } // namespace koda

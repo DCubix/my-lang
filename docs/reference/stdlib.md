@@ -1,6 +1,6 @@
 # Standard Library
 
-Koda ships with six built-in standard library modules implemented in C++23. Import any of them with `import "<name>"`.
+Koda ships with seven built-in standard library modules implemented in C++23. Import any of them with `import "<name>"`.
 
 ---
 
@@ -155,3 +155,28 @@ Cross-platform path manipulation backed by `std::filesystem::path`:
 | `path.ext(p)` | Returns the file extension (including the leading dot, e.g. `".koda"`). |
 | `path.normalize(p)` | Lexically normalizes `.` and `..` segments. |
 | `path.abs(p)` | Resolves `p` to an absolute path. |
+
+---
+
+## `os`
+
+```koda
+import "os"
+```
+
+Portable operating-system utilities backed by C++23 `<filesystem>`, `<chrono>`, and `<thread>`:
+
+### Constants
+
+| Constant | Description |
+| :--- | :--- |
+| `os.platform` | Current platform string (`"linux"`, `"macos"`, `"windows"`, `"android"`, `"ios"`, or `"unknown"`). |
+
+### Functions
+
+| Function | Description |
+| :--- | :--- |
+| `os.cwd()` | Returns the current working directory path string. |
+| `os.chdir(dir)` | Changes the current working directory to `dir`. |
+| `os.sleep(sec)` | Sleeps the current thread for `sec` seconds (must be a positive finite number). |
+| `os.time()` | Returns wall-clock Unix epoch time in seconds (`f64`, from `std::chrono::system_clock`). |
