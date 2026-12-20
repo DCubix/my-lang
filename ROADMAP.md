@@ -237,7 +237,7 @@ fn inc(c) {
 ## Phase 12: Language Ergonomics & Recoverable Errors — Complexity: Medium (3/5)
 
 ### Microtask 12.1: Anonymous Functions & Lambdas
-- [ ] **Support inline function expressions (`fn(x) { ... }` and/or `(x) => expr`):** Register `KwFn` (and arrow syntax if desired) as a Pratt prefix expression that compiles a nested `FunctionContext` and emits `Op::Closure` without binding a name — *Why:* Inline callbacks make higher-order builtins like `map`, `where`, `reduce`, and `sort` ergonomic without cluttering scopes with one-off helper names.
+- [x] **Support inline function expressions (`fn(x) { ... }` and/or `(x) => expr`):** Register `KwFn` (and arrow syntax if desired) as a Pratt prefix expression that compiles a nested `FunctionContext` and emits `Op::Closure` without binding a name — *Why:* Inline callbacks make higher-order builtins like `map`, `where`, `reduce`, and `sort` ergonomic without cluttering scopes with one-off helper names.
 
 ### Microtask 12.2: Conversions, Assertions & Recoverable C-Style Errors
 - [ ] **Add conversion & assertion builtins (`num`, `int`, `str`, `bool`, `assert`):** Convert between numbers, strings, and booleans explicitly and provide `assert(cond, msg)` for quick script checks — *Why:* Parsing numbers from CLI args or files and validating invariants are everyday scripting needs.

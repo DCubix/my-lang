@@ -1,0 +1,31 @@
+// 16: Anonymous Functions & Arrow Lambdas
+
+// Named single-expression arrow function
+fn square(x) => x * x
+print("square(6) =", square(6))
+
+// Inline lambdas with higher-order builtins
+const nums = [1, 2, 3, 4, 5, 6]
+const evens = where(nums, fn(x) => x % 2 == 0)
+const scaled = map(evens, fn(x) { return x * 10 })
+const result = reduce(scaled, 0, fn(acc, x) => acc + x)
+print("sum of even * 10 =", result)
+
+// Curried arrow closures
+const makeAdder = fn(n) => fn(x) => x + n
+const add10 = makeAdder(10)
+print("add10(32) =", add10(32))
+
+// Stateful closure via anonymous block function
+const makeCounter = fn(start) {
+    let n = start
+    return fn() {
+        n += 1
+        return n
+    }
+}
+const next = makeCounter(100)
+print("counter:", next(), next(), next())
+
+// Immediately Invoked Function Expression (IIFE)
+fn(msg) { print("IIFE says:", msg) }("hello from an anonymous fn!")

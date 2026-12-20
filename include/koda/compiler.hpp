@@ -98,6 +98,7 @@ public:
     void Subscript(bool canAssign);
     void MapLiteral(bool canAssign);
     void Dot(bool canAssign);
+    void FnExpr(bool canAssign);
 
 private:
     DiagnosticEngine& m_diagnostics;
@@ -197,6 +198,7 @@ private:
     // Fn decl
     void FnDeclaration();
     void ReturnStatement();
+    bool CompileFnBody(Str name);
 
     // Struct
     void StructDeclaration();

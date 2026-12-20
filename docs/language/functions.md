@@ -56,8 +56,29 @@ print(applyTwice(inc, 10)) // 12
 Higher-order builtins like `map`, `where`, `reduce`, `any`, and `all` accept Koda functions, native functions, and even struct constructors:
 
 ```koda
-fn square(x) { return x * x }
-print(map([1, 2, 3, 4], square)) // [1, 4, 9, 16]
+print(map([1, 2, 3, 4], fn(x) => x * x)) // [1, 4, 9, 16]
+```
+
+## Anonymous Functions & Arrow Bodies
+
+Both named and anonymous functions support block bodies (`{ ... }`) and concise single-expression arrow bodies (`=> expr`):
+
+```koda
+// Named single-expression arrow function
+fn square(x) => x * x
+
+// Anonymous arrow and block lambdas
+const double = fn(x) => x * 2
+const greet = fn(name) {
+    return "Hello, {name}!"
+}
+
+// Inline callbacks & curried closures
+const makeAdder = fn(n) => fn(x) => x + n
+const evens = where([1, 2, 3, 4, 5, 6], fn(x) => x % 2 == 0)
+
+// Immediately Invoked Function Expression (IIFE)
+fn(msg) { print(msg) }("runs immediately")
 ```
 
 ## Closures & Upvalues

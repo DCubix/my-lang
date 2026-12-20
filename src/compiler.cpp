@@ -206,6 +206,10 @@ static const std::unordered_map<TokenType, ParseRule> kParseRules = {
         { &Compiler::MapLiteral, nullptr, Precedence::None },
     },
     { TokenType::Dot, { nullptr, &Compiler::Dot, Precedence::Call } },
+    {
+        TokenType::KwFn,
+        { &Compiler::FnExpr, nullptr, Precedence::None },
+    },
 };
 
 static const std::unordered_map<TokenType, Op> kCompundAssignmentOps = {
@@ -672,8 +676,12 @@ void Compiler::Declaration()
         VarDeclaration(false);
     else if (Match(TokenType::KwConst))
         VarDeclaration(true);
-    else if (Match(TokenType::KwFn))
+    else if (Check(TokenType::KwFn) && m_current + 1 < m_tokens->size() &&
+             (*m_tokens)[m_current + 1].type == TokenType::Identifier)
+    {
+        Advance();
         FnDeclaration();
+    }
     else if (Match(TokenType::KwStruct))
         StructDeclaration();
     else if (Match(TokenType::KwImport))
@@ -1374,90 +1382,8 @@ void Compiler::FnDeclaration()
         m_globals[name] = true;
     }
 
-    PushFunction(name, FunctionType::Function);
-
-    // following methods will now act on the newly pushed function
-    BeginScope();
-
-    // function args
-    Consume(TokenType::LParen, "Expected '(' after 'fn' name");
-    if (m_panicMode)
-    {
-        m_functionStack.pop_back();
-        return;
-    }
-
-    u8 arity{ 0 };
-    while (!Check(TokenType::RParen) && !IsAtEnd())
-    {
-        if (arity == std::numeric_limits<u8>::max())
-        {
-            m_functionStack.pop_back();
-            Error("Too many parameters");
-            return;
-        }
-
-        Consume(TokenType::Identifier, "Expected parameter name");
-        if (m_panicMode)
-        {
-            m_functionStack.pop_back();
-            return;
-        }
-
-        arity++;
-
-        DeclareLocal(Previous(), false);
-        CurrentLocals().back().initialized = true;
-        CurrentStackDepth()++;
-
-        if (!Check(TokenType::RParen) && !IsAtEnd())
-        {
-            Consume(TokenType::Comma, "Expected ',' or ')' after parameter");
-            if (m_panicMode)
-            {
-                m_functionStack.pop_back();
-                return;
-            }
-        }
-    }
-
-    Consume(TokenType::RParen, "Expected ')' after parameters");
-    if (m_panicMode)
-    {
-        m_functionStack.pop_back();
-        return;
-    }
-
-    ConsumeAll(TokenType::Newline);
-
-    // body
-    // TODO: one-liner functions use arrow and a single expr
-    Consume(TokenType::LBrace, "Expected '{' after function parameters");
-    if (m_panicMode)
-    {
-        m_functionStack.pop_back();
-        return;
-    }
-
-    CurrentFn().function->SetArity(arity);
-
-    // function body
-    // this is just like Block() except we already began the scope
-    SkipTerminators();
-
-    while (!Check(TokenType::RBrace) && !IsAtEnd())
-    {
-        Declaration();
-        if (m_panicMode)
-            Synchronize();
-        SkipTerminators();
-    }
-    Consume(TokenType::RBrace, "Expected '}' after block");
-
-    EmitOp(Op::Nil, Previous().span);
-    EmitOp(Op::Return, Previous().span);
-
-    PopFunction();
+    if (CompileFnBody(name))
+        ConsumeEndOfStatement();
 
     if (CurrentScopeDepth() == 0)
     {
@@ -1488,6 +1414,105 @@ void Compiler::ReturnStatement()
         ConsumeEndOfStatement();
         EmitOp(Op::Return, Previous().span);
     }
+}
+
+bool Compiler::CompileFnBody(Str name)
+{
+    PushFunction(name, FunctionType::Function);
+
+    // following methods will now act on the newly pushed function
+    BeginScope();
+
+    // function args
+    Consume(TokenType::LParen, "Expected '(' after 'fn' name");
+    if (m_panicMode)
+    {
+        m_functionStack.pop_back();
+        return false;
+    }
+
+    u8 arity{ 0 };
+    while (!Check(TokenType::RParen) && !IsAtEnd())
+    {
+        if (arity == std::numeric_limits<u8>::max())
+        {
+            m_functionStack.pop_back();
+            Error("Too many parameters");
+            return false;
+        }
+
+        Consume(TokenType::Identifier, "Expected parameter name");
+        if (m_panicMode)
+        {
+            m_functionStack.pop_back();
+            return false;
+        }
+
+        arity++;
+
+        DeclareLocal(Previous(), false);
+        CurrentLocals().back().initialized = true;
+        CurrentStackDepth()++;
+
+        if (!Check(TokenType::RParen) && !IsAtEnd())
+        {
+            Consume(TokenType::Comma, "Expected ',' or ')' after parameter");
+            if (m_panicMode)
+            {
+                m_functionStack.pop_back();
+                return false;
+            }
+        }
+    }
+    CurrentFn().function->SetArity(arity);
+
+    Consume(TokenType::RParen, "Expected ')' after parameters");
+    if (m_panicMode)
+    {
+        m_functionStack.pop_back();
+        return false;
+    }
+
+    ConsumeAll(TokenType::Newline);
+
+    // function body
+
+    bool isArrow{ false };
+    if (Match(TokenType::Arrow))
+    {
+        Expression();
+        EmitOp(Op::Return, Previous().span);
+        isArrow = true;
+    }
+    else
+    {
+        Consume(TokenType::LBrace, "Expected '{' after function parameters");
+        if (m_panicMode)
+        {
+            m_functionStack.pop_back();
+            return false;
+        }
+
+        SkipTerminators();
+
+        while (!Check(TokenType::RBrace) && !IsAtEnd())
+        {
+            Declaration();
+            if (m_panicMode)
+                Synchronize();
+            SkipTerminators();
+        }
+        Consume(TokenType::RBrace, "Expected '}' after block");
+
+        EmitOp(Op::Nil, Previous().span);
+        EmitOp(Op::Return, Previous().span);
+
+        isArrow = false;
+    }
+
+    PopFunction();
+
+    return isArrow;
 }
 
 void Compiler::PushFunction(Str name, FunctionType type)
@@ -2066,5 +2091,11 @@ void Compiler::Dot(bool canAssign)
         EmitOp(Op::GetProperty, nameTok.span);
         CurrentChunk().WriteU16(nameIdx, nameTok.span);
     }
+}
+
+void Compiler::FnExpr([[maybe_unused]] bool canAssign)
+{
+    CompileFnBody("<anon>");
+    CurrentStackDepth()++;
 }
 } // namespace koda
