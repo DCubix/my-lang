@@ -18,6 +18,8 @@
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 
+namespace ch = std::chrono;
+
 VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
 {
     m_mainModule = std::make_shared<Module>("<main>", "");
@@ -101,6 +103,8 @@ InterpretResult VM::Interpret(
     m_stack.clear();
     m_openUpvalues.clear();
     m_loadingModules.clear();
+    m_instructionCount = 0;
+    m_runStart = ch::steady_clock::now();
 
     if (!scriptPath.empty())
     {
@@ -127,6 +131,36 @@ InterpretResult VM::Run(usize baseFrameCount)
     while (IP() < CurrentChunk().GetSize())
     {
         usize opOffset = IP();
+
+        if (m_sandboxConfig.maxStackSize &&
+            m_stack.size() > *m_sandboxConfig.maxStackSize)
+        {
+            return RuntimeError(opOffset, "Stack limit exceeded");
+        }
+
+        m_instructionCount++;
+        if (m_sandboxConfig.maxInstructions &&
+            m_instructionCount > *m_sandboxConfig.maxInstructions)
+        {
+            return RuntimeError(
+                opOffset, fmt::format(
+                              "Instruction limit of {} exceeded",
+                              *m_sandboxConfig.maxInstructions
+                          )
+            );
+        }
+
+        if (m_sandboxConfig.maxTimeMs && (m_instructionCount & 0x3FF) == 0)
+        {
+            auto elapsed = ch::duration_cast<ch::milliseconds>(
+                ch::steady_clock::now() - m_runStart
+            );
+            if (static_cast<u64>(elapsed.count()) > *m_sandboxConfig.maxTimeMs)
+            {
+                return RuntimeError(opOffset, "Execution timed out");
+            }
+        }
+
         Op op = static_cast<Op>(ReadByte());
 
         if (m_trace)
@@ -862,11 +896,30 @@ InterpretResult VM::Run(usize baseFrameCount)
             {
                 auto idx = ReadU16();
                 const auto& specifier = AsString(ChunkConstants()[idx]);
+
+                if (m_disabledModules.contains(specifier))
+                {
+                    return RuntimeError(
+                        opOffset,
+                        fmt::format("Module '{}' is disabled", specifier)
+                    );
+                }
+
                 auto key = ResolveModulePath(specifier);
                 if (m_modules.contains(key))
                 {
                     Push(m_modules[key]);
                     break;
+                }
+
+                if (!m_sandboxConfig.allowFileImports)
+                {
+                    return RuntimeError(
+                        opOffset,
+                        fmt::format(
+                            "File imports are disabled: '{}'", specifier
+                        )
+                    );
                 }
 
                 if (std::find(
@@ -1008,6 +1061,12 @@ Opt<usize> VM::ResolveIndex(f64 raw, usize size)
 
 FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
 {
+    if (m_frames.empty())
+    {
+        m_instructionCount = 0;
+        m_runStart = ch::steady_clock::now();
+    }
+
     if (IsNative(callee))
     {
         for (auto v : args)
@@ -1117,6 +1176,13 @@ void VM::WriteOutput(StrView text) const
     }
     fmt::print("{}", text);
     std::fflush(stdout);
+}
+
+void VM::DisableModule(Str name)
+{
+    m_disabledModules.insert(name);
+    if (m_modules.contains(name))
+        m_modules.erase(name);
 }
 
 Value* VM::GetGlobal(StrView name)

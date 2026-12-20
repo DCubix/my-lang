@@ -43,6 +43,16 @@ public:
     FunctionResult CallValue(StrView fnName, std::span<const Value> args = {});
     FunctionResult CallValue(Value callable, std::span<const Value> args = {});
 
+    const SandboxConfig& GetSandboxConfig() const
+    {
+        return m_vm.GetSandboxConfig();
+    }
+    void SetSandboxConfig(SandboxConfig config)
+    {
+        m_vm.SetSandboxConfig(config);
+    }
+    void DisableModule(Str name) { m_vm.DisableModule(name); }
+
     template <typename... Args>
     FunctionResult Call(Value callable, Args&&... args)
     {

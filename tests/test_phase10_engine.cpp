@@ -186,3 +186,182 @@ TEST_CASE("Phase 10.1: Engine error recovery and SetArgs")
     CHECK(a0.has_value() && IsString(*a0) && AsString(*a0) == "alpha");
     CHECK(a1.has_value() && IsString(*a1) && AsString(*a1) == "beta");
 }
+
+TEST_CASE("Phase 10.2: Engine SetOutputSink captures print and REPL Op::Print")
+{
+    koda::Engine engine{};
+    Str captured{};
+    engine.SetOutputSink([&](StrView text) { captured.append(text); });
+
+    // Multi-arg print()
+    CHECK(engine.Eval("print(\"hello\", 42, true)") == InterpretResult::Ok);
+    CHECK_EQ(captured, Str("hello 42 true\n"));
+
+    // REPL expression printing (Op::Print)
+    captured.clear();
+    CHECK(engine.Eval("10 + 32", "<repl>", true) == InterpretResult::Ok);
+    CHECK_EQ(captured, Str("42\n"));
+}
+
+TEST_CASE("Phase 10.2: Engine SetDiagnosticSink and FormatDiagnostics")
+{
+    koda::Engine engine{};
+    Str errors{};
+    engine.SetDiagnosticSink([&](StrView text) { errors.append(text); });
+
+    // Compile error auto-emits to sink
+    CHECK(engine.Eval("let = 123", "bad.koda") == InterpretResult::CompileError);
+    CHECK(errors.find("bad.koda") != Str::npos);
+    CHECK(errors.find("error:") != Str::npos);
+    CHECK_EQ(errors, engine.FormatDiagnostics());
+
+    // Runtime error with stack trace auto-emits to sink
+    errors.clear();
+    CHECK(
+        engine.Eval(
+            "fn boom() { return 1 / 0 }\n"
+            "boom()\n",
+            "rt.koda"
+        ) == InterpretResult::RuntimeError
+    );
+    CHECK(errors.find("Division by zero") != Str::npos);
+    CHECK(errors.find("Stack trace:") != Str::npos);
+    CHECK(errors.find("boom()") != Str::npos);
+
+    // Runtime error via Engine::Call auto-emits to sink
+    errors.clear();
+    CHECK(
+        engine.Eval("fn fail_later() { return 1 / 0 }\n", "call.koda") ==
+        InterpretResult::Ok
+    );
+    CHECK(errors.empty());
+    auto res = engine.Call("fail_later");
+    CHECK(!res.has_value());
+    CHECK(errors.find("Division by zero") != Str::npos);
+
+    // RunFile missing file auto-emits to sink without crashing
+    errors.clear();
+    CHECK(
+        engine.RunFile("/tmp/koda_definitely_missing_10_2.koda") ==
+        InterpretResult::CompileError
+    );
+    CHECK(errors.find("Failed to open file:") != Str::npos);
+}
+
+TEST_CASE("Phase 10.3: Sandbox instruction budget and budget reset")
+{
+    koda::Engine engine{};
+    engine.SetSandboxConfig({ .maxInstructions = 500 });
+
+    // Infinite loop hits instruction limit cleanly
+    CHECK(engine.Eval("for { }") == InterpretResult::RuntimeError);
+    CHECK(engine.HasErrors());
+    CHECK(engine.FormatDiagnostics().find("Instruction limit") != Str::npos);
+
+    // Next valid Eval resets the budget and succeeds
+    CHECK(engine.Eval("let ok = 1 + 2") == InterpretResult::Ok);
+    CHECK(!engine.HasErrors());
+    auto ok = engine.GetGlobal("ok");
+    CHECK(ok.has_value() && AsNumber(*ok) == 3.0);
+
+    // Re-entrant callback (map) shares the same budget and cannot bypass it
+    CHECK(
+        engine.Eval(
+            "fn spin(x) { for { } }\n"
+            "map([1, 2, 3], spin)\n"
+        ) == InterpretResult::RuntimeError
+    );
+    CHECK(engine.FormatDiagnostics().find("Instruction limit") != Str::npos);
+
+    // Engine::Call also enforces and resets the budget
+    CHECK(engine.Eval("fn loop_forever() { for { } }") == InterpretResult::Ok);
+    auto callRes = engine.Call("loop_forever");
+    CHECK(!callRes.has_value());
+    CHECK(engine.FormatDiagnostics().find("Instruction limit") != Str::npos);
+}
+
+TEST_CASE("Phase 10.3: Sandbox wall-clock timeout and stack limit")
+{
+    // Wall-clock timeout
+    {
+        koda::Engine engine{};
+        engine.SetSandboxConfig({ .maxTimeMs = 15 });
+
+        CHECK(engine.Eval("for { }") == InterpretResult::RuntimeError);
+        CHECK(
+            engine.FormatDiagnostics().find("Execution timed out") != Str::npos
+        );
+    }
+
+    // Stack limit on deep recursion
+    {
+        koda::Engine engine{};
+        engine.SetSandboxConfig({ .maxStackSize = 32 });
+
+        CHECK(
+            engine.Eval(
+                "fn deep(n) { if (n <= 0) { return 0 } return 1 + deep(n - 1) }\n"
+                "deep(100)\n"
+            ) == InterpretResult::RuntimeError
+        );
+        CHECK(
+            engine.FormatDiagnostics().find("Stack limit exceeded") != Str::npos
+        );
+    }
+}
+
+TEST_CASE("Phase 10.3: Sandbox DisableModule and allowFileImports")
+{
+    namespace fs = std::filesystem;
+    auto dir = fs::temp_directory_path() / "koda_test_phase10_sandbox";
+    fs::create_directories(dir);
+
+    auto helperPath = dir / "helper.koda";
+    auto mainPath = dir / "main.koda";
+    {
+        std::ofstream f(helperPath);
+        f << "let secret = 99\n";
+    }
+    {
+        std::ofstream f(mainPath);
+        f << "import \"./helper\"\n";
+    }
+
+    koda::Engine engine{};
+    engine.DisableModule("io");
+    engine.DisableModule("sys");
+    engine.SetSandboxConfig({ .allowFileImports = false });
+    engine.RegisterModule("host").Fn("ping", []() { return Str("pong"); });
+
+    // Disabled stdlib modules fail with clear message
+    CHECK(engine.Eval("import \"io\"") == InterpretResult::RuntimeError);
+    CHECK(
+        engine.FormatDiagnostics().find("Module 'io' is disabled") != Str::npos
+    );
+
+    CHECK(engine.Eval("import \"sys\"") == InterpretResult::RuntimeError);
+    CHECK(
+        engine.FormatDiagnostics().find("Module 'sys' is disabled") != Str::npos
+    );
+
+    // Allowed stdlib and host-registered modules still work
+    CHECK(
+        engine.Eval(
+            "import \"math\"\n"
+            "import \"host\"\n"
+            "let r = math.sqrt(9)\n"
+            "let p = host.ping()\n"
+        ) == InterpretResult::Ok
+    );
+    CHECK_EQ(AsNumber(*engine.GetGlobal("r")), 3.0);
+    CHECK_EQ(AsString(*engine.GetGlobal("p")), Str("pong"));
+
+    // File imports are blocked
+    CHECK(engine.RunFile(mainPath) == InterpretResult::RuntimeError);
+    CHECK(
+        engine.FormatDiagnostics().find("File imports are disabled") !=
+        Str::npos
+    );
+
+    fs::remove_all(dir);
+}

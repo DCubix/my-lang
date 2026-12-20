@@ -202,16 +202,16 @@ fn inc(c) {
 
 ---
 
-## Phase 10: Embedding API & Sandboxing — Complexity: Low–Medium (2/5)
+## Phase 10: Embedding API & Sandboxing (Done)
 
 ### Microtask 10.1: High-Level C++ `Engine` Facade
-- [ ] **Create a `koda::Engine` wrapper around `DiagnosticEngine`, `Lexer`, `Compiler`, and `VM`:** Provide clean host methods (`Eval(code)`, `RunFile(path)`, `SetGlobal(name, val)`, `GetGlobal(name)`, `Call(fnName, args...)`) — *Why:* C++ applications embedding Koda should need a few lines of setup instead of wiring compiler pipeline stages manually.
+- [x] **Create a `koda::Engine` wrapper around `DiagnosticEngine`, `Lexer`, `Compiler`, and `VM`:** Provide clean host methods (`Eval(code)`, `RunFile(path)`, `SetGlobal(name, val)`, `GetGlobal(name)`, `Call(fnName, args...)`) — *Why:* C++ applications embedding Koda should need a few lines of setup instead of wiring compiler pipeline stages manually.
 
 ### Microtask 10.2: Redirectable I/O & Diagnostic Sinks
-- [ ] **Replace hardcoded `std::cout`/`std::cerr` with configurable callbacks/streams:** Let hosts capture `print()` output and `DiagnosticEngine` errors into logs, UI consoles, or buffers — *Why:* Embedded hosts (games, editors, servers) rarely want script output going straight to stdout.
+- [x] **Replace hardcoded `std::cout`/`std::cerr` with configurable callbacks/streams:** Let hosts capture `print()` output and `DiagnosticEngine` errors into logs, UI consoles, or buffers — *Why:* Embedded hosts (games, editors, servers) rarely want script output going straight to stdout.
 
 ### Microtask 10.3: Execution Guardrails & Sandboxing
-- [ ] **Add instruction budget, timeout, and memory/stack limits:** Optionally decrement a step counter in `VM::Run` and cap stack/collection growth, plus allow disabling sensitive stdlib modules (`io`, `fs`, `os`, `ffi`) — *Why:* Prevents untrusted or buggy embedded scripts from freezing or exhausting the host process.
+- [x] **Add instruction budget, timeout, and memory/stack limits:** Optionally decrement a step counter in `VM::Run` and cap stack/collection growth, plus allow disabling sensitive stdlib modules (`io`, `fs`, `os`, `ffi`) — *Why:* Prevents untrusted or buggy embedded scripts from freezing or exhausting the host process.
 
 - **Runnable Milestone:** A small C++ host example embedding `koda::Engine` with custom native bindings, captured output, and a step-limit sandbox.
 

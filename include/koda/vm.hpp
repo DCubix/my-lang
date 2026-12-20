@@ -4,9 +4,12 @@
 #include "function.hpp"
 
 #include <unordered_map>
+#include <unordered_set>
 #include <expected>
 #include <span>
 #include <functional>
+
+#include <chrono>
 
 static constexpr usize kMaxFrames = 256;
 
@@ -26,6 +29,14 @@ struct CallFrame
     usize ip{ 0 };
     // index in the call stack where this function's values start
     usize stackBase{ 0 };
+};
+
+struct SandboxConfig
+{
+    Opt<u64> maxInstructions{};    // e.g, 10000 bytecode ops per run
+    Opt<u64> maxTimeMs{};          // wall-clock timeout in milliseconds
+    Opt<usize> maxStackSize{};     // cap on VM value stack depth
+    bool allowFileImports{ true }; // whether Op::Import may read disk files
 };
 
 class VM
@@ -57,6 +68,11 @@ public:
     void SetOutputSink(OutputSink sink) { m_outputSink = std::move(sink); }
     void WriteOutput(StrView text) const;
 
+    void SetSandboxConfig(SandboxConfig config) { m_sandboxConfig = config; }
+    const SandboxConfig& GetSandboxConfig() const { return m_sandboxConfig; }
+
+    void DisableModule(Str name);
+
 private:
     DiagnosticEngine& m_diagnostics;
     Vec<Value> m_stack{};
@@ -68,11 +84,16 @@ private:
 
     SP<Module> m_mainModule{};
     std::unordered_map<Str, SP<Module>> m_modules{};
+    std::unordered_set<Str> m_disabledModules{};
     Vec<Str> m_loadingModules{};
 
     Vec<Str> m_args{};
 
     OutputSink m_outputSink{};
+
+    SandboxConfig m_sandboxConfig{};
+    u64 m_instructionCount{ 0 };
+    std::chrono::steady_clock::time_point m_runStart{};
 
     void Push(Value value);
     void PushI64(i64 i);
