@@ -8,7 +8,7 @@ RUN pip install --no-cache-dir mkdocs-material
 COPY editors/pygments ./editors/pygments
 RUN pip install --no-cache-dir --no-deps ./editors/pygments
 
-COPY mkdocs.yml ./
+COPY mkdocs.yml ROADMAP.md ./
 COPY docs ./docs
 
 RUN mkdocs build --strict -d /site
