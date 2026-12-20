@@ -20,6 +20,32 @@ struct ParseRule
     Precedence precedence{ Precedence::None };
 };
 
+struct StackGuard
+{
+    Vec<FunctionContext>& fnStack;
+    usize fnIdx;
+    usize count{ 0 };
+
+    explicit StackGuard(Vec<FunctionContext>& stack, usize initial = 0)
+        : fnStack(stack), fnIdx(stack.size() - 1), count(initial)
+    {
+        fnStack[fnIdx].stackDepth += initial;
+    }
+
+    ~StackGuard() { fnStack[fnIdx].stackDepth -= count; }
+
+    StackGuard(const StackGuard&) = delete;
+    StackGuard& operator=(const StackGuard&) = delete;
+    StackGuard(StackGuard&&) = delete;
+    StackGuard& operator=(StackGuard&&) = delete;
+
+    void Push(usize n = 1)
+    {
+        fnStack[fnIdx].stackDepth += n;
+        count += n;
+    }
+};
+
 Compiler::Compiler(DiagnosticEngine& diagnostics)
     : m_diagnostics(diagnostics), m_tokens(nullptr)
 {
@@ -379,12 +405,10 @@ void Compiler::Binary([[maybe_unused]] bool canAssign)
     auto op = Previous();
     auto prec = HmGetRule(op.type).precedence;
 
-    CurrentStackDepth()++;
+    StackGuard sg(m_functionStack, 1);
 
     // this forces left-associativity
     ParsePrecedence(static_cast<Precedence>(fmt::underlying(prec) + 1));
-
-    CurrentStackDepth()--;
 
     switch (op.type)
     {
@@ -609,19 +633,21 @@ void Compiler::StringInterpolation([[maybe_unused]] bool canAssign)
     u16 partCount = 0;
     auto span = Previous().span;
 
+    StackGuard sg(m_functionStack);
+
     auto opening = UnescapeString(Previous().lexeme, true, false);
     if (!opening.empty())
     {
         EmitConstant(MakeObject<String>(std::move(opening)), span);
         partCount++;
-        CurrentStackDepth()++;
+        sg.Push();
     }
 
     while (Match(TokenType::InterpStart))
     {
         Expression();
         partCount++;
-        CurrentStackDepth()++;
+        sg.Push();
 
         Consume(
             TokenType::InterpEnd, "Expected '}' after interpolated expression"
@@ -637,7 +663,7 @@ void Compiler::StringInterpolation([[maybe_unused]] bool canAssign)
                     MakeObject<String>(std::move(mid)), Previous().span
                 );
                 partCount++;
-                CurrentStackDepth()++;
+                sg.Push();
             }
         }
     }
@@ -651,7 +677,6 @@ void Compiler::StringInterpolation([[maybe_unused]] bool canAssign)
         EmitOp(Op::BuildString, span);
         CurrentChunk().WriteU16(partCount, span);
     }
-    CurrentStackDepth() -= partCount;
 }
 
 void Compiler::ConsumeEndOfStatement()
@@ -672,6 +697,9 @@ void Compiler::SkipTerminators()
 
 void Compiler::Declaration()
 {
+    usize depthBefore = CurrentStackDepth();
+    usize localsBefore = CurrentLocals().size();
+
     if (Match(TokenType::KwLet))
         VarDeclaration(false);
     else if (Match(TokenType::KwConst))
@@ -688,6 +716,12 @@ void Compiler::Declaration()
         ImportDeclaration();
     else
         Statement();
+
+    if (!m_panicMode && CurrentStackDepth() - depthBefore !=
+                            CurrentLocals().size() - localsBefore)
+    {
+        Error("Internal compiler error: stack depth mismatch");
+    }
 }
 
 void Compiler::Statement()
@@ -1314,20 +1348,17 @@ void Compiler::MatchBlockArm(u16 resultSlot)
 void Compiler::Call([[maybe_unused]] bool canAssign)
 {
     auto span = Previous().span;
-    usize savedDepth = CurrentStackDepth();
-
-    CurrentStackDepth()++; // for callee
+    StackGuard sg(m_functionStack, 1);
 
     u8 argCount{ 0 };
     while (!Check(TokenType::RParen) && !IsAtEnd())
     {
         Expression();
-        CurrentStackDepth()++;
+        sg.Push();
 
         if (argCount == std::numeric_limits<u8>::max())
         {
             Error("Too many arguments");
-            CurrentStackDepth() = savedDepth;
             return;
         }
         argCount++;
@@ -1336,22 +1367,15 @@ void Compiler::Call([[maybe_unused]] bool canAssign)
             Consume(TokenType::Comma, "Expected ',' or ')' after argument");
 
         if (m_panicMode)
-        {
-            CurrentStackDepth() = savedDepth;
             return;
-        }
     }
 
     Consume(TokenType::RParen, "Expected ')' after arguments");
     if (m_panicMode)
-    {
-        CurrentStackDepth() = savedDepth;
         return;
-    }
 
     EmitOp(Op::Call, span);
     CurrentChunk().WriteByte(argCount, span);
-    CurrentStackDepth() = savedDepth;
 }
 
 void Compiler::FnDeclaration()
@@ -1604,6 +1628,8 @@ Opt<u16> Compiler::AddUpvalue(
 
 void Compiler::ListLiteral([[maybe_unused]] bool canAssign)
 {
+    StackGuard sg(m_functionStack);
+
     auto bracketTok = Previous();
 
     ConsumeAll(TokenType::Newline);
@@ -1617,11 +1643,10 @@ void Compiler::ListLiteral([[maybe_unused]] bool canAssign)
         if (count == std::numeric_limits<u16>::max())
         {
             Error("Too many elements in list literal");
-            CurrentStackDepth() -= count;
             return;
         }
 
-        CurrentStackDepth()++;
+        sg.Push();
         ConsumeAll(TokenType::Newline);
 
         if (!Match(TokenType::Comma))
@@ -1632,38 +1657,29 @@ void Compiler::ListLiteral([[maybe_unused]] bool canAssign)
 
     Consume(TokenType::RBracket, "Expected ']' after list elements");
     if (m_panicMode)
-    {
-        CurrentStackDepth() -= count;
         return;
-    }
 
     EmitOp(Op::BuildList, bracketTok.span);
     CurrentChunk().WriteU16(count, bracketTok.span);
-
-    CurrentStackDepth() -= count;
 }
 
 void Compiler::Subscript(bool canAssign)
 {
-    CurrentStackDepth()++;
+    StackGuard sg(m_functionStack, 1);
 
     // parse index expr
     Expression();
 
     Consume(TokenType::RBracket, "Expected ']' after index");
     if (m_panicMode)
-    {
-        CurrentStackDepth()--;
         return;
-    }
 
     if (canAssign && Match(TokenType::Equal))
     {
-        CurrentStackDepth()++;
+        sg.Push();
         // parse the rhs expr
         Expression();
         EmitOp(Op::SetIndex, Previous().span);
-        CurrentStackDepth() -= 2;
     }
     else if (auto it = kCompundAssignmentOps.find(Current().type);
              it != kCompundAssignmentOps.end() && canAssign)
@@ -1672,23 +1688,23 @@ void Compiler::Subscript(bool canAssign)
         // compound assignment
         EmitOp(Op::Dup2, Previous().span);
         EmitOp(Op::GetIndex, Previous().span);
-        CurrentStackDepth() += 2;
+
+        sg.Push(2);
         Expression();
 
         EmitOp(it->second, Previous().span);
         EmitOp(Op::SetIndex, Previous().span);
-
-        CurrentStackDepth() -= 3;
     }
     else
     {
         EmitOp(Op::GetIndex, Previous().span);
-        CurrentStackDepth()--;
     }
 }
 
 void Compiler::MapLiteral([[maybe_unused]] bool canAssign)
 {
+    StackGuard sg(m_functionStack);
+
     auto braceTok = Previous();
 
     ConsumeAll(TokenType::Newline);
@@ -1698,26 +1714,22 @@ void Compiler::MapLiteral([[maybe_unused]] bool canAssign)
     {
         // key expr
         Expression();
-        CurrentStackDepth()++;
+        sg.Push();
 
         Consume(TokenType::Colon, "Expected ':' after map key");
         if (m_panicMode)
-        {
-            CurrentStackDepth() -= (2 * pairCount) + 1;
             return;
-        }
 
         ConsumeAll(TokenType::Newline);
 
         // value expr
         Expression();
-        CurrentStackDepth()++;
+        sg.Push();
 
         pairCount++;
         if (pairCount == std::numeric_limits<u16>::max())
         {
             Error("Too many elements in map literal");
-            CurrentStackDepth() -= 2 * pairCount;
             return;
         }
 
@@ -1731,12 +1743,7 @@ void Compiler::MapLiteral([[maybe_unused]] bool canAssign)
 
     Consume(TokenType::RBrace, "Expected '}' after map entries");
     if (m_panicMode)
-    {
-        CurrentStackDepth() -= 2 * pairCount;
         return;
-    }
-
-    CurrentStackDepth() -= 2 * pairCount;
 
     EmitOp(Op::BuildMap, braceTok.span);
     CurrentChunk().WriteU16(pairCount, braceTok.span);
@@ -2052,6 +2059,8 @@ void Compiler::ImportDeclaration()
 
 void Compiler::Dot(bool canAssign)
 {
+    StackGuard sg(m_functionStack);
+
     Consume(TokenType::Identifier, "Expected field name after '.'");
     if (m_panicMode)
         return;
@@ -2061,12 +2070,11 @@ void Compiler::Dot(bool canAssign)
 
     if (canAssign && Match(TokenType::Equal))
     {
-        CurrentStackDepth()++;
+        sg.Push();
         Expression();
 
         EmitOp(Op::SetProperty, nameTok.span);
         CurrentChunk().WriteU16(nameIdx, nameTok.span);
-        CurrentStackDepth()--;
     }
     else if (auto it = kCompundAssignmentOps.find(Current().type);
              it != kCompundAssignmentOps.end() && canAssign)
@@ -2077,14 +2085,12 @@ void Compiler::Dot(bool canAssign)
         EmitOp(Op::GetProperty, nameTok.span);
         CurrentChunk().WriteU16(nameIdx, nameTok.span);
 
-        CurrentStackDepth() += 2;
+        sg.Push(2);
         Expression();
         EmitOp(it->second, nameTok.span);
 
         EmitOp(Op::SetProperty, nameTok.span);
         CurrentChunk().WriteU16(nameIdx, nameTok.span);
-
-        CurrentStackDepth() -= 2;
     }
     else
     {
