@@ -5,6 +5,8 @@
 
 #include <unordered_map>
 
+namespace koda
+{
 class Module : public Object
 {
 public:
@@ -23,3 +25,4 @@ private:
     Str m_name, m_path;
     std::unordered_map<Str, Value> m_globals;
 };
+} // namespace koda

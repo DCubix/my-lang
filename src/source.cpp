@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+namespace koda
+{
 SourceFile::SourceFile(Str path, Str source)
     : m_path(std::move(path)), m_source(std::move(source))
 {
@@ -36,3 +38,4 @@ SourceLocation SourceFile::GetLocation(const SourceSpan& s) const
         .text = GetSource().substr(start, end - start),
     };
 }
+} // namespace koda

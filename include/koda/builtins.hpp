@@ -2,6 +2,8 @@
 
 #include "function.hpp"
 
+namespace koda
+{
 namespace builtin
 {
 FunctionResult Print(NativeContext& ctx);
@@ -52,3 +54,4 @@ FunctionResult Remove(NativeContext& ctx);
 FunctionResult Slice(NativeContext& ctx);
 
 } // namespace builtin
+} // namespace koda

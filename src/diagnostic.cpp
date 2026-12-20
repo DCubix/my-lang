@@ -2,6 +2,8 @@
 
 #include <filesystem>
 
+namespace koda
+{
 void DiagnosticEngine::PrintAll(const SourceFile& source) const
 {
     auto formatted = FormatAll(source);
@@ -101,3 +103,4 @@ void DiagnosticEngine::Report(
         m_hasErrors = true;
     }
 }
+} // namespace koda

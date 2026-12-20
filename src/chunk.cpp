@@ -6,6 +6,8 @@
 #include <cassert>
 #include <fmt/format.h>
 
+namespace koda
+{
 // LE
 void Chunk::WriteU16(u16 value, SourceSpan span)
 {
@@ -326,3 +328,4 @@ usize Chunk::DisassembleInstruction(usize offset, const SourceFile* source)
     fmt::println("Unknown opcode {}", fmt::underlying(op));
     return offset + 1;
 }
+} // namespace koda

@@ -15,6 +15,8 @@
 #include "koda/source.hpp"
 #include "koda/vm.hpp"
 
+using namespace koda;
+
 namespace test
 {
 

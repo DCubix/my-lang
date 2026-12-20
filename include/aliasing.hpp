@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+namespace koda
+{
 using i8 = int8_t;
 using i16 = int16_t;
 using i32 = int32_t;
@@ -34,3 +36,4 @@ using Opt = std::optional<T>;
 
 using Str = std::string;
 using StrView = std::string_view;
+} // namespace koda

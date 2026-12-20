@@ -7,6 +7,7 @@
 
 int main(int argc, char** argv)
 {
+    using namespace koda;
     argparse::ArgumentParser args("koda");
 
     args.add_argument("--disasm", "-d").flag().help("Disassemble the bytecode");

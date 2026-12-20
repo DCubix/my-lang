@@ -3,6 +3,8 @@
 #include "vm.hpp"
 #include "collection.hpp"
 
+namespace koda
+{
 class NativeContext
 {
 public:
@@ -33,3 +35,4 @@ private:
     usize m_argBase, m_argCount;
     StrView m_name;
 };
+} // namespace koda

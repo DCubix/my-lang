@@ -7,10 +7,12 @@ int main()
     koda::Engine engine{};
 
     // 1. Capture script stdout and diagnostics into host buffers
-    Str capturedOut{};
-    Str capturedErr{};
-    engine.SetOutputSink([&](StrView text) { capturedOut.append(text); });
-    engine.SetDiagnosticSink([&](StrView text) { capturedErr.append(text); });
+    koda::Str capturedOut{};
+    koda::Str capturedErr{};
+    engine.SetOutputSink([&](koda::StrView text) { capturedOut.append(text); });
+    engine.SetDiagnosticSink([&](koda::StrView text) {
+        capturedErr.append(text);
+    });
 
     // 2. Configure sandbox: step budget, timeout, and disable sensitive modules
     engine.SetSandboxConfig({
@@ -23,8 +25,8 @@ int main()
     engine.DisableModule("sys");
 
     // 3. Expose host state, global functions, and a custom C++ module
-    engine.SetGlobal("app_name", MakeObject<String>("KodaHost"));
-    engine.BindFn("clamp", [](f64 v, f64 lo, f64 hi) {
+    engine.SetGlobal("app_name", koda::MakeObject<koda::String>("KodaHost"));
+    engine.BindFn("clamp", [](koda::f64 v, koda::f64 lo, koda::f64 hi) {
         if (v < lo)
             return lo;
         if (v > hi)
@@ -33,7 +35,7 @@ int main()
     });
     engine.RegisterModule("host")
         .Const("VERSION", 1.0)
-        .Fn("tag", [](Str msg) { return "[host] " + msg; });
+        .Fn("tag", [](koda::Str msg) { return "[host] " + msg; });
 
     // 4. Evaluate a script and invoke a Koda function from C++
     auto res = engine.Eval(
@@ -50,7 +52,7 @@ int main()
         "plugin.koda"
     );
 
-    if (res != InterpretResult::Ok)
+    if (res != koda::InterpretResult::Ok)
     {
         fmt::println(stderr, "Script load failed:\n{}", capturedErr);
         return 1;
@@ -63,7 +65,7 @@ int main()
         return 1;
     }
 
-    fmt::println("Returned from Koda: {}", FormatValue(*scored));
+    fmt::println("Returned from Koda: {}", koda::FormatValue(*scored));
     fmt::print("Captured output: {}", capturedOut);
 
     // 5. Verify sandbox blocks infinite loops and disabled modules

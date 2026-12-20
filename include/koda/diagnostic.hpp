@@ -4,6 +4,8 @@
 #include <functional>
 #include "source.hpp"
 
+namespace koda
+{
 using DiagnosticSink = std::function<void(StrView)>;
 
 enum class Severity
@@ -107,3 +109,4 @@ private:
     DiagnosticSink m_sink{};
     bool m_hasErrors{ false };
 };
+} // namespace koda

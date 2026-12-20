@@ -8,6 +8,8 @@
 #include <functional>
 #include <expected>
 
+namespace koda
+{
 class Function : public Object
 {
 public:
@@ -121,3 +123,4 @@ private:
     Vec<std::shared_ptr<Upvalue>> m_upvalues;
     SP<Module> m_module;
 };
+} // namespace koda

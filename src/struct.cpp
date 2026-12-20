@@ -1,5 +1,7 @@
 #include "koda/struct.hpp"
 
+namespace koda
+{
 StructType::StructType(Str name, Vec<Str> fieldNames)
     : Object(ObjectType::StructType), m_name(std::move(name)),
       m_fieldNames(std::move(fieldNames))
@@ -25,3 +27,4 @@ StructInstance::StructInstance(std::shared_ptr<StructType> type)
 {
     m_fields.resize(m_type->GetFieldCount());
 }
+} // namespace koda

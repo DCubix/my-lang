@@ -7,6 +7,8 @@
 #include <functional>
 #include <cctype>
 
+namespace koda
+{
 Lexer::Lexer(const SourceFile& source, DiagnosticEngine& diagnostics)
     : m_source(source.GetSource()), m_diagnostics(diagnostics)
 {
@@ -615,3 +617,4 @@ void Lexer::ScanString(char quote, Vec<Token>& tokens, bool isResuming)
         MakeToken(isResuming ? TokenType::StringPart : TokenType::String)
     );
 }
+} // namespace koda

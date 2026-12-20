@@ -4,6 +4,8 @@
 #include "value.hpp"
 #include "source.hpp"
 
+namespace koda
+{
 enum class Op : u8
 {
     // Literals and Constants
@@ -125,3 +127,4 @@ private:
     Vec<Value> m_constants{};
     Vec<SourceSpan> m_spans{};
 };
+} // namespace koda

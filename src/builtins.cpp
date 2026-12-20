@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cctype>
 
+namespace koda
+{
 FunctionResult builtin::Print(NativeContext& ctx)
 {
     usize count = ctx.GetArgCount();
@@ -735,3 +737,4 @@ FunctionResult builtin::Remove(NativeContext& ctx)
         return MapRemove(ctx);
     return std::unexpected(Str{ "remove() expects a list or map" });
 }
+} // namespace koda

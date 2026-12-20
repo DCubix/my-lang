@@ -1,5 +1,7 @@
 #include "koda/token.hpp"
 
+namespace koda
+{
 const std::unordered_map<char, char> kEscapeSequences = {
     { '\\', '\\' }, { '\'', '\'' }, { '"', '"' },  { '0', '\0' },
     { 'n', '\n' },  { 'r', '\r' },  { 't', '\t' }, { 'b', '\b' },
@@ -164,3 +166,4 @@ StrView TokenTypeName(TokenType type)
     }
     return "Unknown";
 }
+} // namespace koda

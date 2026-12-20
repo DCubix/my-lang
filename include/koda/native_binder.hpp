@@ -8,6 +8,8 @@
 
 #include <type_traits>
 
+namespace koda
+{
 namespace native
 {
 
@@ -378,3 +380,4 @@ public:
 private:
     std::unordered_map<Str, Value>& m_target;
 };
+} // namespace koda

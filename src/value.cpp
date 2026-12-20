@@ -11,6 +11,8 @@
 
 #include "aliasing.hpp"
 
+namespace koda
+{
 namespace
 {
 template <class... Ts>
@@ -323,3 +325,4 @@ bool ValueComparator(const Value& a, const Value& b)
         a
     );
 }
+} // namespace koda

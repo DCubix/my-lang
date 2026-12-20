@@ -4,6 +4,8 @@
 
 #include "koda/native_context.hpp"
 
+namespace koda
+{
 FunctionResult NativeFunction::Call(NativeContext& ctx) const
 {
     if (m_arity)
@@ -23,3 +25,4 @@ void Upvalue::Close(Value value)
     m_isClosed = true;
     m_closed = std::move(value);
 }
+} // namespace koda

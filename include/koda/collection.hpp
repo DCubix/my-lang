@@ -5,6 +5,8 @@
 
 #include <unordered_map>
 
+namespace koda
+{
 class List : public Object
 {
 public:
@@ -30,3 +32,4 @@ public:
 private:
     MapTable m_entries{};
 };
+} // namespace koda

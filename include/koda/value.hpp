@@ -7,6 +7,8 @@
 #include <variant>
 #include <unordered_map>
 
+namespace koda
+{
 using Value = std::variant<std::monostate, bool, f64, ObjectPtr>;
 
 struct ValueHash
@@ -96,3 +98,4 @@ bool ValueEqual(const Value& a, const Value& b);
 StrView ValueTypeName(const Value& v);
 bool ValueComparator(const Value& a, const Value& b);
 Str FormatValue(const Value& v);
+} // namespace koda

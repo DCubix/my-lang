@@ -18,6 +18,8 @@
 #include "fmt/format.h"
 #include "fmt/ranges.h"
 
+namespace koda
+{
 namespace ch = std::chrono;
 
 VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
@@ -1261,3 +1263,4 @@ void VM::RegisterCore()
         .RawFn("remove", 2, builtin::Remove)
         .RawFn("slice", 3, builtin::Slice);
 }
+} // namespace koda

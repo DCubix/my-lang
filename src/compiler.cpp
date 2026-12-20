@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <filesystem>
 
+namespace koda
+{
 using ParseFn = void (Compiler::*)(bool canAssign);
 
 struct ParseRule
@@ -2065,3 +2067,4 @@ void Compiler::Dot(bool canAssign)
         CurrentChunk().WriteU16(nameIdx, nameTok.span);
     }
 }
+} // namespace koda

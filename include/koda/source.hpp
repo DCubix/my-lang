@@ -2,6 +2,8 @@
 
 #include "aliasing.hpp"
 
+namespace koda
+{
 struct SourceSpan
 {
     u32 offset{ 0 }, length{ 0 };
@@ -28,3 +30,4 @@ private:
     Str m_path{}, m_source{};
     Vec<usize> m_lineOffsets{};
 };
+} // namespace koda

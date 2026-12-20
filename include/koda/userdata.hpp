@@ -3,6 +3,8 @@
 #include "object.hpp"
 #include <typeindex>
 
+namespace koda
+{
 class UserData : public Object
 {
 public:
@@ -39,3 +41,4 @@ private:
     SP<void> m_rawPtr;
     std::type_index m_typeId;
 };
+} // namespace koda

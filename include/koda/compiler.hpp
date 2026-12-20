@@ -5,6 +5,8 @@
 #include "chunk.hpp"
 #include "function.hpp"
 
+namespace koda
+{
 enum class Precedence : u8
 {
     None = 0,
@@ -213,3 +215,4 @@ private:
 
     Str UnescapeString(StrView raw, bool stripStart, bool stripEnd);
 };
+} // namespace koda

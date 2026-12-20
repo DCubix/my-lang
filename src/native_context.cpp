@@ -3,6 +3,8 @@
 #include <fmt/format.h>
 #include <cassert>
 
+namespace koda
+{
 NativeContext::NativeContext(
     VM& vm, usize argBase, usize argCount, StrView name
 )
@@ -137,3 +139,4 @@ std::expected<Value, Str> NativeContext::CheckCallable(usize idx) const
     }
     return val;
 }
+} // namespace koda

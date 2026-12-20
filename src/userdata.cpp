@@ -1,5 +1,7 @@
 #include "koda/userdata.hpp"
 
+namespace koda
+{
 UserData::UserData(
     Str typeName, std::shared_ptr<void> ptr, std::type_index typeId
 )
@@ -7,3 +9,4 @@ UserData::UserData(
       m_rawPtr(std::move(ptr)), m_typeId(std::move(typeId))
 {
 }
+} // namespace koda

@@ -11,6 +11,8 @@
 
 #include <chrono>
 
+namespace koda
+{
 static constexpr usize kMaxFrames = 256;
 
 class ModuleBuilder;
@@ -141,3 +143,4 @@ private:
 
     InterpretResult Run(usize baseFrameCount = 0);
 };
+} // namespace koda

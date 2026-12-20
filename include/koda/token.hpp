@@ -3,6 +3,8 @@
 #include "source.hpp"
 #include <unordered_map>
 
+namespace koda
+{
 enum class TokenType
 {
     // Structure
@@ -99,3 +101,4 @@ struct Token
 
 StrView TokenTypeName(TokenType type);
 extern const std::unordered_map<char, char> kEscapeSequences;
+} // namespace koda

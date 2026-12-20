@@ -4,6 +4,8 @@
 #include "value.hpp"
 #include <unordered_map>
 
+namespace koda
+{
 class StructType : public Object
 {
 public:
@@ -43,3 +45,4 @@ private:
     std::shared_ptr<StructType> m_type;
     Vec<Value> m_fields{};
 };
+} // namespace koda

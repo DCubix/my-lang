@@ -3,6 +3,8 @@
 #include "diagnostic.hpp"
 #include "token.hpp"
 
+namespace koda
+{
 class Lexer
 {
     friend struct DispCtx;
@@ -44,3 +46,4 @@ protected:
 
     friend struct DispCtx;
 };
+} // namespace koda

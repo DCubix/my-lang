@@ -10,6 +10,8 @@
 
 #include "koda/native_binder.hpp"
 
+namespace koda
+{
 template <typename R, typename... Args>
 auto Wrap(R (*fn)(Args...))
 {
@@ -279,3 +281,4 @@ void stdlib::RegisterAll(VM& vm)
         .Fn("close", [](FileHandle* fh) { return IOClose(fh); })
         .Fn("is_open", [](FileHandle* fh) { return IOIsOpen(fh); });
 }
+} // namespace koda
