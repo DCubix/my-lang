@@ -1219,6 +1219,30 @@ Str VM::ResolveModulePath(StrView specifier) const
 
 void VM::RegisterCore()
 {
+    auto fnNum = [](NativeContext& ctx) -> FunctionResult
+    {
+        auto ac = ctx.CheckArgCount(1);
+        if (!ac)
+            return std::unexpected(ac.error());
+
+        auto v = ctx.GetArg(0);
+        if (IsNumber(v))
+            return v;
+        if (IsBool(v))
+            return Value{ AsBool(v) ? 1.0 : 0.0 };
+        if (IsString(v))
+        {
+            const auto& str = AsString(v);
+            if (str.empty())
+                return std::monostate{};
+            auto val = utils::StringToNumber(StrView{ str });
+            if (!val)
+                return std::monostate{};
+            return Value{ val.value() };
+        }
+        return std::monostate{};
+    };
+
     RegisterModule("") // empty = global builtins
         .RawFn("print", std::nullopt, builtin::Print)
         .RawFn("input", std::nullopt, builtin::Input)
@@ -1262,6 +1286,70 @@ void VM::RegisterCore()
         // overloads
         .RawFn("find", 2, builtin::Find)
         .RawFn("remove", 2, builtin::Remove)
-        .RawFn("slice", 3, builtin::Slice);
+        .RawFn("slice", 3, builtin::Slice)
+
+        // conversion
+        .RawFn(
+            "str", 1,
+            [](NativeContext& ctx) -> FunctionResult
+            {
+                auto ac = ctx.CheckArgCount(1);
+                if (!ac)
+                    return std::unexpected(ac.error());
+                return MakeObject<String>(FormatValue(ctx.GetArg(0)));
+            }
+        )
+        .RawFn(
+            "bool", 1,
+            [](NativeContext& ctx) -> FunctionResult
+            {
+                auto ac = ctx.CheckArgCount(1);
+                if (!ac)
+                    return std::unexpected(ac.error());
+                return Value{ IsTruthy(ctx.GetArg(0)) };
+            }
+        )
+        .RawFn("num", 1, fnNum)
+        .RawFn(
+            "int", 1,
+            [fnNum](NativeContext& ctx) -> FunctionResult
+            {
+                auto res = fnNum(ctx);
+                if (!res)
+                    return res;
+                if (!IsNumber(res.value()))
+                    return std::unexpected(Str{ "Not a number" });
+                auto n = AsNumber(res.value());
+                if (std::isnan(n) || std::isinf(n))
+                    return std::unexpected(Str{ "Not a finite number" });
+                return Value{ std::trunc(n) };
+            }
+        )
+        .RawFn(
+            "assert", std::nullopt,
+            [](NativeContext& ctx) -> FunctionResult
+            {
+                if (ctx.GetArgCount() < 1 || ctx.GetArgCount() > 2)
+                    return std::unexpected(Str{
+                        "assert() expects 1 or 2 arguments" });
+
+                auto cond = ctx.GetArg(0);
+                if (IsTruthy(cond))
+                    return std::monostate{};
+
+                if (ctx.GetArgCount() > 1)
+                {
+                    auto msg = ctx.GetArg(1);
+                    return std::unexpected(FormatValue(msg));
+                }
+                else
+                {
+                    auto str = FormatValue(cond);
+                    return std::unexpected(
+                        fmt::format("Assertion failed: {}", str)
+                    );
+                }
+            }
+        );
 }
 } // namespace koda

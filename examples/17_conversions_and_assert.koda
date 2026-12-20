@@ -1,0 +1,25 @@
+// 17: Type Conversions & Assertions (str, bool, num, int, assert)
+
+// Explicit string & boolean conversions
+assert(str(42) == "42", "str(42) should be '42'")
+assert(bool(0) == false && bool("") == false && bool([]) == false)
+assert(bool(1) && bool("koda") && bool([0]))
+
+// Parsing numbers (decimal, hex, binary, octal) with ?? fallback
+const port = num("  8080  ") ?? 3000
+const fallback = num("not-a-number") ?? 3000
+const hexVal = num("0xff")
+const binVal = num("0b1010")
+const octVal = num("0o77")
+
+assert(port == 8080)
+assert(fallback == 3000)
+assert(hexVal == 255 && binVal == 10 && octVal == 63)
+
+// Truncating to integer
+assert(int(3.9) == 3)
+assert(int(-3.9) == -3)
+assert(int("42.8") == 42)
+
+print("All conversion assertions passed!")
+print("port:", port, "| fallback:", fallback, "| hex:", hexVal)

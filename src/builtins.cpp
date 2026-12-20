@@ -756,4 +756,57 @@ FunctionResult builtin::Remove(NativeContext& ctx)
         return MapRemove(ctx);
     return std::unexpected(Str{ "remove() expects a list or map" });
 }
+
+Opt<f64> utils::StringToNumber(StrView sv)
+{
+    // trim all spaces from around
+    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.front())))
+        sv.remove_prefix(1);
+    while (!sv.empty() && std::isspace(static_cast<unsigned char>(sv.back())))
+        sv.remove_suffix(1);
+
+    // based numbers
+    if (sv.size() > 2 && sv[0] == '0')
+    {
+        int base = 0;
+        switch (sv[1])
+        {
+            case 'x':
+            case 'X':
+                base = 16;
+                break;
+            case 'o':
+            case 'O':
+                base = 8;
+                break;
+            case 'b':
+            case 'B':
+                base = 2;
+                break;
+            default:
+                break;
+        }
+
+        if (base != 0)
+        {
+            auto dg = sv.substr(2);
+            u64 intVal{ 0 };
+            auto [ptr, ec] =
+                std::from_chars(dg.data(), dg.data() + dg.size(), intVal, base);
+            if (ec != std::errc{} || ptr != dg.data() + dg.size())
+            {
+                return std::nullopt;
+            }
+
+            return static_cast<f64>(intVal);
+        }
+    }
+
+    f64 value{ 0.0 };
+    auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), value);
+
+    if (ec != std::errc{} || ptr != sv.data() + sv.size())
+        return std::nullopt;
+    return value;
+}
 } // namespace koda
