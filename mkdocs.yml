@@ -1,9 +1,11 @@
 site_name: Koda
+site_url: https://koda.diegotek.cc/
 site_description: A lightweight, dynamically typed scripting and embedding language implemented in C++23.
 docs_dir: docs
 
 theme:
   name: material
+  custom_dir: overrides
   logo: assets/logo.svg
   favicon: assets/logo.svg
   palette:

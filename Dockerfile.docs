@@ -10,6 +10,7 @@ RUN pip install --no-cache-dir --no-deps ./editors/pygments
 
 COPY mkdocs.yml ROADMAP.md ./
 COPY docs ./docs
+COPY overrides ./overrides
 
 RUN mkdocs build --strict -d /site
 
