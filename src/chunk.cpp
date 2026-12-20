@@ -323,6 +323,10 @@ usize Chunk::DisassembleInstruction(usize offset, const SourceFile* source)
             return HmSimpleInstruction("Dup2", offset);
         case Op::Import:
             return HmConstantInstruction("Import", *this, offset);
+        case Op::PushCatch:
+            return HmJumpInstruction("PushCatch", *this, offset);
+        case Op::PopCatch:
+            return HmSimpleInstruction("PopCatch", offset);
     }
 
     fmt::println("Unknown opcode {}", fmt::underlying(op));

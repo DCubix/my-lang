@@ -39,6 +39,7 @@ enum class TokenType
     KwFalse,
     KwNil,
     KwImport,
+    KwCatch,
 
     // Operators
     Plus,

@@ -241,7 +241,7 @@ fn inc(c) {
 
 ### Microtask 12.2: Conversions, Assertions & Recoverable C-Style Errors
 - [x] **Add conversion & assertion builtins (`num`, `int`, `str`, `bool`, `assert`):** Convert between numbers, strings, and booleans explicitly and provide `assert(cond, msg)` for quick script checks — *Why:* Parsing numbers from CLI args or files and validating invariants are everyday scripting needs.
-- [ ] **Adopt a recoverable C-style error convention:** Return structured error results (e.g., `[value, err]` tuples or a built-in `Result` struct) from fallible operations like `io.open` or `num()`, paired with `match` / `??` — *Why:* Because Koda has no exceptions, scripts need a clean way to handle missing files or bad input without halting the VM.
+- [x] **Adopt a recoverable C-style error convention:** Return structured error results (`Result { ok, value, error }` via `ok()`/`err()` and `catch <expr>` error-barrier expressions) without adding exceptions — *Why:* Because Koda has no exceptions, scripts need a clean way to handle missing files or bad input without halting the VM.
 
 ### Microtask 12.3: Ternary Operator & Named Struct Literals
 - [ ] **Implement ternary expressions (`cond ? a : b`):** Wire existing `TokenType::Question` and `TokenType::Colon` into the Pratt parser using the same jump-backpatching pattern as `if`/`else` — *Why:* Compact conditional expressions keep value selection concise inside arguments, return statements, and bindings.

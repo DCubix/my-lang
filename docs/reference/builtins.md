@@ -16,6 +16,9 @@ Built-in functions are registered in the global namespace and are available in e
 | `num(value)` | Converts a number, bool (`1`/`0`), or trimmed string (decimal, `0x`, `0o`, `0b`) to a number, or returns `nil` if unparseable. |
 | `int(value)` | Converts `value` to a finite number and truncates toward zero. Errors if not a finite number. |
 | `assert(cond, msg?)` | Returns `nil` if `cond` is truthy; otherwise raises a runtime error with `msg` (or a default failure message). |
+| `Result(ok, value, error)` | Built-in struct type representing a recoverable outcome (`ok: bool`, `value`, `error: string \| nil`). Also returned by `catch <expr>`. |
+| `ok(value)` | Convenience constructor returning `Result(true, value, nil)`. |
+| `err(message)` | Convenience constructor returning `Result(false, nil, message)`. |
 
 ## Overloaded Functions
 

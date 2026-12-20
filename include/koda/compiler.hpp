@@ -99,6 +99,7 @@ public:
     void MapLiteral(bool canAssign);
     void Dot(bool canAssign);
     void FnExpr(bool canAssign);
+    void CatchExpr(bool canAssign);
 
 private:
     DiagnosticEngine& m_diagnostics;

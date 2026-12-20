@@ -1,0 +1,33 @@
+// 18: Recoverable Errors with `catch` and `Result` (`ok` / `err`)
+
+import "fs"
+
+// Catching a fallible stdlib call without halting the script
+const fileRes = catch fs.read_file("/tmp/koda_nonexistent_config.txt")
+let config = "default-config"
+if (fileRes.ok) {
+    config = fileRes.value
+} else {
+    print("Could not load config:", fileRes.error)
+}
+print("Using config:", config)
+
+// Catching runtime errors inside higher-order builtins
+const inputs = ["10", "oops", "25", "42"]
+const parsed = map(inputs, fn(s) {
+    const r = catch int(s)
+    if (r.ok) { return r.value }
+    return 0
+})
+print("Parsed numbers:", parsed)
+
+// Returning Result values from your own functions with ok() / err()
+fn safeDiv(a, b) {
+    if (b == 0) { return err("division by zero") }
+    return ok(a / b)
+}
+
+const r1 = safeDiv(20, 4)
+const r2 = safeDiv(20, 0)
+print("20 / 4 ->", r1.ok, r1.value)
+print("20 / 0 ->", r2.ok, r2.error)

@@ -69,6 +69,8 @@ StrView TokenTypeName(TokenType type)
             return "KwNil";
         case TokenType::KwImport:
             return "KwImport";
+        case TokenType::KwCatch:
+            return "KwCatch";
 
         // Operators
         case TokenType::Plus:

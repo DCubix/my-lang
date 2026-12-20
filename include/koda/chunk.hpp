@@ -98,6 +98,10 @@ enum class Op : u8
 
     // Modules
     Import,
+
+    // Error handling
+    PushCatch,
+    PopCatch,
 };
 
 class Chunk

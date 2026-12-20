@@ -353,6 +353,7 @@ static const std::unordered_map<StrView, TokenType> kKeywords = {
     { "false", TokenType::KwFalse },
     { "nil", TokenType::KwNil },
     { "import", TokenType::KwImport },
+    { "catch", TokenType::KwCatch },
     { "_", TokenType::Underscore },
 };
 

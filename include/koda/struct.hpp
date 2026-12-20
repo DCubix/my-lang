@@ -34,15 +34,15 @@ private:
 class StructInstance : public Object
 {
 public:
-    explicit StructInstance(std::shared_ptr<StructType> type);
+    explicit StructInstance(SP<StructType> type);
 
-    std::shared_ptr<StructType> GetStructType() const { return m_type; }
+    SP<StructType> GetStructType() const { return m_type; }
 
     const Vec<Value>& GetFields() const { return m_fields; }
     Vec<Value>& GetFields() { return m_fields; }
 
 private:
-    std::shared_ptr<StructType> m_type;
+    SP<StructType> m_type;
     Vec<Value> m_fields{};
 };
 } // namespace koda

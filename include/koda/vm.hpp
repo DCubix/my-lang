@@ -2,6 +2,7 @@
 
 #include "diagnostic.hpp"
 #include "function.hpp"
+#include "struct.hpp"
 
 #include <unordered_map>
 #include <unordered_set>
@@ -25,12 +26,26 @@ enum class InterpretResult
     RuntimeError,
 };
 
+enum class RunResult
+{
+    Ok,
+    Caught,
+    RuntimeError,
+};
+
 struct CallFrame
 {
     std::shared_ptr<Closure> closure;
     usize ip{ 0 };
     // index in the call stack where this function's values start
     usize stackBase{ 0 };
+};
+
+struct CatchFrame
+{
+    usize frameCount{ 0 };
+    usize stackDepth{ 0 };
+    usize handlerIp{ 0 };
 };
 
 struct SandboxConfig
@@ -83,6 +98,9 @@ private:
     Vec<CallFrame> m_frames{};
     Vec<SP<Upvalue>> m_openUpvalues{};
     std::unordered_map<Str, Value> m_globals{};
+    Vec<CatchFrame> m_catchStack{};
+    usize m_baseFrameCount{ 0 };
+    Str m_pendingError{};
 
     SP<Module> m_mainModule{};
     std::unordered_map<Str, SP<Module>> m_modules{};
@@ -97,12 +115,16 @@ private:
     u64 m_instructionCount{ 0 };
     std::chrono::steady_clock::time_point m_runStart{};
 
+    SP<StructType> m_resultType;
+
     void Push(Value value);
     void PushI64(i64 i);
     Value Pop();
     const Value& Peek(usize offset = 0) const;
 
-    InterpretResult RuntimeError(usize opOffset, StrView message);
+    RunResult RuntimeError(
+        usize opOffset, StrView message, bool catchable = true
+    );
 
     CallFrame& CurrentFrame() { return m_frames.back(); }
     const CallFrame& CurrentFrame() const { return m_frames.back(); }
@@ -134,6 +156,9 @@ private:
     u8 ReadByte() { return CurrentChunk().ReadByte(IP()++); }
     u16 ReadU16();
 
+    SP<StructInstance> MakeOk(Value val);
+    SP<StructInstance> MakeErr(Str msg);
+
     void RegisterCore();
 
     std::shared_ptr<Upvalue> CaptureUpvalue(usize stackIndex);
@@ -141,6 +166,7 @@ private:
 
     Opt<usize> ResolveIndex(f64 raw, usize size);
 
+    RunResult RunInner(usize baseFrameCount = 0);
     InterpretResult Run(usize baseFrameCount = 0);
 };
 } // namespace koda

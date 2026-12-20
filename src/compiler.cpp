@@ -206,10 +206,8 @@ static const std::unordered_map<TokenType, ParseRule> kParseRules = {
         { &Compiler::MapLiteral, nullptr, Precedence::None },
     },
     { TokenType::Dot, { nullptr, &Compiler::Dot, Precedence::Call } },
-    {
-        TokenType::KwFn,
-        { &Compiler::FnExpr, nullptr, Precedence::None },
-    },
+    { TokenType::KwFn, { &Compiler::FnExpr, nullptr, Precedence::None } },
+    { TokenType::KwCatch, { &Compiler::CatchExpr, nullptr, Precedence::None } },
 };
 
 static const std::unordered_map<TokenType, Op> kCompundAssignmentOps = {
@@ -2097,5 +2095,14 @@ void Compiler::FnExpr([[maybe_unused]] bool canAssign)
 {
     CompileFnBody("<anon>");
     CurrentStackDepth()++;
+}
+
+void Compiler::CatchExpr([[maybe_unused]] bool canAssign)
+{
+    auto span = Previous().span;
+    usize catchJump = EmitJump(Op::PushCatch, span);
+    ParsePrecedence(Precedence::Or);
+    EmitOp(Op::PopCatch, span);
+    PatchJump(catchJump);
 }
 } // namespace koda

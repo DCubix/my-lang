@@ -55,8 +55,46 @@ u16 VM::ReadU16()
     return value;
 }
 
-InterpretResult VM::RuntimeError(usize opOffset, StrView message)
+SP<StructInstance> VM::MakeOk(Value val)
 {
+    auto instance = std::make_shared<StructInstance>(m_resultType);
+    auto& fields = instance->GetFields();
+    fields[0] = Value{ true };
+    fields[1] = std::move(val);
+    fields[2] = std::monostate{};
+    return instance;
+}
+
+SP<StructInstance> VM::MakeErr(Str err)
+{
+    auto instance = std::make_shared<StructInstance>(m_resultType);
+    auto& fields = instance->GetFields();
+    fields[0] = Value{ false };
+    fields[1] = std::monostate{};
+    fields[2] = MakeObject<String>(std::move(err));
+    return instance;
+}
+
+RunResult VM::RuntimeError(usize opOffset, StrView message, bool catchable)
+{
+    if (catchable && !m_catchStack.empty())
+    {
+        if (m_catchStack.back().frameCount > m_baseFrameCount)
+        {
+            CatchFrame cf = m_catchStack.back();
+            m_catchStack.pop_back();
+            CloseUpvalues(cf.stackDepth);
+            m_frames.resize(cf.frameCount);
+            m_stack.resize(cf.stackDepth);
+            Push(MakeErr(Str{ message }));
+            IP() = cf.handlerIp;
+            return RunResult::Caught;
+        }
+
+        m_pendingError = Str{ message };
+        return RunResult::RuntimeError;
+    }
+
     Vec<StackFrame> stackTrace;
     stackTrace.reserve(m_frames.size());
 
@@ -92,8 +130,10 @@ InterpretResult VM::RuntimeError(usize opOffset, StrView message)
 
     m_stack.clear();
     m_frames.clear();
+    m_catchStack.clear();
+    m_pendingError.clear();
     m_openUpvalues.clear();
-    return InterpretResult::RuntimeError;
+    return RunResult::RuntimeError;
 }
 
 InterpretResult VM::Interpret(
@@ -105,6 +145,8 @@ InterpretResult VM::Interpret(
     m_stack.clear();
     m_openUpvalues.clear();
     m_loadingModules.clear();
+    m_catchStack.clear();
+    m_pendingError.clear();
     m_instructionCount = 0;
     m_runStart = ch::steady_clock::now();
 
@@ -128,7 +170,7 @@ InterpretResult VM::Interpret(
     return result;
 }
 
-InterpretResult VM::Run(usize baseFrameCount)
+RunResult VM::RunInner(usize baseFrameCount)
 {
     while (IP() < CurrentChunk().GetSize())
     {
@@ -137,7 +179,7 @@ InterpretResult VM::Run(usize baseFrameCount)
         if (m_sandboxConfig.maxStackSize &&
             m_stack.size() > *m_sandboxConfig.maxStackSize)
         {
-            return RuntimeError(opOffset, "Stack limit exceeded");
+            return RuntimeError(opOffset, "Stack limit exceeded", false);
         }
 
         m_instructionCount++;
@@ -145,10 +187,12 @@ InterpretResult VM::Run(usize baseFrameCount)
             m_instructionCount > *m_sandboxConfig.maxInstructions)
         {
             return RuntimeError(
-                opOffset, fmt::format(
-                              "Instruction limit of {} exceeded",
-                              *m_sandboxConfig.maxInstructions
-                          )
+                opOffset,
+                fmt::format(
+                    "Instruction limit of {} exceeded",
+                    *m_sandboxConfig.maxInstructions
+                ),
+                false
             );
         }
 
@@ -159,7 +203,7 @@ InterpretResult VM::Run(usize baseFrameCount)
             );
             if (static_cast<u64>(elapsed.count()) > *m_sandboxConfig.maxTimeMs)
             {
-                return RuntimeError(opOffset, "Execution timed out");
+                return RuntimeError(opOffset, "Execution timed out", false);
             }
         }
 
@@ -536,7 +580,7 @@ InterpretResult VM::Run(usize baseFrameCount)
                     if (!result)
                     {
                         if (result.error().empty())
-                            return InterpretResult::RuntimeError;
+                            return RunResult::RuntimeError;
                         return RuntimeError(opOffset, result.error());
                     }
 
@@ -622,7 +666,7 @@ InterpretResult VM::Run(usize baseFrameCount)
                 Push(std::move(result));
 
                 if (m_frames.size() == baseFrameCount)
-                    return InterpretResult::Ok;
+                    return RunResult::Ok;
             }
             break;
             case Op::BuildList:
@@ -998,7 +1042,13 @@ InterpretResult VM::Run(usize baseFrameCount)
                 if (Run(baseFrameCount) != InterpretResult::Ok)
                 {
                     m_loadingModules.pop_back();
-                    return InterpretResult::RuntimeError;
+                    if (!m_pendingError.empty())
+                    {
+                        auto err = std::move(m_pendingError);
+                        m_pendingError.clear();
+                        return RuntimeError(opOffset, err);
+                    }
+                    return RunResult::RuntimeError;
                 }
 
                 m_loadingModules.pop_back();
@@ -1006,6 +1056,23 @@ InterpretResult VM::Run(usize baseFrameCount)
 
                 Pop();
                 Push(std::move(mod));
+            }
+            break;
+            case Op::PushCatch:
+            {
+                u16 offset = ReadU16();
+                m_catchStack.push_back({
+                    .frameCount = m_frames.size(),
+                    .stackDepth = m_stack.size(),
+                    .handlerIp = IP() + offset,
+                });
+            }
+            break;
+            case Op::PopCatch:
+            {
+                m_catchStack.pop_back();
+                Value val = Pop();
+                Push(MakeOk(std::move(val)));
             }
             break;
             // Stack and I/O
@@ -1017,7 +1084,23 @@ InterpretResult VM::Run(usize baseFrameCount)
                 break;
         }
     }
-    return InterpretResult::Ok;
+    return RunResult::Ok;
+}
+
+InterpretResult VM::Run(usize baseFrameCount)
+{
+    usize prevBase = m_baseFrameCount;
+    m_baseFrameCount = baseFrameCount;
+    while (true)
+    {
+        auto res = RunInner(baseFrameCount);
+        if (res == RunResult::Caught)
+            continue;
+
+        m_baseFrameCount = prevBase;
+        return res == RunResult::RuntimeError ? InterpretResult::RuntimeError
+                                              : InterpretResult::Ok;
+    }
 }
 
 std::shared_ptr<Upvalue> VM::CaptureUpvalue(usize stackIndex)
@@ -1106,7 +1189,15 @@ FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
             .stackBase = m_stack.size() - args.size() - 1,
         });
         if (Run(baseFrameCount) != InterpretResult::Ok)
+        {
+            if (!m_pendingError.empty())
+            {
+                auto err = std::move(m_pendingError);
+                m_pendingError.clear();
+                return std::unexpected(std::move(err));
+            }
             return std::unexpected(Str{});
+        }
         return Pop();
     }
     else if (IsStructType(callee))
@@ -1243,7 +1334,14 @@ void VM::RegisterCore()
         return std::monostate{};
     };
 
+    m_resultType = std::static_pointer_cast<StructType>(
+        MakeObject<StructType>("Result", Vec<Str>{ "ok", "value", "error" })
+    );
     RegisterModule("") // empty = global builtins
+        .Const("Result", m_resultType)
+        .Fn("ok", [this](Value value) { return MakeOk(std::move(value)); })
+        .Fn("err", [this](Str err) { return MakeErr(std::move(err)); })
+
         .RawFn("print", std::nullopt, builtin::Print)
         .RawFn("input", std::nullopt, builtin::Input)
         .RawFn("clock", 0, builtin::Clock)
