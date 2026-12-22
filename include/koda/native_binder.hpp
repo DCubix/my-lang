@@ -38,13 +38,26 @@ std::expected<T, Str> FromRawValue(const Value& v)
             );
         return AsNumber(v);
     }
-    else if constexpr (std::is_same_v<T, i64>)
+    else if constexpr (std::is_same_v<T, i64> || std::is_same_v<T, isize>)
     {
         if (!IsInteger(v))
             return std::unexpected(
                 fmt::format("Expected integer, got '{}'", ValueTypeName(v))
             );
-        return static_cast<i64>(AsNumber(v));
+        return static_cast<T>(AsNumber(v));
+    }
+    else if constexpr (std::is_same_v<T, u64> || std::is_same_v<T, usize>)
+    {
+        if (!IsInteger(v))
+            return std::unexpected(
+                fmt::format("Expected integer, got '{}'", ValueTypeName(v))
+            );
+        auto n = static_cast<i64>(AsNumber(v));
+        if (n < 0)
+            return std::unexpected(
+                fmt::format("Expected non-negative integer, got {}", n)
+            );
+        return static_cast<T>(n);
     }
     else if constexpr (std::is_same_v<T, u8>)
     {
@@ -150,9 +163,23 @@ std::expected<T, Str> FromValue(const NativeContext& ctx, usize idx)
     {
         return ctx.CheckNumber(idx);
     }
-    else if constexpr (std::is_same_v<T, i64>)
+    else if constexpr (std::is_same_v<T, i64> || std::is_same_v<T, isize>)
     {
-        return ctx.CheckInteger(idx);
+        auto v = ctx.CheckInteger(idx);
+        if (!v)
+            return std::unexpected(std::move(v.error()));
+        return static_cast<T>(*v);
+    }
+    else if constexpr (std::is_same_v<T, u64> || std::is_same_v<T, usize>)
+    {
+        auto v = ctx.CheckInteger(idx);
+        if (!v)
+            return std::unexpected(std::move(v.error()));
+        if (*v < 0)
+            return std::unexpected(
+                fmt::format("Expected non-negative integer, got {}", *v)
+            );
+        return static_cast<T>(*v);
     }
     else if constexpr (std::is_same_v<T, u8>)
     {
