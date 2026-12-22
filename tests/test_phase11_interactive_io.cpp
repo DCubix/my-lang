@@ -74,6 +74,7 @@ TEST_CASE("phase11: io.stdin, io.stdout, and io.stderr")
 
     auto res = engine.Eval(
         "import \"io\"\n"
+        "import \"buffer\"\n"
         "print(io.is_open(io.stdin))\n"
         "print(io.is_open(io.stdout))\n"
         "print(io.is_open(io.stderr))\n"
@@ -85,7 +86,7 @@ TEST_CASE("phase11: io.stdin, io.stdout, and io.stderr")
         "print(eof == nil)\n"
         "io.write_string(io.stdout, \"out-text\")\n"
         "io.write_string(io.stderr, \"err-text\")\n"
-        "io.write_bytes(io.stderr, [33])\n"
+        "io.write_bytes(io.stderr, buffer.from_string(\"!\"))\n"
     );
 
     CHECK(res == InterpretResult::Ok);

@@ -85,9 +85,9 @@ The `io` module manages file and standard stream handles as RC-managed `UserData
 | `io.open(path, mode)` | Opens a file and returns a `File` handle. Supported modes: `"r"`, `"w"`, `"a"`, `"r+"`, `"w+"`, `"a+"`, and binary variants `"rb"`, `"wb"`, `"ab"`, `"r+b"`, `"w+b"`, `"a+b"`. |
 | `io.read_string(file)` | Reads all remaining contents of `file` as a string. |
 | `io.read_line(file)` | Reads a single line from `file` (stripping the newline), or returns `nil` at EOF. |
-| `io.read_bytes(file, size)` | Reads exactly `size` bytes and returns them as a list of numbers (`0..255`). |
+| `io.read_bytes(file, size)` | Reads exactly `size` bytes and returns them as a `buffer`. |
 | `io.write_string(file, data)` | Writes string `data` to `file`. |
-| `io.write_bytes(file, bytes)` | Writes a list of byte values (`0..255`) to `file`. |
+| `io.write_bytes(file, buf)` | Writes the raw bytes of `buf` (`buffer`) to `file`. |
 | `io.close(file)` | Closes an opened file handle. |
 | `io.is_open(file)` | Returns `true` if `file` is still open. |
 
@@ -180,6 +180,31 @@ Portable operating-system utilities backed by C++23 `<filesystem>`, `<chrono>`, 
 | `os.chdir(dir)` | Changes the current working directory to `dir`. |
 | `os.sleep(sec)` | Sleeps the current thread for `sec` seconds (must be a positive finite number). |
 | `os.time()` | Returns wall-clock Unix epoch time in seconds (`f64`, from `std::chrono::system_clock`). |
+
+---
+
+## `buffer`
+
+```koda
+import "buffer"
+```
+
+Contiguous, bounds-checked byte buffers for binary file I/O, structured binary packing/unpacking, zero-copy sub-slices, and FFI interop. Buffers support indexing (`buf[i]`, `buf[i] = byte`, negative indices, compound assignments), `len(buf)`, `type(buf) == "buffer"`, and `for` iteration.
+
+### Functions
+
+| Function | Description |
+| :--- | :--- |
+| `buffer.alloc(size)` | Allocates a zero-initialized `buffer` of `size` bytes. |
+| `buffer.from_string(s)` | Creates a `buffer` containing the raw bytes of string `s`. |
+| `buffer.to_string(buf)` | Copies all bytes of `buf` into a string. |
+| `buffer.slice(buf, offset, len)` | Returns a zero-copy sub-view of `buf` covering `[offset, offset + len)` that shares ownership of the backing memory. |
+| `buffer.copy(dst, dstOff, src, srcOff, len)` | Copies `len` bytes from `src[srcOff..]` into `dst[dstOff..]` using overlap-safe `memmove`. Returns `len`. |
+| `buffer.fill(buf, byte)` | Fills every byte in `buf` with `byte` (`0..255`). Returns `len(buf)`. |
+| `buffer.read_i8(buf, offset)` / `read_u8` / `read_i16` / `read_u16` / `read_i32` / `read_u32` / `read_i64` / `read_u64` / `read_f32` / `read_f64` | Reads a native-endian typed value at byte `offset` with bounds checking. |
+| `buffer.write_i8(buf, offset, val)` / `write_u8` / `write_i16` / `write_u16` / `write_i32` / `write_u32` / `write_i64` / `write_u64` / `write_f32` / `write_f64` | Writes a native-endian typed value at byte `offset` with bounds and range checking. |
+| `buffer.read_cstr(buf, offset)` | Reads a NUL-terminated C string starting at `offset` (bounded by `len(buf)`). |
+| `buffer.write_cstr(buf, offset, s)` | Writes `s` plus a trailing NUL byte at `offset` (verifying `len(s) + 1` fits). Returns `len(s)`. |
 
 ---
 

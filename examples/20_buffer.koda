@@ -1,0 +1,37 @@
+// Example: Binary buffers, typed packing/unpacking, zero-copy slices, and binary I/O.
+// Run with: xmake run -w . koda examples/20_buffer.koda
+
+import "buffer"
+import "io"
+import "fs"
+
+// 1. Pack a small binary record into a Buffer
+// Layout: [u32 magic][f32 x][f32 y][char name[8]] = 20 bytes
+let rec = buffer.alloc(20)
+buffer.write_u32(rec, 0, 0x4B4F4441) // "KODA"
+buffer.write_f32(rec, 4, 12.5)
+buffer.write_f32(rec, 8, -4.25)
+buffer.write_cstr(rec, 12, "player1")
+
+print("Buffer:", rec, "len =", len(rec))
+print("Magic:", buffer.read_u32(rec, 0))
+print("Pos:", buffer.read_f32(rec, 4), buffer.read_f32(rec, 8))
+print("Name:", buffer.read_cstr(rec, 12))
+
+// 2. Zero-copy sub-slice view of the Vec2 (offset 4, 8 bytes)
+let posView = buffer.slice(rec, 4, 8)
+buffer.write_f32(posView, 0, 99.5) // mutates rec in place!
+print("Updated x via slice:", buffer.read_f32(rec, 4))
+
+// 3. Round-trip through binary file I/O
+const tmpPath = "/tmp/koda_buffer_example.bin"
+let wf = io.open(tmpPath, "wb")
+io.write_bytes(wf, rec)
+io.close(wf)
+
+let rf = io.open(tmpPath, "rb")
+let loaded = io.read_bytes(rf, 20)
+io.close(rf)
+fs.remove(tmpPath)
+
+print("Reloaded:", buffer.read_f32(loaded, 4), buffer.read_f32(loaded, 8), buffer.read_cstr(loaded, 12))

@@ -1,7 +1,10 @@
 #pragma once
 
 #include "object.hpp"
+#include "vm.hpp"
+
 #include <expected>
+#include <cstring>
 
 namespace koda
 {
@@ -20,6 +23,27 @@ public:
     usize GetSize() const { return m_size; }
     bool IsOwned() const { return m_owner != nullptr; }
 
+    template <typename T>
+    std::expected<T, Str> ReadTyped(i64 offset) const
+    {
+        if (offset < 0 || sizeof(T) > m_size ||
+            static_cast<usize>(offset) > m_size - sizeof(T))
+            return std::unexpected("Out of bounds");
+        T val{};
+        std::memcpy(&val, m_data + offset, sizeof(T));
+        return val;
+    }
+
+    template <typename T>
+    std::expected<void, Str> WriteTyped(i64 offset, T val)
+    {
+        if (offset < 0 || sizeof(T) > m_size ||
+            static_cast<usize>(offset) > m_size - sizeof(T))
+            return std::unexpected("Out of bounds");
+        std::memcpy(m_data + offset, &val, sizeof(T));
+        return {};
+    }
+
 private:
     struct PassKey
     {
@@ -33,4 +57,9 @@ private:
 public:
     explicit Buffer(PassKey, SP<Vec<u8>> owner, u8* data, usize size);
 };
+
+namespace buffer
+{
+void RegisterModule(VM& vm);
+} // namespace buffer
 } // namespace koda

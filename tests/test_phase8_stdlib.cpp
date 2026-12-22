@@ -157,12 +157,14 @@ TEST_CASE("phase8: io stdlib text and binary file handles")
         "print(io.read_string(rf))\n"
         "io.close(rf)\n"
         "\n"
+        "import \"buffer\"\n"
         "let bf = io.open(\"{1}\", \"wb\")\n"
-        "io.write_bytes(bf, [72, 105, 33])\n"
+        "io.write_bytes(bf, buffer.from_string(\"Hi!\"))\n"
         "io.close(bf)\n"
         "\n"
         "let br = io.open(\"{1}\", \"rb\")\n"
-        "print(io.read_bytes(br, 3))\n"
+        "let raw = io.read_bytes(br, 3)\n"
+        "print(type(raw), raw[0], raw[1], raw[2])\n"
         "io.close(br)\n",
         txtPath, binPath
     ));
@@ -170,7 +172,7 @@ TEST_CASE("phase8: io stdlib text and binary file handles")
     CHECK(out.result == InterpretResult::Ok);
     CHECK_EQ(
         out.output,
-        Str("File\ntrue\nfalse\nline1\nline2\n[72, 105, 33]\n")
+        Str("File\ntrue\nfalse\nline1\nline2\nbuffer 72 105 33\n")
     );
 }
 
@@ -214,16 +216,16 @@ TEST_CASE("phase8: io stdlib error handling")
         CHECK(out.HasDiagnosticContaining("File is closed"));
     }
 
-    // Byte out of 0..255 range
+    // Non-buffer passed to write_bytes
     {
         auto out = test::RunSource(fmt::format(
             "import \"io\"\n"
             "let f = io.open(\"{}\", \"wb\")\n"
-            "io.write_bytes(f, [300])\n",
+            "io.write_bytes(f, [1, 2, 3])\n",
             txtPath
         ));
         CHECK(out.result == InterpretResult::RuntimeError);
-        CHECK(out.HasDiagnosticContaining("out of range"));
+        CHECK(out.HasDiagnosticContaining("expects a buffer"));
     }
 
     // Wrong userdata argument type

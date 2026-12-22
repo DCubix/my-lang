@@ -5,6 +5,7 @@
 #include "value.hpp"
 #include "userdata.hpp"
 #include "collection.hpp"
+#include "buffer.hpp"
 
 #include <type_traits>
 
@@ -48,9 +49,9 @@ std::expected<T, Str> FromRawValue(const Value& v)
     else if constexpr (std::is_same_v<T, u8>)
     {
         if (!IsInteger(v))
-            return std::unexpected(
-                fmt::format("Expected byte (0..255), got '{}'", ValueTypeName(v))
-            );
+            return std::unexpected(fmt::format(
+                "Expected byte (0..255), got '{}'", ValueTypeName(v)
+            ));
         auto n = static_cast<i64>(AsNumber(v));
         if (n < 0 || n > 255)
             return std::unexpected(
@@ -127,6 +128,14 @@ std::expected<T, Str> FromRawValue(const Value& v)
         }
         return out;
     }
+    else if constexpr (std::is_same_v<T, SP<Buffer>>)
+    {
+        if (!IsBuffer(v))
+            return std::unexpected(
+                fmt::format("Expected buffer, got '{}'", ValueTypeName(v))
+            );
+        return std::static_pointer_cast<Buffer>(AsObject(v));
+    }
     else
     {
         static_assert(false, "Unsupported native parameter type");
@@ -144,6 +153,17 @@ std::expected<T, Str> FromValue(const NativeContext& ctx, usize idx)
     else if constexpr (std::is_same_v<T, i64>)
     {
         return ctx.CheckInteger(idx);
+    }
+    else if constexpr (std::is_same_v<T, u8>)
+    {
+        auto v = ctx.CheckInteger(idx);
+        if (!v)
+            return std::unexpected(std::move(v.error()));
+        if (*v < 0 || *v > 255)
+            return std::unexpected(
+                fmt::format("Byte value {} out of range 0..255", *v)
+            );
+        return static_cast<u8>(*v);
     }
     else if constexpr (std::is_same_v<T, Str>)
     {
@@ -198,6 +218,10 @@ std::expected<T, Str> FromValue(const NativeContext& ctx, usize idx)
             out.push_back(std::move(*conv));
         }
         return out;
+    }
+    else if constexpr (std::is_same_v<T, SP<Buffer>>)
+    {
+        return ctx.CheckBuffer(idx);
     }
     else
     {

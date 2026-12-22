@@ -139,4 +139,17 @@ std::expected<Value, Str> NativeContext::CheckCallable(usize idx) const
     }
     return val;
 }
+
+std::expected<SP<Buffer>, Str> NativeContext::CheckBuffer(usize idx) const
+{
+    const auto& val = GetArg(idx);
+    if (!IsBuffer(val))
+    {
+        return std::unexpected(fmt::format(
+            "{}(): argument {} expects a buffer, got {}", m_name, idx + 1,
+            ValueTypeName(val)
+        ));
+    }
+    return std::static_pointer_cast<Buffer>(AsObject(val));
+}
 } // namespace koda

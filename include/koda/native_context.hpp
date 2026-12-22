@@ -2,6 +2,7 @@
 
 #include "vm.hpp"
 #include "collection.hpp"
+#include "buffer.hpp"
 
 namespace koda
 {
@@ -20,6 +21,7 @@ public:
     std::expected<bool, Str> CheckBool(usize idx) const;
     std::expected<ObjectPtr, Str> CheckObject(usize idx) const;
     std::expected<Value, Str> CheckCallable(usize idx) const;
+    std::expected<SP<Buffer>, Str> CheckBuffer(usize idx) const;
     std::expected<u8, Str> CheckArgCount(usize expected) const;
 
     usize GetArgCount() const { return m_argCount; }

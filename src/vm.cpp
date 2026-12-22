@@ -31,6 +31,7 @@ VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
     RegisterCore();
     stdlib::RegisterAll(*this);
     ffi::RegisterModule(*this);
+    buffer::RegisterModule(*this);
 }
 
 void VM::Push(Value value) { m_stack.push_back(std::move(value)); }

@@ -65,17 +65,13 @@ static std::expected<SP<UserData>, Str> IOOpenFile(Str path, Str mode)
 
     auto it = kOpenModes.find(mode);
     if (it == kOpenModes.end())
-    {
         return std::unexpected{ fmt::format("Invalid file mode '{}'", mode) };
-    }
 
     FileHandle fh;
     fh.path = path;
     fh.owned.open(path.c_str(), it->second);
     if (!fh.owned.is_open())
-    {
         return std::unexpected{ fmt::format("Failed to open file '{}'", path) };
-    }
 
     return UserData::Make<FileHandle>("File", std::move(fh));
 }
@@ -86,9 +82,7 @@ static std::expected<Str, Str> IOReadToString(FileHandle* fh)
         return std::unexpected{ "Stream is not readable" };
 
     if (fh->closed)
-    {
         return std::unexpected{ "File is closed" };
-    }
 
     Str content{ std::istreambuf_iterator<char>(*fh->In()),
                  std::istreambuf_iterator<char>() };
@@ -96,34 +90,28 @@ static std::expected<Str, Str> IOReadToString(FileHandle* fh)
     return content;
 }
 
-static std::expected<Vec<u8>, Str> IOReadBytes(FileHandle* fh, i64 size)
+static std::expected<SP<Buffer>, Str> IOReadBytes(FileHandle* fh, i64 size)
 {
     if (fh->In() == nullptr)
         return std::unexpected{ "Stream is not readable" };
 
     if (fh->closed)
-    {
         return std::unexpected{ "File is closed" };
-    }
 
     if (size < 0)
-    {
         return std::unexpected{ "Size must be non-negative" };
-    }
 
     if (size == 0)
-    {
-        return Vec<u8>{};
-    }
+        return Buffer::Alloc(0);
 
     Vec<u8> buffer;
     buffer.resize(size);
     fh->In()->read(reinterpret_cast<char*>(buffer.data()), size);
+
     if (fh->In()->gcount() != size)
-    {
         return std::unexpected{ "Not enough bytes to read" };
-    }
-    return buffer;
+
+    return Buffer::FromBytes(std::move(buffer));
 }
 
 static std::expected<Value, Str> IOReadLine(FileHandle* fh)
@@ -132,9 +120,7 @@ static std::expected<Value, Str> IOReadLine(FileHandle* fh)
         return std::unexpected{ "Stream is not readable" };
 
     if (fh->closed)
-    {
         return std::unexpected{ "File is closed" };
-    }
 
     auto in = fh->In();
     if (in->bad())
@@ -152,9 +138,8 @@ static std::expected<void, Str> IOClose(FileHandle* fh)
         return std::unexpected{ "Cannot close standard streams" };
 
     if (fh->closed)
-    {
         return std::unexpected{ "File is closed" };
-    }
+
     fh->owned.close();
     fh->closed = true;
     return {};
@@ -168,23 +153,24 @@ static std::expected<void, Str> IOWriteString(FileHandle* fh, Str data)
         return std::unexpected{ "Stream is not writable" };
 
     if (fh->closed)
-    {
         return std::unexpected{ "File is closed" };
-    }
+
     *fh->Out() << data;
     return {};
 }
 
-static std::expected<void, Str> IOWriteBytes(FileHandle* fh, Vec<u8> data)
+static std::expected<void, Str> IOWriteBytes(FileHandle* fh, SP<Buffer> buffer)
 {
     if (fh->Out() == nullptr)
         return std::unexpected{ "Stream is not writable" };
 
     if (fh->closed)
-    {
         return std::unexpected{ "File is closed" };
-    }
-    fh->Out()->write(reinterpret_cast<const char*>(data.data()), data.size());
+
+    if (buffer->GetSize() > 0)
+        fh->Out()->write(
+            reinterpret_cast<const char*>(buffer->GetData()), buffer->GetSize()
+        );
     return {};
 }
 
@@ -332,8 +318,8 @@ void stdlib::RegisterAll(VM& vm)
         .Fn("read_line", [](FileHandle* fh) { return IOReadLine(fh); })
         .Fn("write_string",
             [](FileHandle* fh, Str data) { return IOWriteString(fh, data); })
-        .Fn("write_bytes",
-            [](FileHandle* fh, Vec<u8> data) { return IOWriteBytes(fh, data); })
+        .Fn("write_bytes", [](FileHandle* fh, SP<Buffer> data)
+            { return IOWriteBytes(fh, data); })
         .Fn("close", [](FileHandle* fh) { return IOClose(fh); })
         .Fn("is_open", [](FileHandle* fh) { return IOIsOpen(fh); });
 
