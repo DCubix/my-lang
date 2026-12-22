@@ -3,6 +3,7 @@ add_rules("plugin.compile_commands.autoupdate", {outputdir = "build"})
 
 set_languages("c++23")
 set_warnings("all", "extra")
+set_encodings("utf-8")
 
 option("static_deps")
     set_default(false)

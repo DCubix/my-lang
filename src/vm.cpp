@@ -2,6 +2,7 @@
 #include "koda/collection.hpp"
 #include "koda/struct.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <filesystem>

@@ -1,5 +1,6 @@
 #include "koda/diagnostic.hpp"
 
+#include <algorithm>
 #include <filesystem>
 
 namespace koda

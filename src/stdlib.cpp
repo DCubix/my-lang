@@ -1,6 +1,9 @@
 #include "koda/stdlib.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <numbers>
 #include <random>

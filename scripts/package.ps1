@@ -138,6 +138,7 @@ if(NOT TARGET Koda::koda_core)
         IMPORTED_LOCATION "${_KODA_SDK_ROOT}/lib/koda_core.lib"
         INTERFACE_INCLUDE_DIRECTORIES "${_KODA_SDK_ROOT}/include"
         INTERFACE_COMPILE_FEATURES "cxx_std_23"
+        INTERFACE_COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>"
     )
 
     set(_KODA_LINK_LIBS "")
