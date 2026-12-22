@@ -70,6 +70,7 @@ nav:
   - Reference:
       - Built-in Functions: reference/builtins.md
       - Standard Library: reference/stdlib.md
+      - FFI Binding Guide: reference/ffi-bindings.md
   - Embedding:
       - C++ Embedding API: embedding/cpp-api.md
       - Sandboxing: embedding/sandboxing.md

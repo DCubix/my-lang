@@ -272,3 +272,5 @@ Useful flags:
 - `--strip-prefix`: strip `--prefix` from emitted Koda constant and function names.
 
 The generator resolves `typedef` chains, extracts `enum` values and simple numeric/string `#define` constants, emits `ffi.struct_layout` / `ffi.array_type` definitions with `Buffer`-backed constructors and field getters/setters (including nested structs and fixed-size arrays), binds fixed-arity C functions, and lists any skipped declarations (such as variadic functions) as comments at the bottom of the generated module.
+
+For building clean, idiomatic Koda wrappers on top of `tools/bindgen.py` (including module encapsulation, grouped constant namespaces, `Result` error handling, `with_*` lifecycle guards, and the `koda-bindgen` agent skill), see the [FFI Binding Guide](ffi-bindings.md).
