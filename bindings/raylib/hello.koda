@@ -4,9 +4,9 @@
 
 import "./raylib"
 
-const bg = { "r": 24, "g": 24, "b": 37, "a": 255 }
-const fg = { "r": 205, "g": 214, "b": 244, "a": 255 }
-const accent = { "r": 137, "g": 180, "b": 250, "a": 255 }
+const bg = raylib.Color(24, 24, 37, 255)
+const fg = raylib.Color(205, 214, 244, 255)
+const accent = raylib.Color(137, 180, 250, 255)
 
 raylib.InitWindow(800, 450, "Koda + Raylib FFI")
 raylib.SetTargetFPS(60)

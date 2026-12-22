@@ -2,6 +2,7 @@
 // Do not edit by hand unless you intend to maintain this file manually.
 
 import "ffi"
+import "buffer"
 import "os"
 
 const _lib_path = os.platform == "windows" ? "raylib.dll" : (os.platform == "macos" ? "libraylib.dylib" : "libraylib.so")
@@ -320,36 +321,753 @@ const NPATCH_NINE_PATCH = 0
 const NPATCH_THREE_PATCH_VERTICAL = 1
 const NPATCH_THREE_PATCH_HORIZONTAL = 2
 
-// Struct layouts
-const Vector2 = ffi.struct_type("Vector2", [["x", "f32"], ["y", "f32"]])
-const Vector3 = ffi.struct_type("Vector3", [["x", "f32"], ["y", "f32"], ["z", "f32"]])
-const Vector4 = ffi.struct_type("Vector4", [["x", "f32"], ["y", "f32"], ["z", "f32"], ["w", "f32"]])
-const Matrix = ffi.struct_type("Matrix", [["m0", "f32"], ["m4", "f32"], ["m8", "f32"], ["m12", "f32"], ["m1", "f32"], ["m5", "f32"], ["m9", "f32"], ["m13", "f32"], ["m2", "f32"], ["m6", "f32"], ["m10", "f32"], ["m14", "f32"], ["m3", "f32"], ["m7", "f32"], ["m11", "f32"], ["m15", "f32"]])
-const Color = ffi.struct_type("Color", [["r", "u8"], ["g", "u8"], ["b", "u8"], ["a", "u8"]])
-const Rectangle = ffi.struct_type("Rectangle", [["x", "f32"], ["y", "f32"], ["width", "f32"], ["height", "f32"]])
-const Image = ffi.struct_type("Image", [["data", "ptr"], ["width", "i32"], ["height", "i32"], ["mipmaps", "i32"], ["format", "i32"]])
-const Texture = ffi.struct_type("Texture", [["id", "u32"], ["width", "i32"], ["height", "i32"], ["mipmaps", "i32"], ["format", "i32"]])
-const RenderTexture = ffi.struct_type("RenderTexture", [["id", "u32"], ["texture", Texture], ["depth", Texture]])
-const NPatchInfo = ffi.struct_type("NPatchInfo", [["source", Rectangle], ["left", "i32"], ["top", "i32"], ["right", "i32"], ["bottom", "i32"], ["layout", "i32"]])
-const GlyphInfo = ffi.struct_type("GlyphInfo", [["value", "i32"], ["offsetX", "i32"], ["offsetY", "i32"], ["advanceX", "i32"], ["image", Image]])
-const Font = ffi.struct_type("Font", [["baseSize", "i32"], ["glyphCount", "i32"], ["glyphPadding", "i32"], ["texture", Texture], ["recs", "ptr"], ["glyphs", "ptr"]])
-const Camera3D = ffi.struct_type("Camera3D", [["position", Vector3], ["target", Vector3], ["up", Vector3], ["fovy", "f32"], ["projection", "i32"]])
-const Camera2D = ffi.struct_type("Camera2D", [["offset", Vector2], ["target", Vector2], ["rotation", "f32"], ["zoom", "f32"]])
-const Mesh = ffi.struct_type("Mesh", [["vertexCount", "i32"], ["triangleCount", "i32"], ["vertices", "ptr"], ["texcoords", "ptr"], ["texcoords2", "ptr"], ["normals", "ptr"], ["tangents", "ptr"], ["colors", "ptr"], ["indices", "ptr"], ["boneCount", "i32"], ["boneIndices", "ptr"], ["boneWeights", "ptr"], ["animVertices", "ptr"], ["animNormals", "ptr"], ["vaoId", "u32"], ["vboId", "ptr"]])
-const Shader = ffi.struct_type("Shader", [["id", "u32"], ["locs", "ptr"]])
-const MaterialMap = ffi.struct_type("MaterialMap", [["texture", Texture], ["color", Color], ["value", "f32"]])
-const Transform = ffi.struct_type("Transform", [["translation", Vector3], ["rotation", Vector4], ["scale", Vector3]])
-const ModelSkeleton = ffi.struct_type("ModelSkeleton", [["boneCount", "u32"], ["bones", "ptr"], ["bindPose", "ptr"]])
-const Model = ffi.struct_type("Model", [["transform", Matrix], ["meshCount", "i32"], ["materialCount", "i32"], ["meshes", "ptr"], ["materials", "ptr"], ["meshMaterial", "ptr"], ["skeleton", ModelSkeleton], ["currentPose", "ptr"], ["boneMatrices", "ptr"]])
-const Ray = ffi.struct_type("Ray", [["position", Vector3], ["direction", Vector3]])
-const RayCollision = ffi.struct_type("RayCollision", [["hit", "bool"], ["distance", "f32"], ["point", Vector3], ["normal", Vector3]])
-const BoundingBox = ffi.struct_type("BoundingBox", [["min", Vector3], ["max", Vector3]])
-const Wave = ffi.struct_type("Wave", [["frameCount", "u32"], ["sampleRate", "u32"], ["sampleSize", "u32"], ["channels", "u32"], ["data", "ptr"]])
-const AudioStream = ffi.struct_type("AudioStream", [["buffer", "ptr"], ["processor", "ptr"], ["sampleRate", "u32"], ["sampleSize", "u32"], ["channels", "u32"]])
-const Sound = ffi.struct_type("Sound", [["stream", AudioStream], ["frameCount", "u32"]])
-const Music = ffi.struct_type("Music", [["stream", AudioStream], ["frameCount", "u32"], ["looping", "bool"], ["ctxType", "i32"], ["ctxData", "ptr"]])
-const FilePathList = ffi.struct_type("FilePathList", [["count", "u32"], ["paths", "ptr"]])
-const AutomationEventList = ffi.struct_type("AutomationEventList", [["capacity", "u32"], ["count", "u32"], ["events", "ptr"]])
+// Struct layouts and Buffer-backed helpers
+const Vector2_LAYOUT = ffi.struct_layout(["f32", "f32"])
+const _Vector2_size = ffi.sizeof(Vector2_LAYOUT)
+const _Vector2_off = ffi.offsets(Vector2_LAYOUT)
+fn Vector2(x = nil, y = nil) {
+    let _b = buffer.alloc(_Vector2_size)
+    if (x != nil) { buffer.write_f32(_b, _Vector2_off[0], x) }
+    if (y != nil) { buffer.write_f32(_b, _Vector2_off[1], y) }
+    return _b
+}
+fn Vector2_x(_b) { return buffer.read_f32(_b, _Vector2_off[0]) }
+fn Vector2_set_x(_b, _v) { buffer.write_f32(_b, _Vector2_off[0], _v) }
+fn Vector2_y(_b) { return buffer.read_f32(_b, _Vector2_off[1]) }
+fn Vector2_set_y(_b, _v) { buffer.write_f32(_b, _Vector2_off[1], _v) }
+const Vector3_LAYOUT = ffi.struct_layout(["f32", "f32", "f32"])
+const _Vector3_size = ffi.sizeof(Vector3_LAYOUT)
+const _Vector3_off = ffi.offsets(Vector3_LAYOUT)
+fn Vector3(x = nil, y = nil, z = nil) {
+    let _b = buffer.alloc(_Vector3_size)
+    if (x != nil) { buffer.write_f32(_b, _Vector3_off[0], x) }
+    if (y != nil) { buffer.write_f32(_b, _Vector3_off[1], y) }
+    if (z != nil) { buffer.write_f32(_b, _Vector3_off[2], z) }
+    return _b
+}
+fn Vector3_x(_b) { return buffer.read_f32(_b, _Vector3_off[0]) }
+fn Vector3_set_x(_b, _v) { buffer.write_f32(_b, _Vector3_off[0], _v) }
+fn Vector3_y(_b) { return buffer.read_f32(_b, _Vector3_off[1]) }
+fn Vector3_set_y(_b, _v) { buffer.write_f32(_b, _Vector3_off[1], _v) }
+fn Vector3_z(_b) { return buffer.read_f32(_b, _Vector3_off[2]) }
+fn Vector3_set_z(_b, _v) { buffer.write_f32(_b, _Vector3_off[2], _v) }
+const Vector4_LAYOUT = ffi.struct_layout(["f32", "f32", "f32", "f32"])
+const _Vector4_size = ffi.sizeof(Vector4_LAYOUT)
+const _Vector4_off = ffi.offsets(Vector4_LAYOUT)
+fn Vector4(x = nil, y = nil, z = nil, w = nil) {
+    let _b = buffer.alloc(_Vector4_size)
+    if (x != nil) { buffer.write_f32(_b, _Vector4_off[0], x) }
+    if (y != nil) { buffer.write_f32(_b, _Vector4_off[1], y) }
+    if (z != nil) { buffer.write_f32(_b, _Vector4_off[2], z) }
+    if (w != nil) { buffer.write_f32(_b, _Vector4_off[3], w) }
+    return _b
+}
+fn Vector4_x(_b) { return buffer.read_f32(_b, _Vector4_off[0]) }
+fn Vector4_set_x(_b, _v) { buffer.write_f32(_b, _Vector4_off[0], _v) }
+fn Vector4_y(_b) { return buffer.read_f32(_b, _Vector4_off[1]) }
+fn Vector4_set_y(_b, _v) { buffer.write_f32(_b, _Vector4_off[1], _v) }
+fn Vector4_z(_b) { return buffer.read_f32(_b, _Vector4_off[2]) }
+fn Vector4_set_z(_b, _v) { buffer.write_f32(_b, _Vector4_off[2], _v) }
+fn Vector4_w(_b) { return buffer.read_f32(_b, _Vector4_off[3]) }
+fn Vector4_set_w(_b, _v) { buffer.write_f32(_b, _Vector4_off[3], _v) }
+const Matrix_LAYOUT = ffi.struct_layout(["f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32", "f32"])
+const _Matrix_size = ffi.sizeof(Matrix_LAYOUT)
+const _Matrix_off = ffi.offsets(Matrix_LAYOUT)
+fn Matrix(m0 = nil, m4 = nil, m8 = nil, m12 = nil, m1 = nil, m5 = nil, m9 = nil, m13 = nil, m2 = nil, m6 = nil, m10 = nil, m14 = nil, m3 = nil, m7 = nil, m11 = nil, m15 = nil) {
+    let _b = buffer.alloc(_Matrix_size)
+    if (m0 != nil) { buffer.write_f32(_b, _Matrix_off[0], m0) }
+    if (m4 != nil) { buffer.write_f32(_b, _Matrix_off[1], m4) }
+    if (m8 != nil) { buffer.write_f32(_b, _Matrix_off[2], m8) }
+    if (m12 != nil) { buffer.write_f32(_b, _Matrix_off[3], m12) }
+    if (m1 != nil) { buffer.write_f32(_b, _Matrix_off[4], m1) }
+    if (m5 != nil) { buffer.write_f32(_b, _Matrix_off[5], m5) }
+    if (m9 != nil) { buffer.write_f32(_b, _Matrix_off[6], m9) }
+    if (m13 != nil) { buffer.write_f32(_b, _Matrix_off[7], m13) }
+    if (m2 != nil) { buffer.write_f32(_b, _Matrix_off[8], m2) }
+    if (m6 != nil) { buffer.write_f32(_b, _Matrix_off[9], m6) }
+    if (m10 != nil) { buffer.write_f32(_b, _Matrix_off[10], m10) }
+    if (m14 != nil) { buffer.write_f32(_b, _Matrix_off[11], m14) }
+    if (m3 != nil) { buffer.write_f32(_b, _Matrix_off[12], m3) }
+    if (m7 != nil) { buffer.write_f32(_b, _Matrix_off[13], m7) }
+    if (m11 != nil) { buffer.write_f32(_b, _Matrix_off[14], m11) }
+    if (m15 != nil) { buffer.write_f32(_b, _Matrix_off[15], m15) }
+    return _b
+}
+fn Matrix_m0(_b) { return buffer.read_f32(_b, _Matrix_off[0]) }
+fn Matrix_set_m0(_b, _v) { buffer.write_f32(_b, _Matrix_off[0], _v) }
+fn Matrix_m4(_b) { return buffer.read_f32(_b, _Matrix_off[1]) }
+fn Matrix_set_m4(_b, _v) { buffer.write_f32(_b, _Matrix_off[1], _v) }
+fn Matrix_m8(_b) { return buffer.read_f32(_b, _Matrix_off[2]) }
+fn Matrix_set_m8(_b, _v) { buffer.write_f32(_b, _Matrix_off[2], _v) }
+fn Matrix_m12(_b) { return buffer.read_f32(_b, _Matrix_off[3]) }
+fn Matrix_set_m12(_b, _v) { buffer.write_f32(_b, _Matrix_off[3], _v) }
+fn Matrix_m1(_b) { return buffer.read_f32(_b, _Matrix_off[4]) }
+fn Matrix_set_m1(_b, _v) { buffer.write_f32(_b, _Matrix_off[4], _v) }
+fn Matrix_m5(_b) { return buffer.read_f32(_b, _Matrix_off[5]) }
+fn Matrix_set_m5(_b, _v) { buffer.write_f32(_b, _Matrix_off[5], _v) }
+fn Matrix_m9(_b) { return buffer.read_f32(_b, _Matrix_off[6]) }
+fn Matrix_set_m9(_b, _v) { buffer.write_f32(_b, _Matrix_off[6], _v) }
+fn Matrix_m13(_b) { return buffer.read_f32(_b, _Matrix_off[7]) }
+fn Matrix_set_m13(_b, _v) { buffer.write_f32(_b, _Matrix_off[7], _v) }
+fn Matrix_m2(_b) { return buffer.read_f32(_b, _Matrix_off[8]) }
+fn Matrix_set_m2(_b, _v) { buffer.write_f32(_b, _Matrix_off[8], _v) }
+fn Matrix_m6(_b) { return buffer.read_f32(_b, _Matrix_off[9]) }
+fn Matrix_set_m6(_b, _v) { buffer.write_f32(_b, _Matrix_off[9], _v) }
+fn Matrix_m10(_b) { return buffer.read_f32(_b, _Matrix_off[10]) }
+fn Matrix_set_m10(_b, _v) { buffer.write_f32(_b, _Matrix_off[10], _v) }
+fn Matrix_m14(_b) { return buffer.read_f32(_b, _Matrix_off[11]) }
+fn Matrix_set_m14(_b, _v) { buffer.write_f32(_b, _Matrix_off[11], _v) }
+fn Matrix_m3(_b) { return buffer.read_f32(_b, _Matrix_off[12]) }
+fn Matrix_set_m3(_b, _v) { buffer.write_f32(_b, _Matrix_off[12], _v) }
+fn Matrix_m7(_b) { return buffer.read_f32(_b, _Matrix_off[13]) }
+fn Matrix_set_m7(_b, _v) { buffer.write_f32(_b, _Matrix_off[13], _v) }
+fn Matrix_m11(_b) { return buffer.read_f32(_b, _Matrix_off[14]) }
+fn Matrix_set_m11(_b, _v) { buffer.write_f32(_b, _Matrix_off[14], _v) }
+fn Matrix_m15(_b) { return buffer.read_f32(_b, _Matrix_off[15]) }
+fn Matrix_set_m15(_b, _v) { buffer.write_f32(_b, _Matrix_off[15], _v) }
+const Color_LAYOUT = ffi.struct_layout(["u8", "u8", "u8", "u8"])
+const _Color_size = ffi.sizeof(Color_LAYOUT)
+const _Color_off = ffi.offsets(Color_LAYOUT)
+fn Color(r = nil, g = nil, b = nil, a = nil) {
+    let _b = buffer.alloc(_Color_size)
+    if (r != nil) { buffer.write_u8(_b, _Color_off[0], r) }
+    if (g != nil) { buffer.write_u8(_b, _Color_off[1], g) }
+    if (b != nil) { buffer.write_u8(_b, _Color_off[2], b) }
+    if (a != nil) { buffer.write_u8(_b, _Color_off[3], a) }
+    return _b
+}
+fn Color_r(_b) { return buffer.read_u8(_b, _Color_off[0]) }
+fn Color_set_r(_b, _v) { buffer.write_u8(_b, _Color_off[0], _v) }
+fn Color_g(_b) { return buffer.read_u8(_b, _Color_off[1]) }
+fn Color_set_g(_b, _v) { buffer.write_u8(_b, _Color_off[1], _v) }
+fn Color_b(_b) { return buffer.read_u8(_b, _Color_off[2]) }
+fn Color_set_b(_b, _v) { buffer.write_u8(_b, _Color_off[2], _v) }
+fn Color_a(_b) { return buffer.read_u8(_b, _Color_off[3]) }
+fn Color_set_a(_b, _v) { buffer.write_u8(_b, _Color_off[3], _v) }
+const Rectangle_LAYOUT = ffi.struct_layout(["f32", "f32", "f32", "f32"])
+const _Rectangle_size = ffi.sizeof(Rectangle_LAYOUT)
+const _Rectangle_off = ffi.offsets(Rectangle_LAYOUT)
+fn Rectangle(x = nil, y = nil, width = nil, height = nil) {
+    let _b = buffer.alloc(_Rectangle_size)
+    if (x != nil) { buffer.write_f32(_b, _Rectangle_off[0], x) }
+    if (y != nil) { buffer.write_f32(_b, _Rectangle_off[1], y) }
+    if (width != nil) { buffer.write_f32(_b, _Rectangle_off[2], width) }
+    if (height != nil) { buffer.write_f32(_b, _Rectangle_off[3], height) }
+    return _b
+}
+fn Rectangle_x(_b) { return buffer.read_f32(_b, _Rectangle_off[0]) }
+fn Rectangle_set_x(_b, _v) { buffer.write_f32(_b, _Rectangle_off[0], _v) }
+fn Rectangle_y(_b) { return buffer.read_f32(_b, _Rectangle_off[1]) }
+fn Rectangle_set_y(_b, _v) { buffer.write_f32(_b, _Rectangle_off[1], _v) }
+fn Rectangle_width(_b) { return buffer.read_f32(_b, _Rectangle_off[2]) }
+fn Rectangle_set_width(_b, _v) { buffer.write_f32(_b, _Rectangle_off[2], _v) }
+fn Rectangle_height(_b) { return buffer.read_f32(_b, _Rectangle_off[3]) }
+fn Rectangle_set_height(_b, _v) { buffer.write_f32(_b, _Rectangle_off[3], _v) }
+const Image_LAYOUT = ffi.struct_layout(["ptr", "i32", "i32", "i32", "i32"])
+const _Image_size = ffi.sizeof(Image_LAYOUT)
+const _Image_off = ffi.offsets(Image_LAYOUT)
+fn Image(data = nil, width = nil, height = nil, mipmaps = nil, format = nil) {
+    let _b = buffer.alloc(_Image_size)
+    if (data != nil) { ffi.write_ptr(_b, _Image_off[0], data) }
+    if (width != nil) { buffer.write_i32(_b, _Image_off[1], width) }
+    if (height != nil) { buffer.write_i32(_b, _Image_off[2], height) }
+    if (mipmaps != nil) { buffer.write_i32(_b, _Image_off[3], mipmaps) }
+    if (format != nil) { buffer.write_i32(_b, _Image_off[4], format) }
+    return _b
+}
+fn Image_data(_b) { return ffi.read_ptr(_b, _Image_off[0]) }
+fn Image_set_data(_b, _v) { ffi.write_ptr(_b, _Image_off[0], _v) }
+fn Image_width(_b) { return buffer.read_i32(_b, _Image_off[1]) }
+fn Image_set_width(_b, _v) { buffer.write_i32(_b, _Image_off[1], _v) }
+fn Image_height(_b) { return buffer.read_i32(_b, _Image_off[2]) }
+fn Image_set_height(_b, _v) { buffer.write_i32(_b, _Image_off[2], _v) }
+fn Image_mipmaps(_b) { return buffer.read_i32(_b, _Image_off[3]) }
+fn Image_set_mipmaps(_b, _v) { buffer.write_i32(_b, _Image_off[3], _v) }
+fn Image_format(_b) { return buffer.read_i32(_b, _Image_off[4]) }
+fn Image_set_format(_b, _v) { buffer.write_i32(_b, _Image_off[4], _v) }
+const Texture_LAYOUT = ffi.struct_layout(["u32", "i32", "i32", "i32", "i32"])
+const _Texture_size = ffi.sizeof(Texture_LAYOUT)
+const _Texture_off = ffi.offsets(Texture_LAYOUT)
+fn Texture(id = nil, width = nil, height = nil, mipmaps = nil, format = nil) {
+    let _b = buffer.alloc(_Texture_size)
+    if (id != nil) { buffer.write_u32(_b, _Texture_off[0], id) }
+    if (width != nil) { buffer.write_i32(_b, _Texture_off[1], width) }
+    if (height != nil) { buffer.write_i32(_b, _Texture_off[2], height) }
+    if (mipmaps != nil) { buffer.write_i32(_b, _Texture_off[3], mipmaps) }
+    if (format != nil) { buffer.write_i32(_b, _Texture_off[4], format) }
+    return _b
+}
+fn Texture_id(_b) { return buffer.read_u32(_b, _Texture_off[0]) }
+fn Texture_set_id(_b, _v) { buffer.write_u32(_b, _Texture_off[0], _v) }
+fn Texture_width(_b) { return buffer.read_i32(_b, _Texture_off[1]) }
+fn Texture_set_width(_b, _v) { buffer.write_i32(_b, _Texture_off[1], _v) }
+fn Texture_height(_b) { return buffer.read_i32(_b, _Texture_off[2]) }
+fn Texture_set_height(_b, _v) { buffer.write_i32(_b, _Texture_off[2], _v) }
+fn Texture_mipmaps(_b) { return buffer.read_i32(_b, _Texture_off[3]) }
+fn Texture_set_mipmaps(_b, _v) { buffer.write_i32(_b, _Texture_off[3], _v) }
+fn Texture_format(_b) { return buffer.read_i32(_b, _Texture_off[4]) }
+fn Texture_set_format(_b, _v) { buffer.write_i32(_b, _Texture_off[4], _v) }
+const RenderTexture_LAYOUT = ffi.struct_layout(["u32", Texture_LAYOUT, Texture_LAYOUT])
+const _RenderTexture_size = ffi.sizeof(RenderTexture_LAYOUT)
+const _RenderTexture_off = ffi.offsets(RenderTexture_LAYOUT)
+fn RenderTexture(id = nil, texture = nil, depth = nil) {
+    let _b = buffer.alloc(_RenderTexture_size)
+    if (id != nil) { buffer.write_u32(_b, _RenderTexture_off[0], id) }
+    if (texture != nil) { buffer.copy(_b, _RenderTexture_off[1], texture, 0, _Texture_size) }
+    if (depth != nil) { buffer.copy(_b, _RenderTexture_off[2], depth, 0, _Texture_size) }
+    return _b
+}
+fn RenderTexture_id(_b) { return buffer.read_u32(_b, _RenderTexture_off[0]) }
+fn RenderTexture_set_id(_b, _v) { buffer.write_u32(_b, _RenderTexture_off[0], _v) }
+fn RenderTexture_texture(_b) { return buffer.slice(_b, _RenderTexture_off[1], _Texture_size) }
+fn RenderTexture_set_texture(_b, _v) { buffer.copy(_b, _RenderTexture_off[1], _v, 0, _Texture_size) }
+fn RenderTexture_depth(_b) { return buffer.slice(_b, _RenderTexture_off[2], _Texture_size) }
+fn RenderTexture_set_depth(_b, _v) { buffer.copy(_b, _RenderTexture_off[2], _v, 0, _Texture_size) }
+const NPatchInfo_LAYOUT = ffi.struct_layout([Rectangle_LAYOUT, "i32", "i32", "i32", "i32", "i32"])
+const _NPatchInfo_size = ffi.sizeof(NPatchInfo_LAYOUT)
+const _NPatchInfo_off = ffi.offsets(NPatchInfo_LAYOUT)
+fn NPatchInfo(source = nil, left = nil, top = nil, right = nil, bottom = nil, layout = nil) {
+    let _b = buffer.alloc(_NPatchInfo_size)
+    if (source != nil) { buffer.copy(_b, _NPatchInfo_off[0], source, 0, _Rectangle_size) }
+    if (left != nil) { buffer.write_i32(_b, _NPatchInfo_off[1], left) }
+    if (top != nil) { buffer.write_i32(_b, _NPatchInfo_off[2], top) }
+    if (right != nil) { buffer.write_i32(_b, _NPatchInfo_off[3], right) }
+    if (bottom != nil) { buffer.write_i32(_b, _NPatchInfo_off[4], bottom) }
+    if (layout != nil) { buffer.write_i32(_b, _NPatchInfo_off[5], layout) }
+    return _b
+}
+fn NPatchInfo_source(_b) { return buffer.slice(_b, _NPatchInfo_off[0], _Rectangle_size) }
+fn NPatchInfo_set_source(_b, _v) { buffer.copy(_b, _NPatchInfo_off[0], _v, 0, _Rectangle_size) }
+fn NPatchInfo_left(_b) { return buffer.read_i32(_b, _NPatchInfo_off[1]) }
+fn NPatchInfo_set_left(_b, _v) { buffer.write_i32(_b, _NPatchInfo_off[1], _v) }
+fn NPatchInfo_top(_b) { return buffer.read_i32(_b, _NPatchInfo_off[2]) }
+fn NPatchInfo_set_top(_b, _v) { buffer.write_i32(_b, _NPatchInfo_off[2], _v) }
+fn NPatchInfo_right(_b) { return buffer.read_i32(_b, _NPatchInfo_off[3]) }
+fn NPatchInfo_set_right(_b, _v) { buffer.write_i32(_b, _NPatchInfo_off[3], _v) }
+fn NPatchInfo_bottom(_b) { return buffer.read_i32(_b, _NPatchInfo_off[4]) }
+fn NPatchInfo_set_bottom(_b, _v) { buffer.write_i32(_b, _NPatchInfo_off[4], _v) }
+fn NPatchInfo_layout(_b) { return buffer.read_i32(_b, _NPatchInfo_off[5]) }
+fn NPatchInfo_set_layout(_b, _v) { buffer.write_i32(_b, _NPatchInfo_off[5], _v) }
+const GlyphInfo_LAYOUT = ffi.struct_layout(["i32", "i32", "i32", "i32", Image_LAYOUT])
+const _GlyphInfo_size = ffi.sizeof(GlyphInfo_LAYOUT)
+const _GlyphInfo_off = ffi.offsets(GlyphInfo_LAYOUT)
+fn GlyphInfo(value = nil, offsetX = nil, offsetY = nil, advanceX = nil, image = nil) {
+    let _b = buffer.alloc(_GlyphInfo_size)
+    if (value != nil) { buffer.write_i32(_b, _GlyphInfo_off[0], value) }
+    if (offsetX != nil) { buffer.write_i32(_b, _GlyphInfo_off[1], offsetX) }
+    if (offsetY != nil) { buffer.write_i32(_b, _GlyphInfo_off[2], offsetY) }
+    if (advanceX != nil) { buffer.write_i32(_b, _GlyphInfo_off[3], advanceX) }
+    if (image != nil) { buffer.copy(_b, _GlyphInfo_off[4], image, 0, _Image_size) }
+    return _b
+}
+fn GlyphInfo_value(_b) { return buffer.read_i32(_b, _GlyphInfo_off[0]) }
+fn GlyphInfo_set_value(_b, _v) { buffer.write_i32(_b, _GlyphInfo_off[0], _v) }
+fn GlyphInfo_offsetX(_b) { return buffer.read_i32(_b, _GlyphInfo_off[1]) }
+fn GlyphInfo_set_offsetX(_b, _v) { buffer.write_i32(_b, _GlyphInfo_off[1], _v) }
+fn GlyphInfo_offsetY(_b) { return buffer.read_i32(_b, _GlyphInfo_off[2]) }
+fn GlyphInfo_set_offsetY(_b, _v) { buffer.write_i32(_b, _GlyphInfo_off[2], _v) }
+fn GlyphInfo_advanceX(_b) { return buffer.read_i32(_b, _GlyphInfo_off[3]) }
+fn GlyphInfo_set_advanceX(_b, _v) { buffer.write_i32(_b, _GlyphInfo_off[3], _v) }
+fn GlyphInfo_image(_b) { return buffer.slice(_b, _GlyphInfo_off[4], _Image_size) }
+fn GlyphInfo_set_image(_b, _v) { buffer.copy(_b, _GlyphInfo_off[4], _v, 0, _Image_size) }
+const Font_LAYOUT = ffi.struct_layout(["i32", "i32", "i32", Texture_LAYOUT, "ptr", "ptr"])
+const _Font_size = ffi.sizeof(Font_LAYOUT)
+const _Font_off = ffi.offsets(Font_LAYOUT)
+fn Font(baseSize = nil, glyphCount = nil, glyphPadding = nil, texture = nil, recs = nil, glyphs = nil) {
+    let _b = buffer.alloc(_Font_size)
+    if (baseSize != nil) { buffer.write_i32(_b, _Font_off[0], baseSize) }
+    if (glyphCount != nil) { buffer.write_i32(_b, _Font_off[1], glyphCount) }
+    if (glyphPadding != nil) { buffer.write_i32(_b, _Font_off[2], glyphPadding) }
+    if (texture != nil) { buffer.copy(_b, _Font_off[3], texture, 0, _Texture_size) }
+    if (recs != nil) { ffi.write_ptr(_b, _Font_off[4], recs) }
+    if (glyphs != nil) { ffi.write_ptr(_b, _Font_off[5], glyphs) }
+    return _b
+}
+fn Font_baseSize(_b) { return buffer.read_i32(_b, _Font_off[0]) }
+fn Font_set_baseSize(_b, _v) { buffer.write_i32(_b, _Font_off[0], _v) }
+fn Font_glyphCount(_b) { return buffer.read_i32(_b, _Font_off[1]) }
+fn Font_set_glyphCount(_b, _v) { buffer.write_i32(_b, _Font_off[1], _v) }
+fn Font_glyphPadding(_b) { return buffer.read_i32(_b, _Font_off[2]) }
+fn Font_set_glyphPadding(_b, _v) { buffer.write_i32(_b, _Font_off[2], _v) }
+fn Font_texture(_b) { return buffer.slice(_b, _Font_off[3], _Texture_size) }
+fn Font_set_texture(_b, _v) { buffer.copy(_b, _Font_off[3], _v, 0, _Texture_size) }
+fn Font_recs(_b) { return ffi.read_ptr(_b, _Font_off[4]) }
+fn Font_set_recs(_b, _v) { ffi.write_ptr(_b, _Font_off[4], _v) }
+fn Font_glyphs(_b) { return ffi.read_ptr(_b, _Font_off[5]) }
+fn Font_set_glyphs(_b, _v) { ffi.write_ptr(_b, _Font_off[5], _v) }
+const Camera3D_LAYOUT = ffi.struct_layout([Vector3_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT, "f32", "i32"])
+const _Camera3D_size = ffi.sizeof(Camera3D_LAYOUT)
+const _Camera3D_off = ffi.offsets(Camera3D_LAYOUT)
+fn Camera3D(position = nil, target = nil, up = nil, fovy = nil, projection = nil) {
+    let _b = buffer.alloc(_Camera3D_size)
+    if (position != nil) { buffer.copy(_b, _Camera3D_off[0], position, 0, _Vector3_size) }
+    if (target != nil) { buffer.copy(_b, _Camera3D_off[1], target, 0, _Vector3_size) }
+    if (up != nil) { buffer.copy(_b, _Camera3D_off[2], up, 0, _Vector3_size) }
+    if (fovy != nil) { buffer.write_f32(_b, _Camera3D_off[3], fovy) }
+    if (projection != nil) { buffer.write_i32(_b, _Camera3D_off[4], projection) }
+    return _b
+}
+fn Camera3D_position(_b) { return buffer.slice(_b, _Camera3D_off[0], _Vector3_size) }
+fn Camera3D_set_position(_b, _v) { buffer.copy(_b, _Camera3D_off[0], _v, 0, _Vector3_size) }
+fn Camera3D_target(_b) { return buffer.slice(_b, _Camera3D_off[1], _Vector3_size) }
+fn Camera3D_set_target(_b, _v) { buffer.copy(_b, _Camera3D_off[1], _v, 0, _Vector3_size) }
+fn Camera3D_up(_b) { return buffer.slice(_b, _Camera3D_off[2], _Vector3_size) }
+fn Camera3D_set_up(_b, _v) { buffer.copy(_b, _Camera3D_off[2], _v, 0, _Vector3_size) }
+fn Camera3D_fovy(_b) { return buffer.read_f32(_b, _Camera3D_off[3]) }
+fn Camera3D_set_fovy(_b, _v) { buffer.write_f32(_b, _Camera3D_off[3], _v) }
+fn Camera3D_projection(_b) { return buffer.read_i32(_b, _Camera3D_off[4]) }
+fn Camera3D_set_projection(_b, _v) { buffer.write_i32(_b, _Camera3D_off[4], _v) }
+const Camera2D_LAYOUT = ffi.struct_layout([Vector2_LAYOUT, Vector2_LAYOUT, "f32", "f32"])
+const _Camera2D_size = ffi.sizeof(Camera2D_LAYOUT)
+const _Camera2D_off = ffi.offsets(Camera2D_LAYOUT)
+fn Camera2D(offset = nil, target = nil, rotation = nil, zoom = nil) {
+    let _b = buffer.alloc(_Camera2D_size)
+    if (offset != nil) { buffer.copy(_b, _Camera2D_off[0], offset, 0, _Vector2_size) }
+    if (target != nil) { buffer.copy(_b, _Camera2D_off[1], target, 0, _Vector2_size) }
+    if (rotation != nil) { buffer.write_f32(_b, _Camera2D_off[2], rotation) }
+    if (zoom != nil) { buffer.write_f32(_b, _Camera2D_off[3], zoom) }
+    return _b
+}
+fn Camera2D_offset(_b) { return buffer.slice(_b, _Camera2D_off[0], _Vector2_size) }
+fn Camera2D_set_offset(_b, _v) { buffer.copy(_b, _Camera2D_off[0], _v, 0, _Vector2_size) }
+fn Camera2D_target(_b) { return buffer.slice(_b, _Camera2D_off[1], _Vector2_size) }
+fn Camera2D_set_target(_b, _v) { buffer.copy(_b, _Camera2D_off[1], _v, 0, _Vector2_size) }
+fn Camera2D_rotation(_b) { return buffer.read_f32(_b, _Camera2D_off[2]) }
+fn Camera2D_set_rotation(_b, _v) { buffer.write_f32(_b, _Camera2D_off[2], _v) }
+fn Camera2D_zoom(_b) { return buffer.read_f32(_b, _Camera2D_off[3]) }
+fn Camera2D_set_zoom(_b, _v) { buffer.write_f32(_b, _Camera2D_off[3], _v) }
+const Mesh_LAYOUT = ffi.struct_layout(["i32", "i32", "ptr", "ptr", "ptr", "ptr", "ptr", "ptr", "ptr", "i32", "ptr", "ptr", "ptr", "ptr", "u32", "ptr"])
+const _Mesh_size = ffi.sizeof(Mesh_LAYOUT)
+const _Mesh_off = ffi.offsets(Mesh_LAYOUT)
+fn Mesh(vertexCount = nil, triangleCount = nil, vertices = nil, texcoords = nil, texcoords2 = nil, normals = nil, tangents = nil, colors = nil, indices = nil, boneCount = nil, boneIndices = nil, boneWeights = nil, animVertices = nil, animNormals = nil, vaoId = nil, vboId = nil) {
+    let _b = buffer.alloc(_Mesh_size)
+    if (vertexCount != nil) { buffer.write_i32(_b, _Mesh_off[0], vertexCount) }
+    if (triangleCount != nil) { buffer.write_i32(_b, _Mesh_off[1], triangleCount) }
+    if (vertices != nil) { ffi.write_ptr(_b, _Mesh_off[2], vertices) }
+    if (texcoords != nil) { ffi.write_ptr(_b, _Mesh_off[3], texcoords) }
+    if (texcoords2 != nil) { ffi.write_ptr(_b, _Mesh_off[4], texcoords2) }
+    if (normals != nil) { ffi.write_ptr(_b, _Mesh_off[5], normals) }
+    if (tangents != nil) { ffi.write_ptr(_b, _Mesh_off[6], tangents) }
+    if (colors != nil) { ffi.write_ptr(_b, _Mesh_off[7], colors) }
+    if (indices != nil) { ffi.write_ptr(_b, _Mesh_off[8], indices) }
+    if (boneCount != nil) { buffer.write_i32(_b, _Mesh_off[9], boneCount) }
+    if (boneIndices != nil) { ffi.write_ptr(_b, _Mesh_off[10], boneIndices) }
+    if (boneWeights != nil) { ffi.write_ptr(_b, _Mesh_off[11], boneWeights) }
+    if (animVertices != nil) { ffi.write_ptr(_b, _Mesh_off[12], animVertices) }
+    if (animNormals != nil) { ffi.write_ptr(_b, _Mesh_off[13], animNormals) }
+    if (vaoId != nil) { buffer.write_u32(_b, _Mesh_off[14], vaoId) }
+    if (vboId != nil) { ffi.write_ptr(_b, _Mesh_off[15], vboId) }
+    return _b
+}
+fn Mesh_vertexCount(_b) { return buffer.read_i32(_b, _Mesh_off[0]) }
+fn Mesh_set_vertexCount(_b, _v) { buffer.write_i32(_b, _Mesh_off[0], _v) }
+fn Mesh_triangleCount(_b) { return buffer.read_i32(_b, _Mesh_off[1]) }
+fn Mesh_set_triangleCount(_b, _v) { buffer.write_i32(_b, _Mesh_off[1], _v) }
+fn Mesh_vertices(_b) { return ffi.read_ptr(_b, _Mesh_off[2]) }
+fn Mesh_set_vertices(_b, _v) { ffi.write_ptr(_b, _Mesh_off[2], _v) }
+fn Mesh_texcoords(_b) { return ffi.read_ptr(_b, _Mesh_off[3]) }
+fn Mesh_set_texcoords(_b, _v) { ffi.write_ptr(_b, _Mesh_off[3], _v) }
+fn Mesh_texcoords2(_b) { return ffi.read_ptr(_b, _Mesh_off[4]) }
+fn Mesh_set_texcoords2(_b, _v) { ffi.write_ptr(_b, _Mesh_off[4], _v) }
+fn Mesh_normals(_b) { return ffi.read_ptr(_b, _Mesh_off[5]) }
+fn Mesh_set_normals(_b, _v) { ffi.write_ptr(_b, _Mesh_off[5], _v) }
+fn Mesh_tangents(_b) { return ffi.read_ptr(_b, _Mesh_off[6]) }
+fn Mesh_set_tangents(_b, _v) { ffi.write_ptr(_b, _Mesh_off[6], _v) }
+fn Mesh_colors(_b) { return ffi.read_ptr(_b, _Mesh_off[7]) }
+fn Mesh_set_colors(_b, _v) { ffi.write_ptr(_b, _Mesh_off[7], _v) }
+fn Mesh_indices(_b) { return ffi.read_ptr(_b, _Mesh_off[8]) }
+fn Mesh_set_indices(_b, _v) { ffi.write_ptr(_b, _Mesh_off[8], _v) }
+fn Mesh_boneCount(_b) { return buffer.read_i32(_b, _Mesh_off[9]) }
+fn Mesh_set_boneCount(_b, _v) { buffer.write_i32(_b, _Mesh_off[9], _v) }
+fn Mesh_boneIndices(_b) { return ffi.read_ptr(_b, _Mesh_off[10]) }
+fn Mesh_set_boneIndices(_b, _v) { ffi.write_ptr(_b, _Mesh_off[10], _v) }
+fn Mesh_boneWeights(_b) { return ffi.read_ptr(_b, _Mesh_off[11]) }
+fn Mesh_set_boneWeights(_b, _v) { ffi.write_ptr(_b, _Mesh_off[11], _v) }
+fn Mesh_animVertices(_b) { return ffi.read_ptr(_b, _Mesh_off[12]) }
+fn Mesh_set_animVertices(_b, _v) { ffi.write_ptr(_b, _Mesh_off[12], _v) }
+fn Mesh_animNormals(_b) { return ffi.read_ptr(_b, _Mesh_off[13]) }
+fn Mesh_set_animNormals(_b, _v) { ffi.write_ptr(_b, _Mesh_off[13], _v) }
+fn Mesh_vaoId(_b) { return buffer.read_u32(_b, _Mesh_off[14]) }
+fn Mesh_set_vaoId(_b, _v) { buffer.write_u32(_b, _Mesh_off[14], _v) }
+fn Mesh_vboId(_b) { return ffi.read_ptr(_b, _Mesh_off[15]) }
+fn Mesh_set_vboId(_b, _v) { ffi.write_ptr(_b, _Mesh_off[15], _v) }
+const Shader_LAYOUT = ffi.struct_layout(["u32", "ptr"])
+const _Shader_size = ffi.sizeof(Shader_LAYOUT)
+const _Shader_off = ffi.offsets(Shader_LAYOUT)
+fn Shader(id = nil, locs = nil) {
+    let _b = buffer.alloc(_Shader_size)
+    if (id != nil) { buffer.write_u32(_b, _Shader_off[0], id) }
+    if (locs != nil) { ffi.write_ptr(_b, _Shader_off[1], locs) }
+    return _b
+}
+fn Shader_id(_b) { return buffer.read_u32(_b, _Shader_off[0]) }
+fn Shader_set_id(_b, _v) { buffer.write_u32(_b, _Shader_off[0], _v) }
+fn Shader_locs(_b) { return ffi.read_ptr(_b, _Shader_off[1]) }
+fn Shader_set_locs(_b, _v) { ffi.write_ptr(_b, _Shader_off[1], _v) }
+const MaterialMap_LAYOUT = ffi.struct_layout([Texture_LAYOUT, Color_LAYOUT, "f32"])
+const _MaterialMap_size = ffi.sizeof(MaterialMap_LAYOUT)
+const _MaterialMap_off = ffi.offsets(MaterialMap_LAYOUT)
+fn MaterialMap(texture = nil, color = nil, value = nil) {
+    let _b = buffer.alloc(_MaterialMap_size)
+    if (texture != nil) { buffer.copy(_b, _MaterialMap_off[0], texture, 0, _Texture_size) }
+    if (color != nil) { buffer.copy(_b, _MaterialMap_off[1], color, 0, _Color_size) }
+    if (value != nil) { buffer.write_f32(_b, _MaterialMap_off[2], value) }
+    return _b
+}
+fn MaterialMap_texture(_b) { return buffer.slice(_b, _MaterialMap_off[0], _Texture_size) }
+fn MaterialMap_set_texture(_b, _v) { buffer.copy(_b, _MaterialMap_off[0], _v, 0, _Texture_size) }
+fn MaterialMap_color(_b) { return buffer.slice(_b, _MaterialMap_off[1], _Color_size) }
+fn MaterialMap_set_color(_b, _v) { buffer.copy(_b, _MaterialMap_off[1], _v, 0, _Color_size) }
+fn MaterialMap_value(_b) { return buffer.read_f32(_b, _MaterialMap_off[2]) }
+fn MaterialMap_set_value(_b, _v) { buffer.write_f32(_b, _MaterialMap_off[2], _v) }
+const Material_LAYOUT = ffi.struct_layout([Shader_LAYOUT, "ptr", ffi.array_type("f32", 4)])
+const _Material_size = ffi.sizeof(Material_LAYOUT)
+const _Material_off = ffi.offsets(Material_LAYOUT)
+fn Material(shader = nil, maps = nil, params = nil) {
+    let _b = buffer.alloc(_Material_size)
+    if (shader != nil) { buffer.copy(_b, _Material_off[0], shader, 0, _Shader_size) }
+    if (maps != nil) { ffi.write_ptr(_b, _Material_off[1], maps) }
+    if (params != nil) { buffer.copy(_b, _Material_off[2], params, 0, ffi.sizeof(ffi.array_type("f32", 4))) }
+    return _b
+}
+fn Material_shader(_b) { return buffer.slice(_b, _Material_off[0], _Shader_size) }
+fn Material_set_shader(_b, _v) { buffer.copy(_b, _Material_off[0], _v, 0, _Shader_size) }
+fn Material_maps(_b) { return ffi.read_ptr(_b, _Material_off[1]) }
+fn Material_set_maps(_b, _v) { ffi.write_ptr(_b, _Material_off[1], _v) }
+fn Material_params(_b) { return buffer.slice(_b, _Material_off[2], ffi.sizeof(ffi.array_type("f32", 4))) }
+fn Material_set_params(_b, _v) { buffer.copy(_b, _Material_off[2], _v, 0, ffi.sizeof(ffi.array_type("f32", 4))) }
+const Transform_LAYOUT = ffi.struct_layout([Vector3_LAYOUT, Vector4_LAYOUT, Vector3_LAYOUT])
+const _Transform_size = ffi.sizeof(Transform_LAYOUT)
+const _Transform_off = ffi.offsets(Transform_LAYOUT)
+fn Transform(translation = nil, rotation = nil, scale = nil) {
+    let _b = buffer.alloc(_Transform_size)
+    if (translation != nil) { buffer.copy(_b, _Transform_off[0], translation, 0, _Vector3_size) }
+    if (rotation != nil) { buffer.copy(_b, _Transform_off[1], rotation, 0, _Vector4_size) }
+    if (scale != nil) { buffer.copy(_b, _Transform_off[2], scale, 0, _Vector3_size) }
+    return _b
+}
+fn Transform_translation(_b) { return buffer.slice(_b, _Transform_off[0], _Vector3_size) }
+fn Transform_set_translation(_b, _v) { buffer.copy(_b, _Transform_off[0], _v, 0, _Vector3_size) }
+fn Transform_rotation(_b) { return buffer.slice(_b, _Transform_off[1], _Vector4_size) }
+fn Transform_set_rotation(_b, _v) { buffer.copy(_b, _Transform_off[1], _v, 0, _Vector4_size) }
+fn Transform_scale(_b) { return buffer.slice(_b, _Transform_off[2], _Vector3_size) }
+fn Transform_set_scale(_b, _v) { buffer.copy(_b, _Transform_off[2], _v, 0, _Vector3_size) }
+const BoneInfo_LAYOUT = ffi.struct_layout([ffi.array_type("i8", 32), "i32"])
+const _BoneInfo_size = ffi.sizeof(BoneInfo_LAYOUT)
+const _BoneInfo_off = ffi.offsets(BoneInfo_LAYOUT)
+fn BoneInfo(name = nil, parent = nil) {
+    let _b = buffer.alloc(_BoneInfo_size)
+    if (name != nil) { buffer.copy(_b, _BoneInfo_off[0], name, 0, ffi.sizeof(ffi.array_type("i8", 32))) }
+    if (parent != nil) { buffer.write_i32(_b, _BoneInfo_off[1], parent) }
+    return _b
+}
+fn BoneInfo_name(_b) { return buffer.slice(_b, _BoneInfo_off[0], ffi.sizeof(ffi.array_type("i8", 32))) }
+fn BoneInfo_set_name(_b, _v) { buffer.copy(_b, _BoneInfo_off[0], _v, 0, ffi.sizeof(ffi.array_type("i8", 32))) }
+fn BoneInfo_parent(_b) { return buffer.read_i32(_b, _BoneInfo_off[1]) }
+fn BoneInfo_set_parent(_b, _v) { buffer.write_i32(_b, _BoneInfo_off[1], _v) }
+const ModelSkeleton_LAYOUT = ffi.struct_layout(["u32", "ptr", "ptr"])
+const _ModelSkeleton_size = ffi.sizeof(ModelSkeleton_LAYOUT)
+const _ModelSkeleton_off = ffi.offsets(ModelSkeleton_LAYOUT)
+fn ModelSkeleton(boneCount = nil, bones = nil, bindPose = nil) {
+    let _b = buffer.alloc(_ModelSkeleton_size)
+    if (boneCount != nil) { buffer.write_u32(_b, _ModelSkeleton_off[0], boneCount) }
+    if (bones != nil) { ffi.write_ptr(_b, _ModelSkeleton_off[1], bones) }
+    if (bindPose != nil) { ffi.write_ptr(_b, _ModelSkeleton_off[2], bindPose) }
+    return _b
+}
+fn ModelSkeleton_boneCount(_b) { return buffer.read_u32(_b, _ModelSkeleton_off[0]) }
+fn ModelSkeleton_set_boneCount(_b, _v) { buffer.write_u32(_b, _ModelSkeleton_off[0], _v) }
+fn ModelSkeleton_bones(_b) { return ffi.read_ptr(_b, _ModelSkeleton_off[1]) }
+fn ModelSkeleton_set_bones(_b, _v) { ffi.write_ptr(_b, _ModelSkeleton_off[1], _v) }
+fn ModelSkeleton_bindPose(_b) { return ffi.read_ptr(_b, _ModelSkeleton_off[2]) }
+fn ModelSkeleton_set_bindPose(_b, _v) { ffi.write_ptr(_b, _ModelSkeleton_off[2], _v) }
+const Model_LAYOUT = ffi.struct_layout([Matrix_LAYOUT, "i32", "i32", "ptr", "ptr", "ptr", ModelSkeleton_LAYOUT, "ptr", "ptr"])
+const _Model_size = ffi.sizeof(Model_LAYOUT)
+const _Model_off = ffi.offsets(Model_LAYOUT)
+fn Model(transform = nil, meshCount = nil, materialCount = nil, meshes = nil, materials = nil, meshMaterial = nil, skeleton = nil, currentPose = nil, boneMatrices = nil) {
+    let _b = buffer.alloc(_Model_size)
+    if (transform != nil) { buffer.copy(_b, _Model_off[0], transform, 0, _Matrix_size) }
+    if (meshCount != nil) { buffer.write_i32(_b, _Model_off[1], meshCount) }
+    if (materialCount != nil) { buffer.write_i32(_b, _Model_off[2], materialCount) }
+    if (meshes != nil) { ffi.write_ptr(_b, _Model_off[3], meshes) }
+    if (materials != nil) { ffi.write_ptr(_b, _Model_off[4], materials) }
+    if (meshMaterial != nil) { ffi.write_ptr(_b, _Model_off[5], meshMaterial) }
+    if (skeleton != nil) { buffer.copy(_b, _Model_off[6], skeleton, 0, _ModelSkeleton_size) }
+    if (currentPose != nil) { ffi.write_ptr(_b, _Model_off[7], currentPose) }
+    if (boneMatrices != nil) { ffi.write_ptr(_b, _Model_off[8], boneMatrices) }
+    return _b
+}
+fn Model_transform(_b) { return buffer.slice(_b, _Model_off[0], _Matrix_size) }
+fn Model_set_transform(_b, _v) { buffer.copy(_b, _Model_off[0], _v, 0, _Matrix_size) }
+fn Model_meshCount(_b) { return buffer.read_i32(_b, _Model_off[1]) }
+fn Model_set_meshCount(_b, _v) { buffer.write_i32(_b, _Model_off[1], _v) }
+fn Model_materialCount(_b) { return buffer.read_i32(_b, _Model_off[2]) }
+fn Model_set_materialCount(_b, _v) { buffer.write_i32(_b, _Model_off[2], _v) }
+fn Model_meshes(_b) { return ffi.read_ptr(_b, _Model_off[3]) }
+fn Model_set_meshes(_b, _v) { ffi.write_ptr(_b, _Model_off[3], _v) }
+fn Model_materials(_b) { return ffi.read_ptr(_b, _Model_off[4]) }
+fn Model_set_materials(_b, _v) { ffi.write_ptr(_b, _Model_off[4], _v) }
+fn Model_meshMaterial(_b) { return ffi.read_ptr(_b, _Model_off[5]) }
+fn Model_set_meshMaterial(_b, _v) { ffi.write_ptr(_b, _Model_off[5], _v) }
+fn Model_skeleton(_b) { return buffer.slice(_b, _Model_off[6], _ModelSkeleton_size) }
+fn Model_set_skeleton(_b, _v) { buffer.copy(_b, _Model_off[6], _v, 0, _ModelSkeleton_size) }
+fn Model_currentPose(_b) { return ffi.read_ptr(_b, _Model_off[7]) }
+fn Model_set_currentPose(_b, _v) { ffi.write_ptr(_b, _Model_off[7], _v) }
+fn Model_boneMatrices(_b) { return ffi.read_ptr(_b, _Model_off[8]) }
+fn Model_set_boneMatrices(_b, _v) { ffi.write_ptr(_b, _Model_off[8], _v) }
+const ModelAnimation_LAYOUT = ffi.struct_layout([ffi.array_type("i8", 32), "u32", "i32", "ptr"])
+const _ModelAnimation_size = ffi.sizeof(ModelAnimation_LAYOUT)
+const _ModelAnimation_off = ffi.offsets(ModelAnimation_LAYOUT)
+fn ModelAnimation(name = nil, boneCount = nil, keyframeCount = nil, keyframePoses = nil) {
+    let _b = buffer.alloc(_ModelAnimation_size)
+    if (name != nil) { buffer.copy(_b, _ModelAnimation_off[0], name, 0, ffi.sizeof(ffi.array_type("i8", 32))) }
+    if (boneCount != nil) { buffer.write_u32(_b, _ModelAnimation_off[1], boneCount) }
+    if (keyframeCount != nil) { buffer.write_i32(_b, _ModelAnimation_off[2], keyframeCount) }
+    if (keyframePoses != nil) { ffi.write_ptr(_b, _ModelAnimation_off[3], keyframePoses) }
+    return _b
+}
+fn ModelAnimation_name(_b) { return buffer.slice(_b, _ModelAnimation_off[0], ffi.sizeof(ffi.array_type("i8", 32))) }
+fn ModelAnimation_set_name(_b, _v) { buffer.copy(_b, _ModelAnimation_off[0], _v, 0, ffi.sizeof(ffi.array_type("i8", 32))) }
+fn ModelAnimation_boneCount(_b) { return buffer.read_u32(_b, _ModelAnimation_off[1]) }
+fn ModelAnimation_set_boneCount(_b, _v) { buffer.write_u32(_b, _ModelAnimation_off[1], _v) }
+fn ModelAnimation_keyframeCount(_b) { return buffer.read_i32(_b, _ModelAnimation_off[2]) }
+fn ModelAnimation_set_keyframeCount(_b, _v) { buffer.write_i32(_b, _ModelAnimation_off[2], _v) }
+fn ModelAnimation_keyframePoses(_b) { return ffi.read_ptr(_b, _ModelAnimation_off[3]) }
+fn ModelAnimation_set_keyframePoses(_b, _v) { ffi.write_ptr(_b, _ModelAnimation_off[3], _v) }
+const Ray_LAYOUT = ffi.struct_layout([Vector3_LAYOUT, Vector3_LAYOUT])
+const _Ray_size = ffi.sizeof(Ray_LAYOUT)
+const _Ray_off = ffi.offsets(Ray_LAYOUT)
+fn Ray(position = nil, direction = nil) {
+    let _b = buffer.alloc(_Ray_size)
+    if (position != nil) { buffer.copy(_b, _Ray_off[0], position, 0, _Vector3_size) }
+    if (direction != nil) { buffer.copy(_b, _Ray_off[1], direction, 0, _Vector3_size) }
+    return _b
+}
+fn Ray_position(_b) { return buffer.slice(_b, _Ray_off[0], _Vector3_size) }
+fn Ray_set_position(_b, _v) { buffer.copy(_b, _Ray_off[0], _v, 0, _Vector3_size) }
+fn Ray_direction(_b) { return buffer.slice(_b, _Ray_off[1], _Vector3_size) }
+fn Ray_set_direction(_b, _v) { buffer.copy(_b, _Ray_off[1], _v, 0, _Vector3_size) }
+const RayCollision_LAYOUT = ffi.struct_layout(["bool", "f32", Vector3_LAYOUT, Vector3_LAYOUT])
+const _RayCollision_size = ffi.sizeof(RayCollision_LAYOUT)
+const _RayCollision_off = ffi.offsets(RayCollision_LAYOUT)
+fn RayCollision(hit = nil, distance = nil, point = nil, normal = nil) {
+    let _b = buffer.alloc(_RayCollision_size)
+    if (hit != nil) { buffer.write_u8(_b, _RayCollision_off[0], hit ? 1 : 0) }
+    if (distance != nil) { buffer.write_f32(_b, _RayCollision_off[1], distance) }
+    if (point != nil) { buffer.copy(_b, _RayCollision_off[2], point, 0, _Vector3_size) }
+    if (normal != nil) { buffer.copy(_b, _RayCollision_off[3], normal, 0, _Vector3_size) }
+    return _b
+}
+fn RayCollision_hit(_b) { return buffer.read_u8(_b, _RayCollision_off[0]) != 0 }
+fn RayCollision_set_hit(_b, _v) { buffer.write_u8(_b, _RayCollision_off[0], _v ? 1 : 0) }
+fn RayCollision_distance(_b) { return buffer.read_f32(_b, _RayCollision_off[1]) }
+fn RayCollision_set_distance(_b, _v) { buffer.write_f32(_b, _RayCollision_off[1], _v) }
+fn RayCollision_point(_b) { return buffer.slice(_b, _RayCollision_off[2], _Vector3_size) }
+fn RayCollision_set_point(_b, _v) { buffer.copy(_b, _RayCollision_off[2], _v, 0, _Vector3_size) }
+fn RayCollision_normal(_b) { return buffer.slice(_b, _RayCollision_off[3], _Vector3_size) }
+fn RayCollision_set_normal(_b, _v) { buffer.copy(_b, _RayCollision_off[3], _v, 0, _Vector3_size) }
+const BoundingBox_LAYOUT = ffi.struct_layout([Vector3_LAYOUT, Vector3_LAYOUT])
+const _BoundingBox_size = ffi.sizeof(BoundingBox_LAYOUT)
+const _BoundingBox_off = ffi.offsets(BoundingBox_LAYOUT)
+fn BoundingBox(min = nil, max = nil) {
+    let _b = buffer.alloc(_BoundingBox_size)
+    if (min != nil) { buffer.copy(_b, _BoundingBox_off[0], min, 0, _Vector3_size) }
+    if (max != nil) { buffer.copy(_b, _BoundingBox_off[1], max, 0, _Vector3_size) }
+    return _b
+}
+fn BoundingBox_min(_b) { return buffer.slice(_b, _BoundingBox_off[0], _Vector3_size) }
+fn BoundingBox_set_min(_b, _v) { buffer.copy(_b, _BoundingBox_off[0], _v, 0, _Vector3_size) }
+fn BoundingBox_max(_b) { return buffer.slice(_b, _BoundingBox_off[1], _Vector3_size) }
+fn BoundingBox_set_max(_b, _v) { buffer.copy(_b, _BoundingBox_off[1], _v, 0, _Vector3_size) }
+const Wave_LAYOUT = ffi.struct_layout(["u32", "u32", "u32", "u32", "ptr"])
+const _Wave_size = ffi.sizeof(Wave_LAYOUT)
+const _Wave_off = ffi.offsets(Wave_LAYOUT)
+fn Wave(frameCount = nil, sampleRate = nil, sampleSize = nil, channels = nil, data = nil) {
+    let _b = buffer.alloc(_Wave_size)
+    if (frameCount != nil) { buffer.write_u32(_b, _Wave_off[0], frameCount) }
+    if (sampleRate != nil) { buffer.write_u32(_b, _Wave_off[1], sampleRate) }
+    if (sampleSize != nil) { buffer.write_u32(_b, _Wave_off[2], sampleSize) }
+    if (channels != nil) { buffer.write_u32(_b, _Wave_off[3], channels) }
+    if (data != nil) { ffi.write_ptr(_b, _Wave_off[4], data) }
+    return _b
+}
+fn Wave_frameCount(_b) { return buffer.read_u32(_b, _Wave_off[0]) }
+fn Wave_set_frameCount(_b, _v) { buffer.write_u32(_b, _Wave_off[0], _v) }
+fn Wave_sampleRate(_b) { return buffer.read_u32(_b, _Wave_off[1]) }
+fn Wave_set_sampleRate(_b, _v) { buffer.write_u32(_b, _Wave_off[1], _v) }
+fn Wave_sampleSize(_b) { return buffer.read_u32(_b, _Wave_off[2]) }
+fn Wave_set_sampleSize(_b, _v) { buffer.write_u32(_b, _Wave_off[2], _v) }
+fn Wave_channels(_b) { return buffer.read_u32(_b, _Wave_off[3]) }
+fn Wave_set_channels(_b, _v) { buffer.write_u32(_b, _Wave_off[3], _v) }
+fn Wave_data(_b) { return ffi.read_ptr(_b, _Wave_off[4]) }
+fn Wave_set_data(_b, _v) { ffi.write_ptr(_b, _Wave_off[4], _v) }
+const AudioStream_LAYOUT = ffi.struct_layout(["ptr", "ptr", "u32", "u32", "u32"])
+const _AudioStream_size = ffi.sizeof(AudioStream_LAYOUT)
+const _AudioStream_off = ffi.offsets(AudioStream_LAYOUT)
+fn AudioStream(buffer = nil, processor = nil, sampleRate = nil, sampleSize = nil, channels = nil) {
+    let _b = buffer.alloc(_AudioStream_size)
+    if (buffer != nil) { ffi.write_ptr(_b, _AudioStream_off[0], buffer) }
+    if (processor != nil) { ffi.write_ptr(_b, _AudioStream_off[1], processor) }
+    if (sampleRate != nil) { buffer.write_u32(_b, _AudioStream_off[2], sampleRate) }
+    if (sampleSize != nil) { buffer.write_u32(_b, _AudioStream_off[3], sampleSize) }
+    if (channels != nil) { buffer.write_u32(_b, _AudioStream_off[4], channels) }
+    return _b
+}
+fn AudioStream_buffer(_b) { return ffi.read_ptr(_b, _AudioStream_off[0]) }
+fn AudioStream_set_buffer(_b, _v) { ffi.write_ptr(_b, _AudioStream_off[0], _v) }
+fn AudioStream_processor(_b) { return ffi.read_ptr(_b, _AudioStream_off[1]) }
+fn AudioStream_set_processor(_b, _v) { ffi.write_ptr(_b, _AudioStream_off[1], _v) }
+fn AudioStream_sampleRate(_b) { return buffer.read_u32(_b, _AudioStream_off[2]) }
+fn AudioStream_set_sampleRate(_b, _v) { buffer.write_u32(_b, _AudioStream_off[2], _v) }
+fn AudioStream_sampleSize(_b) { return buffer.read_u32(_b, _AudioStream_off[3]) }
+fn AudioStream_set_sampleSize(_b, _v) { buffer.write_u32(_b, _AudioStream_off[3], _v) }
+fn AudioStream_channels(_b) { return buffer.read_u32(_b, _AudioStream_off[4]) }
+fn AudioStream_set_channels(_b, _v) { buffer.write_u32(_b, _AudioStream_off[4], _v) }
+const Sound_LAYOUT = ffi.struct_layout([AudioStream_LAYOUT, "u32"])
+const _Sound_size = ffi.sizeof(Sound_LAYOUT)
+const _Sound_off = ffi.offsets(Sound_LAYOUT)
+fn Sound(stream = nil, frameCount = nil) {
+    let _b = buffer.alloc(_Sound_size)
+    if (stream != nil) { buffer.copy(_b, _Sound_off[0], stream, 0, _AudioStream_size) }
+    if (frameCount != nil) { buffer.write_u32(_b, _Sound_off[1], frameCount) }
+    return _b
+}
+fn Sound_stream(_b) { return buffer.slice(_b, _Sound_off[0], _AudioStream_size) }
+fn Sound_set_stream(_b, _v) { buffer.copy(_b, _Sound_off[0], _v, 0, _AudioStream_size) }
+fn Sound_frameCount(_b) { return buffer.read_u32(_b, _Sound_off[1]) }
+fn Sound_set_frameCount(_b, _v) { buffer.write_u32(_b, _Sound_off[1], _v) }
+const Music_LAYOUT = ffi.struct_layout([AudioStream_LAYOUT, "u32", "bool", "i32", "ptr"])
+const _Music_size = ffi.sizeof(Music_LAYOUT)
+const _Music_off = ffi.offsets(Music_LAYOUT)
+fn Music(stream = nil, frameCount = nil, looping = nil, ctxType = nil, ctxData = nil) {
+    let _b = buffer.alloc(_Music_size)
+    if (stream != nil) { buffer.copy(_b, _Music_off[0], stream, 0, _AudioStream_size) }
+    if (frameCount != nil) { buffer.write_u32(_b, _Music_off[1], frameCount) }
+    if (looping != nil) { buffer.write_u8(_b, _Music_off[2], looping ? 1 : 0) }
+    if (ctxType != nil) { buffer.write_i32(_b, _Music_off[3], ctxType) }
+    if (ctxData != nil) { ffi.write_ptr(_b, _Music_off[4], ctxData) }
+    return _b
+}
+fn Music_stream(_b) { return buffer.slice(_b, _Music_off[0], _AudioStream_size) }
+fn Music_set_stream(_b, _v) { buffer.copy(_b, _Music_off[0], _v, 0, _AudioStream_size) }
+fn Music_frameCount(_b) { return buffer.read_u32(_b, _Music_off[1]) }
+fn Music_set_frameCount(_b, _v) { buffer.write_u32(_b, _Music_off[1], _v) }
+fn Music_looping(_b) { return buffer.read_u8(_b, _Music_off[2]) != 0 }
+fn Music_set_looping(_b, _v) { buffer.write_u8(_b, _Music_off[2], _v ? 1 : 0) }
+fn Music_ctxType(_b) { return buffer.read_i32(_b, _Music_off[3]) }
+fn Music_set_ctxType(_b, _v) { buffer.write_i32(_b, _Music_off[3], _v) }
+fn Music_ctxData(_b) { return ffi.read_ptr(_b, _Music_off[4]) }
+fn Music_set_ctxData(_b, _v) { ffi.write_ptr(_b, _Music_off[4], _v) }
+const VrDeviceInfo_LAYOUT = ffi.struct_layout(["i32", "i32", "f32", "f32", "f32", "f32", "f32", ffi.array_type("f32", 4), ffi.array_type("f32", 4)])
+const _VrDeviceInfo_size = ffi.sizeof(VrDeviceInfo_LAYOUT)
+const _VrDeviceInfo_off = ffi.offsets(VrDeviceInfo_LAYOUT)
+fn VrDeviceInfo(hResolution = nil, vResolution = nil, hScreenSize = nil, vScreenSize = nil, eyeToScreenDistance = nil, lensSeparationDistance = nil, interpupillaryDistance = nil, lensDistortionValues = nil, chromaAbCorrection = nil) {
+    let _b = buffer.alloc(_VrDeviceInfo_size)
+    if (hResolution != nil) { buffer.write_i32(_b, _VrDeviceInfo_off[0], hResolution) }
+    if (vResolution != nil) { buffer.write_i32(_b, _VrDeviceInfo_off[1], vResolution) }
+    if (hScreenSize != nil) { buffer.write_f32(_b, _VrDeviceInfo_off[2], hScreenSize) }
+    if (vScreenSize != nil) { buffer.write_f32(_b, _VrDeviceInfo_off[3], vScreenSize) }
+    if (eyeToScreenDistance != nil) { buffer.write_f32(_b, _VrDeviceInfo_off[4], eyeToScreenDistance) }
+    if (lensSeparationDistance != nil) { buffer.write_f32(_b, _VrDeviceInfo_off[5], lensSeparationDistance) }
+    if (interpupillaryDistance != nil) { buffer.write_f32(_b, _VrDeviceInfo_off[6], interpupillaryDistance) }
+    if (lensDistortionValues != nil) { buffer.copy(_b, _VrDeviceInfo_off[7], lensDistortionValues, 0, ffi.sizeof(ffi.array_type("f32", 4))) }
+    if (chromaAbCorrection != nil) { buffer.copy(_b, _VrDeviceInfo_off[8], chromaAbCorrection, 0, ffi.sizeof(ffi.array_type("f32", 4))) }
+    return _b
+}
+fn VrDeviceInfo_hResolution(_b) { return buffer.read_i32(_b, _VrDeviceInfo_off[0]) }
+fn VrDeviceInfo_set_hResolution(_b, _v) { buffer.write_i32(_b, _VrDeviceInfo_off[0], _v) }
+fn VrDeviceInfo_vResolution(_b) { return buffer.read_i32(_b, _VrDeviceInfo_off[1]) }
+fn VrDeviceInfo_set_vResolution(_b, _v) { buffer.write_i32(_b, _VrDeviceInfo_off[1], _v) }
+fn VrDeviceInfo_hScreenSize(_b) { return buffer.read_f32(_b, _VrDeviceInfo_off[2]) }
+fn VrDeviceInfo_set_hScreenSize(_b, _v) { buffer.write_f32(_b, _VrDeviceInfo_off[2], _v) }
+fn VrDeviceInfo_vScreenSize(_b) { return buffer.read_f32(_b, _VrDeviceInfo_off[3]) }
+fn VrDeviceInfo_set_vScreenSize(_b, _v) { buffer.write_f32(_b, _VrDeviceInfo_off[3], _v) }
+fn VrDeviceInfo_eyeToScreenDistance(_b) { return buffer.read_f32(_b, _VrDeviceInfo_off[4]) }
+fn VrDeviceInfo_set_eyeToScreenDistance(_b, _v) { buffer.write_f32(_b, _VrDeviceInfo_off[4], _v) }
+fn VrDeviceInfo_lensSeparationDistance(_b) { return buffer.read_f32(_b, _VrDeviceInfo_off[5]) }
+fn VrDeviceInfo_set_lensSeparationDistance(_b, _v) { buffer.write_f32(_b, _VrDeviceInfo_off[5], _v) }
+fn VrDeviceInfo_interpupillaryDistance(_b) { return buffer.read_f32(_b, _VrDeviceInfo_off[6]) }
+fn VrDeviceInfo_set_interpupillaryDistance(_b, _v) { buffer.write_f32(_b, _VrDeviceInfo_off[6], _v) }
+fn VrDeviceInfo_lensDistortionValues(_b) { return buffer.slice(_b, _VrDeviceInfo_off[7], ffi.sizeof(ffi.array_type("f32", 4))) }
+fn VrDeviceInfo_set_lensDistortionValues(_b, _v) { buffer.copy(_b, _VrDeviceInfo_off[7], _v, 0, ffi.sizeof(ffi.array_type("f32", 4))) }
+fn VrDeviceInfo_chromaAbCorrection(_b) { return buffer.slice(_b, _VrDeviceInfo_off[8], ffi.sizeof(ffi.array_type("f32", 4))) }
+fn VrDeviceInfo_set_chromaAbCorrection(_b, _v) { buffer.copy(_b, _VrDeviceInfo_off[8], _v, 0, ffi.sizeof(ffi.array_type("f32", 4))) }
+const VrStereoConfig_LAYOUT = ffi.struct_layout([ffi.array_type(Matrix_LAYOUT, 2), ffi.array_type(Matrix_LAYOUT, 2), ffi.array_type("f32", 2), ffi.array_type("f32", 2), ffi.array_type("f32", 2), ffi.array_type("f32", 2), ffi.array_type("f32", 2), ffi.array_type("f32", 2)])
+const _VrStereoConfig_size = ffi.sizeof(VrStereoConfig_LAYOUT)
+const _VrStereoConfig_off = ffi.offsets(VrStereoConfig_LAYOUT)
+fn VrStereoConfig(projection = nil, viewOffset = nil, leftLensCenter = nil, rightLensCenter = nil, leftScreenCenter = nil, rightScreenCenter = nil, scale = nil, scaleIn = nil) {
+    let _b = buffer.alloc(_VrStereoConfig_size)
+    if (projection != nil) { buffer.copy(_b, _VrStereoConfig_off[0], projection, 0, ffi.sizeof(ffi.array_type(Matrix_LAYOUT, 2))) }
+    if (viewOffset != nil) { buffer.copy(_b, _VrStereoConfig_off[1], viewOffset, 0, ffi.sizeof(ffi.array_type(Matrix_LAYOUT, 2))) }
+    if (leftLensCenter != nil) { buffer.copy(_b, _VrStereoConfig_off[2], leftLensCenter, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+    if (rightLensCenter != nil) { buffer.copy(_b, _VrStereoConfig_off[3], rightLensCenter, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+    if (leftScreenCenter != nil) { buffer.copy(_b, _VrStereoConfig_off[4], leftScreenCenter, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+    if (rightScreenCenter != nil) { buffer.copy(_b, _VrStereoConfig_off[5], rightScreenCenter, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+    if (scale != nil) { buffer.copy(_b, _VrStereoConfig_off[6], scale, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+    if (scaleIn != nil) { buffer.copy(_b, _VrStereoConfig_off[7], scaleIn, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+    return _b
+}
+fn VrStereoConfig_projection(_b) { return buffer.slice(_b, _VrStereoConfig_off[0], ffi.sizeof(ffi.array_type(Matrix_LAYOUT, 2))) }
+fn VrStereoConfig_set_projection(_b, _v) { buffer.copy(_b, _VrStereoConfig_off[0], _v, 0, ffi.sizeof(ffi.array_type(Matrix_LAYOUT, 2))) }
+fn VrStereoConfig_viewOffset(_b) { return buffer.slice(_b, _VrStereoConfig_off[1], ffi.sizeof(ffi.array_type(Matrix_LAYOUT, 2))) }
+fn VrStereoConfig_set_viewOffset(_b, _v) { buffer.copy(_b, _VrStereoConfig_off[1], _v, 0, ffi.sizeof(ffi.array_type(Matrix_LAYOUT, 2))) }
+fn VrStereoConfig_leftLensCenter(_b) { return buffer.slice(_b, _VrStereoConfig_off[2], ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_set_leftLensCenter(_b, _v) { buffer.copy(_b, _VrStereoConfig_off[2], _v, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_rightLensCenter(_b) { return buffer.slice(_b, _VrStereoConfig_off[3], ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_set_rightLensCenter(_b, _v) { buffer.copy(_b, _VrStereoConfig_off[3], _v, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_leftScreenCenter(_b) { return buffer.slice(_b, _VrStereoConfig_off[4], ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_set_leftScreenCenter(_b, _v) { buffer.copy(_b, _VrStereoConfig_off[4], _v, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_rightScreenCenter(_b) { return buffer.slice(_b, _VrStereoConfig_off[5], ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_set_rightScreenCenter(_b, _v) { buffer.copy(_b, _VrStereoConfig_off[5], _v, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_scale(_b) { return buffer.slice(_b, _VrStereoConfig_off[6], ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_set_scale(_b, _v) { buffer.copy(_b, _VrStereoConfig_off[6], _v, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_scaleIn(_b) { return buffer.slice(_b, _VrStereoConfig_off[7], ffi.sizeof(ffi.array_type("f32", 2))) }
+fn VrStereoConfig_set_scaleIn(_b, _v) { buffer.copy(_b, _VrStereoConfig_off[7], _v, 0, ffi.sizeof(ffi.array_type("f32", 2))) }
+const FilePathList_LAYOUT = ffi.struct_layout(["u32", "ptr"])
+const _FilePathList_size = ffi.sizeof(FilePathList_LAYOUT)
+const _FilePathList_off = ffi.offsets(FilePathList_LAYOUT)
+fn FilePathList(count = nil, paths = nil) {
+    let _b = buffer.alloc(_FilePathList_size)
+    if (count != nil) { buffer.write_u32(_b, _FilePathList_off[0], count) }
+    if (paths != nil) { ffi.write_ptr(_b, _FilePathList_off[1], paths) }
+    return _b
+}
+fn FilePathList_count(_b) { return buffer.read_u32(_b, _FilePathList_off[0]) }
+fn FilePathList_set_count(_b, _v) { buffer.write_u32(_b, _FilePathList_off[0], _v) }
+fn FilePathList_paths(_b) { return ffi.read_ptr(_b, _FilePathList_off[1]) }
+fn FilePathList_set_paths(_b, _v) { ffi.write_ptr(_b, _FilePathList_off[1], _v) }
+const AutomationEvent_LAYOUT = ffi.struct_layout(["u32", "u32", ffi.array_type("i32", 4)])
+const _AutomationEvent_size = ffi.sizeof(AutomationEvent_LAYOUT)
+const _AutomationEvent_off = ffi.offsets(AutomationEvent_LAYOUT)
+fn AutomationEvent(frame = nil, type = nil, params = nil) {
+    let _b = buffer.alloc(_AutomationEvent_size)
+    if (frame != nil) { buffer.write_u32(_b, _AutomationEvent_off[0], frame) }
+    if (type != nil) { buffer.write_u32(_b, _AutomationEvent_off[1], type) }
+    if (params != nil) { buffer.copy(_b, _AutomationEvent_off[2], params, 0, ffi.sizeof(ffi.array_type("i32", 4))) }
+    return _b
+}
+fn AutomationEvent_frame(_b) { return buffer.read_u32(_b, _AutomationEvent_off[0]) }
+fn AutomationEvent_set_frame(_b, _v) { buffer.write_u32(_b, _AutomationEvent_off[0], _v) }
+fn AutomationEvent_type(_b) { return buffer.read_u32(_b, _AutomationEvent_off[1]) }
+fn AutomationEvent_set_type(_b, _v) { buffer.write_u32(_b, _AutomationEvent_off[1], _v) }
+fn AutomationEvent_params(_b) { return buffer.slice(_b, _AutomationEvent_off[2], ffi.sizeof(ffi.array_type("i32", 4))) }
+fn AutomationEvent_set_params(_b, _v) { buffer.copy(_b, _AutomationEvent_off[2], _v, 0, ffi.sizeof(ffi.array_type("i32", 4))) }
+const AutomationEventList_LAYOUT = ffi.struct_layout(["u32", "u32", "ptr"])
+const _AutomationEventList_size = ffi.sizeof(AutomationEventList_LAYOUT)
+const _AutomationEventList_off = ffi.offsets(AutomationEventList_LAYOUT)
+fn AutomationEventList(capacity = nil, count = nil, events = nil) {
+    let _b = buffer.alloc(_AutomationEventList_size)
+    if (capacity != nil) { buffer.write_u32(_b, _AutomationEventList_off[0], capacity) }
+    if (count != nil) { buffer.write_u32(_b, _AutomationEventList_off[1], count) }
+    if (events != nil) { ffi.write_ptr(_b, _AutomationEventList_off[2], events) }
+    return _b
+}
+fn AutomationEventList_capacity(_b) { return buffer.read_u32(_b, _AutomationEventList_off[0]) }
+fn AutomationEventList_set_capacity(_b, _v) { buffer.write_u32(_b, _AutomationEventList_off[0], _v) }
+fn AutomationEventList_count(_b) { return buffer.read_u32(_b, _AutomationEventList_off[1]) }
+fn AutomationEventList_set_count(_b, _v) { buffer.write_u32(_b, _AutomationEventList_off[1], _v) }
+fn AutomationEventList_events(_b) { return ffi.read_ptr(_b, _AutomationEventList_off[2]) }
+fn AutomationEventList_set_events(_b, _v) { ffi.write_ptr(_b, _AutomationEventList_off[2], _v) }
 
 // Functions
 const InitWindow = ffi.bind(ffi.lookup(_lib, "InitWindow"), "void", ["i32", "i32", "cstr"])
@@ -370,7 +1088,7 @@ const ToggleBorderlessWindowed = ffi.bind(ffi.lookup(_lib, "ToggleBorderlessWind
 const MaximizeWindow = ffi.bind(ffi.lookup(_lib, "MaximizeWindow"), "void", [])
 const MinimizeWindow = ffi.bind(ffi.lookup(_lib, "MinimizeWindow"), "void", [])
 const RestoreWindow = ffi.bind(ffi.lookup(_lib, "RestoreWindow"), "void", [])
-const SetWindowIcon = ffi.bind(ffi.lookup(_lib, "SetWindowIcon"), "void", [Image])
+const SetWindowIcon = ffi.bind(ffi.lookup(_lib, "SetWindowIcon"), "void", [Image_LAYOUT])
 const SetWindowIcons = ffi.bind(ffi.lookup(_lib, "SetWindowIcons"), "void", ["ptr", "i32"])
 const SetWindowTitle = ffi.bind(ffi.lookup(_lib, "SetWindowTitle"), "void", ["cstr"])
 const SetWindowPosition = ffi.bind(ffi.lookup(_lib, "SetWindowPosition"), "void", ["i32", "i32"])
@@ -387,19 +1105,19 @@ const GetRenderWidth = ffi.bind(ffi.lookup(_lib, "GetRenderWidth"), "i32", [])
 const GetRenderHeight = ffi.bind(ffi.lookup(_lib, "GetRenderHeight"), "i32", [])
 const GetMonitorCount = ffi.bind(ffi.lookup(_lib, "GetMonitorCount"), "i32", [])
 const GetCurrentMonitor = ffi.bind(ffi.lookup(_lib, "GetCurrentMonitor"), "i32", [])
-const GetMonitorPosition = ffi.bind(ffi.lookup(_lib, "GetMonitorPosition"), Vector2, ["i32"])
+const GetMonitorPosition = ffi.bind(ffi.lookup(_lib, "GetMonitorPosition"), Vector2_LAYOUT, ["i32"])
 const GetMonitorWidth = ffi.bind(ffi.lookup(_lib, "GetMonitorWidth"), "i32", ["i32"])
 const GetMonitorHeight = ffi.bind(ffi.lookup(_lib, "GetMonitorHeight"), "i32", ["i32"])
 const GetMonitorPhysicalWidth = ffi.bind(ffi.lookup(_lib, "GetMonitorPhysicalWidth"), "i32", ["i32"])
 const GetMonitorPhysicalHeight = ffi.bind(ffi.lookup(_lib, "GetMonitorPhysicalHeight"), "i32", ["i32"])
 const GetMonitorRefreshRate = ffi.bind(ffi.lookup(_lib, "GetMonitorRefreshRate"), "i32", ["i32"])
-const GetWindowPosition = ffi.bind(ffi.lookup(_lib, "GetWindowPosition"), Vector2, [])
-const GetWindowScaleDPI = ffi.bind(ffi.lookup(_lib, "GetWindowScaleDPI"), Vector2, [])
+const GetWindowPosition = ffi.bind(ffi.lookup(_lib, "GetWindowPosition"), Vector2_LAYOUT, [])
+const GetWindowScaleDPI = ffi.bind(ffi.lookup(_lib, "GetWindowScaleDPI"), Vector2_LAYOUT, [])
 const GetMonitorName = ffi.bind(ffi.lookup(_lib, "GetMonitorName"), "cstr", ["i32"])
 const SetClipboardText = ffi.bind(ffi.lookup(_lib, "SetClipboardText"), "void", ["cstr"])
 const GetClipboardText = ffi.bind(ffi.lookup(_lib, "GetClipboardText"), "cstr", [])
-const SetClipboardImage = ffi.bind(ffi.lookup(_lib, "SetClipboardImage"), "bool", [Image])
-const GetClipboardImage = ffi.bind(ffi.lookup(_lib, "GetClipboardImage"), Image, [])
+const SetClipboardImage = ffi.bind(ffi.lookup(_lib, "SetClipboardImage"), "bool", [Image_LAYOUT])
+const GetClipboardImage = ffi.bind(ffi.lookup(_lib, "GetClipboardImage"), Image_LAYOUT, [])
 const EnableEventWaiting = ffi.bind(ffi.lookup(_lib, "EnableEventWaiting"), "void", [])
 const DisableEventWaiting = ffi.bind(ffi.lookup(_lib, "DisableEventWaiting"), "void", [])
 const ShowCursor = ffi.bind(ffi.lookup(_lib, "ShowCursor"), "void", [])
@@ -408,40 +1126,43 @@ const IsCursorHidden = ffi.bind(ffi.lookup(_lib, "IsCursorHidden"), "bool", [])
 const EnableCursor = ffi.bind(ffi.lookup(_lib, "EnableCursor"), "void", [])
 const DisableCursor = ffi.bind(ffi.lookup(_lib, "DisableCursor"), "void", [])
 const IsCursorOnScreen = ffi.bind(ffi.lookup(_lib, "IsCursorOnScreen"), "bool", [])
-const ClearBackground = ffi.bind(ffi.lookup(_lib, "ClearBackground"), "void", [Color])
+const ClearBackground = ffi.bind(ffi.lookup(_lib, "ClearBackground"), "void", [Color_LAYOUT])
 const BeginDrawing = ffi.bind(ffi.lookup(_lib, "BeginDrawing"), "void", [])
 const EndDrawing = ffi.bind(ffi.lookup(_lib, "EndDrawing"), "void", [])
-const BeginMode2D = ffi.bind(ffi.lookup(_lib, "BeginMode2D"), "void", [Camera2D])
+const BeginMode2D = ffi.bind(ffi.lookup(_lib, "BeginMode2D"), "void", [Camera2D_LAYOUT])
 const EndMode2D = ffi.bind(ffi.lookup(_lib, "EndMode2D"), "void", [])
-const BeginMode3D = ffi.bind(ffi.lookup(_lib, "BeginMode3D"), "void", [Camera3D])
+const BeginMode3D = ffi.bind(ffi.lookup(_lib, "BeginMode3D"), "void", [Camera3D_LAYOUT])
 const EndMode3D = ffi.bind(ffi.lookup(_lib, "EndMode3D"), "void", [])
-const BeginTextureMode = ffi.bind(ffi.lookup(_lib, "BeginTextureMode"), "void", [RenderTexture])
+const BeginTextureMode = ffi.bind(ffi.lookup(_lib, "BeginTextureMode"), "void", [RenderTexture_LAYOUT])
 const EndTextureMode = ffi.bind(ffi.lookup(_lib, "EndTextureMode"), "void", [])
-const BeginShaderMode = ffi.bind(ffi.lookup(_lib, "BeginShaderMode"), "void", [Shader])
+const BeginShaderMode = ffi.bind(ffi.lookup(_lib, "BeginShaderMode"), "void", [Shader_LAYOUT])
 const EndShaderMode = ffi.bind(ffi.lookup(_lib, "EndShaderMode"), "void", [])
 const BeginBlendMode = ffi.bind(ffi.lookup(_lib, "BeginBlendMode"), "void", ["i32"])
 const EndBlendMode = ffi.bind(ffi.lookup(_lib, "EndBlendMode"), "void", [])
 const BeginScissorMode = ffi.bind(ffi.lookup(_lib, "BeginScissorMode"), "void", ["i32", "i32", "i32", "i32"])
 const EndScissorMode = ffi.bind(ffi.lookup(_lib, "EndScissorMode"), "void", [])
+const BeginVrStereoMode = ffi.bind(ffi.lookup(_lib, "BeginVrStereoMode"), "void", [VrStereoConfig_LAYOUT])
 const EndVrStereoMode = ffi.bind(ffi.lookup(_lib, "EndVrStereoMode"), "void", [])
-const LoadShader = ffi.bind(ffi.lookup(_lib, "LoadShader"), Shader, ["cstr", "cstr"])
-const LoadShaderFromMemory = ffi.bind(ffi.lookup(_lib, "LoadShaderFromMemory"), Shader, ["cstr", "cstr"])
-const IsShaderValid = ffi.bind(ffi.lookup(_lib, "IsShaderValid"), "bool", [Shader])
-const GetShaderLocation = ffi.bind(ffi.lookup(_lib, "GetShaderLocation"), "i32", [Shader, "cstr"])
-const GetShaderLocationAttrib = ffi.bind(ffi.lookup(_lib, "GetShaderLocationAttrib"), "i32", [Shader, "cstr"])
-const SetShaderValue = ffi.bind(ffi.lookup(_lib, "SetShaderValue"), "void", [Shader, "i32", "ptr", "i32"])
-const SetShaderValueV = ffi.bind(ffi.lookup(_lib, "SetShaderValueV"), "void", [Shader, "i32", "ptr", "i32", "i32"])
-const SetShaderValueMatrix = ffi.bind(ffi.lookup(_lib, "SetShaderValueMatrix"), "void", [Shader, "i32", Matrix])
-const SetShaderValueTexture = ffi.bind(ffi.lookup(_lib, "SetShaderValueTexture"), "void", [Shader, "i32", Texture])
-const UnloadShader = ffi.bind(ffi.lookup(_lib, "UnloadShader"), "void", [Shader])
-const GetScreenToWorldRay = ffi.bind(ffi.lookup(_lib, "GetScreenToWorldRay"), Ray, [Vector2, Camera3D])
-const GetScreenToWorldRayEx = ffi.bind(ffi.lookup(_lib, "GetScreenToWorldRayEx"), Ray, [Vector2, Camera3D, "i32", "i32"])
-const GetWorldToScreen = ffi.bind(ffi.lookup(_lib, "GetWorldToScreen"), Vector2, [Vector3, Camera3D])
-const GetWorldToScreenEx = ffi.bind(ffi.lookup(_lib, "GetWorldToScreenEx"), Vector2, [Vector3, Camera3D, "i32", "i32"])
-const GetWorldToScreen2D = ffi.bind(ffi.lookup(_lib, "GetWorldToScreen2D"), Vector2, [Vector2, Camera2D])
-const GetScreenToWorld2D = ffi.bind(ffi.lookup(_lib, "GetScreenToWorld2D"), Vector2, [Vector2, Camera2D])
-const GetCameraMatrix = ffi.bind(ffi.lookup(_lib, "GetCameraMatrix"), Matrix, [Camera3D])
-const GetCameraMatrix2D = ffi.bind(ffi.lookup(_lib, "GetCameraMatrix2D"), Matrix, [Camera2D])
+const LoadVrStereoConfig = ffi.bind(ffi.lookup(_lib, "LoadVrStereoConfig"), VrStereoConfig_LAYOUT, [VrDeviceInfo_LAYOUT])
+const UnloadVrStereoConfig = ffi.bind(ffi.lookup(_lib, "UnloadVrStereoConfig"), "void", [VrStereoConfig_LAYOUT])
+const LoadShader = ffi.bind(ffi.lookup(_lib, "LoadShader"), Shader_LAYOUT, ["cstr", "cstr"])
+const LoadShaderFromMemory = ffi.bind(ffi.lookup(_lib, "LoadShaderFromMemory"), Shader_LAYOUT, ["cstr", "cstr"])
+const IsShaderValid = ffi.bind(ffi.lookup(_lib, "IsShaderValid"), "bool", [Shader_LAYOUT])
+const GetShaderLocation = ffi.bind(ffi.lookup(_lib, "GetShaderLocation"), "i32", [Shader_LAYOUT, "cstr"])
+const GetShaderLocationAttrib = ffi.bind(ffi.lookup(_lib, "GetShaderLocationAttrib"), "i32", [Shader_LAYOUT, "cstr"])
+const SetShaderValue = ffi.bind(ffi.lookup(_lib, "SetShaderValue"), "void", [Shader_LAYOUT, "i32", "ptr", "i32"])
+const SetShaderValueV = ffi.bind(ffi.lookup(_lib, "SetShaderValueV"), "void", [Shader_LAYOUT, "i32", "ptr", "i32", "i32"])
+const SetShaderValueMatrix = ffi.bind(ffi.lookup(_lib, "SetShaderValueMatrix"), "void", [Shader_LAYOUT, "i32", Matrix_LAYOUT])
+const SetShaderValueTexture = ffi.bind(ffi.lookup(_lib, "SetShaderValueTexture"), "void", [Shader_LAYOUT, "i32", Texture_LAYOUT])
+const UnloadShader = ffi.bind(ffi.lookup(_lib, "UnloadShader"), "void", [Shader_LAYOUT])
+const GetScreenToWorldRay = ffi.bind(ffi.lookup(_lib, "GetScreenToWorldRay"), Ray_LAYOUT, [Vector2_LAYOUT, Camera3D_LAYOUT])
+const GetScreenToWorldRayEx = ffi.bind(ffi.lookup(_lib, "GetScreenToWorldRayEx"), Ray_LAYOUT, [Vector2_LAYOUT, Camera3D_LAYOUT, "i32", "i32"])
+const GetWorldToScreen = ffi.bind(ffi.lookup(_lib, "GetWorldToScreen"), Vector2_LAYOUT, [Vector3_LAYOUT, Camera3D_LAYOUT])
+const GetWorldToScreenEx = ffi.bind(ffi.lookup(_lib, "GetWorldToScreenEx"), Vector2_LAYOUT, [Vector3_LAYOUT, Camera3D_LAYOUT, "i32", "i32"])
+const GetWorldToScreen2D = ffi.bind(ffi.lookup(_lib, "GetWorldToScreen2D"), Vector2_LAYOUT, [Vector2_LAYOUT, Camera2D_LAYOUT])
+const GetScreenToWorld2D = ffi.bind(ffi.lookup(_lib, "GetScreenToWorld2D"), Vector2_LAYOUT, [Vector2_LAYOUT, Camera2D_LAYOUT])
+const GetCameraMatrix = ffi.bind(ffi.lookup(_lib, "GetCameraMatrix"), Matrix_LAYOUT, [Camera3D_LAYOUT])
+const GetCameraMatrix2D = ffi.bind(ffi.lookup(_lib, "GetCameraMatrix2D"), Matrix_LAYOUT, [Camera2D_LAYOUT])
 const SetTargetFPS = ffi.bind(ffi.lookup(_lib, "SetTargetFPS"), "void", ["i32"])
 const GetFrameTime = ffi.bind(ffi.lookup(_lib, "GetFrameTime"), "f32", [])
 const GetTime = ffi.bind(ffi.lookup(_lib, "GetTime"), "f64", [])
@@ -497,12 +1218,12 @@ const IsPathFile = ffi.bind(ffi.lookup(_lib, "IsPathFile"), "bool", ["cstr"])
 const IsPathDirectory = ffi.bind(ffi.lookup(_lib, "IsPathDirectory"), "bool", ["cstr"])
 const IsPathAbsolute = ffi.bind(ffi.lookup(_lib, "IsPathAbsolute"), "bool", ["cstr"])
 const IsFileNameValid = ffi.bind(ffi.lookup(_lib, "IsFileNameValid"), "bool", ["cstr"])
-const LoadDirectoryFiles = ffi.bind(ffi.lookup(_lib, "LoadDirectoryFiles"), FilePathList, ["cstr"])
-const LoadDirectoryFilesEx = ffi.bind(ffi.lookup(_lib, "LoadDirectoryFilesEx"), FilePathList, ["cstr", "cstr", "bool"])
-const UnloadDirectoryFiles = ffi.bind(ffi.lookup(_lib, "UnloadDirectoryFiles"), "void", [FilePathList])
+const LoadDirectoryFiles = ffi.bind(ffi.lookup(_lib, "LoadDirectoryFiles"), FilePathList_LAYOUT, ["cstr"])
+const LoadDirectoryFilesEx = ffi.bind(ffi.lookup(_lib, "LoadDirectoryFilesEx"), FilePathList_LAYOUT, ["cstr", "cstr", "bool"])
+const UnloadDirectoryFiles = ffi.bind(ffi.lookup(_lib, "UnloadDirectoryFiles"), "void", [FilePathList_LAYOUT])
 const IsFileDropped = ffi.bind(ffi.lookup(_lib, "IsFileDropped"), "bool", [])
-const LoadDroppedFiles = ffi.bind(ffi.lookup(_lib, "LoadDroppedFiles"), FilePathList, [])
-const UnloadDroppedFiles = ffi.bind(ffi.lookup(_lib, "UnloadDroppedFiles"), "void", [FilePathList])
+const LoadDroppedFiles = ffi.bind(ffi.lookup(_lib, "LoadDroppedFiles"), FilePathList_LAYOUT, [])
+const UnloadDroppedFiles = ffi.bind(ffi.lookup(_lib, "UnloadDroppedFiles"), "void", [FilePathList_LAYOUT])
 const GetDirectoryFileCount = ffi.bind(ffi.lookup(_lib, "GetDirectoryFileCount"), "u32", ["cstr"])
 const GetDirectoryFileCountEx = ffi.bind(ffi.lookup(_lib, "GetDirectoryFileCountEx"), "u32", ["cstr", "cstr", "bool"])
 const CompressData = ffi.bind(ffi.lookup(_lib, "CompressData"), "ptr", ["ptr", "i32", "ptr"])
@@ -513,13 +1234,14 @@ const ComputeCRC32 = ffi.bind(ffi.lookup(_lib, "ComputeCRC32"), "u32", ["ptr", "
 const ComputeMD5 = ffi.bind(ffi.lookup(_lib, "ComputeMD5"), "ptr", ["ptr", "i32"])
 const ComputeSHA1 = ffi.bind(ffi.lookup(_lib, "ComputeSHA1"), "ptr", ["ptr", "i32"])
 const ComputeSHA256 = ffi.bind(ffi.lookup(_lib, "ComputeSHA256"), "ptr", ["ptr", "i32"])
-const LoadAutomationEventList = ffi.bind(ffi.lookup(_lib, "LoadAutomationEventList"), AutomationEventList, ["cstr"])
-const UnloadAutomationEventList = ffi.bind(ffi.lookup(_lib, "UnloadAutomationEventList"), "void", [AutomationEventList])
-const ExportAutomationEventList = ffi.bind(ffi.lookup(_lib, "ExportAutomationEventList"), "bool", [AutomationEventList, "cstr"])
+const LoadAutomationEventList = ffi.bind(ffi.lookup(_lib, "LoadAutomationEventList"), AutomationEventList_LAYOUT, ["cstr"])
+const UnloadAutomationEventList = ffi.bind(ffi.lookup(_lib, "UnloadAutomationEventList"), "void", [AutomationEventList_LAYOUT])
+const ExportAutomationEventList = ffi.bind(ffi.lookup(_lib, "ExportAutomationEventList"), "bool", [AutomationEventList_LAYOUT, "cstr"])
 const SetAutomationEventList = ffi.bind(ffi.lookup(_lib, "SetAutomationEventList"), "void", ["ptr"])
 const SetAutomationEventBaseFrame = ffi.bind(ffi.lookup(_lib, "SetAutomationEventBaseFrame"), "void", ["i32"])
 const StartAutomationEventRecording = ffi.bind(ffi.lookup(_lib, "StartAutomationEventRecording"), "void", [])
 const StopAutomationEventRecording = ffi.bind(ffi.lookup(_lib, "StopAutomationEventRecording"), "void", [])
+const PlayAutomationEvent = ffi.bind(ffi.lookup(_lib, "PlayAutomationEvent"), "void", [AutomationEvent_LAYOUT])
 const IsKeyPressed = ffi.bind(ffi.lookup(_lib, "IsKeyPressed"), "bool", ["i32"])
 const IsKeyPressedRepeat = ffi.bind(ffi.lookup(_lib, "IsKeyPressedRepeat"), "bool", ["i32"])
 const IsKeyDown = ffi.bind(ffi.lookup(_lib, "IsKeyDown"), "bool", ["i32"])
@@ -546,142 +1268,142 @@ const IsMouseButtonReleased = ffi.bind(ffi.lookup(_lib, "IsMouseButtonReleased")
 const IsMouseButtonUp = ffi.bind(ffi.lookup(_lib, "IsMouseButtonUp"), "bool", ["i32"])
 const GetMouseX = ffi.bind(ffi.lookup(_lib, "GetMouseX"), "i32", [])
 const GetMouseY = ffi.bind(ffi.lookup(_lib, "GetMouseY"), "i32", [])
-const GetMousePosition = ffi.bind(ffi.lookup(_lib, "GetMousePosition"), Vector2, [])
-const GetMouseDelta = ffi.bind(ffi.lookup(_lib, "GetMouseDelta"), Vector2, [])
+const GetMousePosition = ffi.bind(ffi.lookup(_lib, "GetMousePosition"), Vector2_LAYOUT, [])
+const GetMouseDelta = ffi.bind(ffi.lookup(_lib, "GetMouseDelta"), Vector2_LAYOUT, [])
 const SetMousePosition = ffi.bind(ffi.lookup(_lib, "SetMousePosition"), "void", ["i32", "i32"])
 const SetMouseOffset = ffi.bind(ffi.lookup(_lib, "SetMouseOffset"), "void", ["i32", "i32"])
 const SetMouseScale = ffi.bind(ffi.lookup(_lib, "SetMouseScale"), "void", ["f32", "f32"])
 const GetMouseWheelMove = ffi.bind(ffi.lookup(_lib, "GetMouseWheelMove"), "f32", [])
-const GetMouseWheelMoveV = ffi.bind(ffi.lookup(_lib, "GetMouseWheelMoveV"), Vector2, [])
+const GetMouseWheelMoveV = ffi.bind(ffi.lookup(_lib, "GetMouseWheelMoveV"), Vector2_LAYOUT, [])
 const SetMouseCursor = ffi.bind(ffi.lookup(_lib, "SetMouseCursor"), "void", ["i32"])
 const GetTouchX = ffi.bind(ffi.lookup(_lib, "GetTouchX"), "i32", [])
 const GetTouchY = ffi.bind(ffi.lookup(_lib, "GetTouchY"), "i32", [])
-const GetTouchPosition = ffi.bind(ffi.lookup(_lib, "GetTouchPosition"), Vector2, ["i32"])
+const GetTouchPosition = ffi.bind(ffi.lookup(_lib, "GetTouchPosition"), Vector2_LAYOUT, ["i32"])
 const GetTouchPointId = ffi.bind(ffi.lookup(_lib, "GetTouchPointId"), "i32", ["i32"])
 const GetTouchPointCount = ffi.bind(ffi.lookup(_lib, "GetTouchPointCount"), "i32", [])
 const SetGesturesEnabled = ffi.bind(ffi.lookup(_lib, "SetGesturesEnabled"), "void", ["u32"])
 const IsGestureDetected = ffi.bind(ffi.lookup(_lib, "IsGestureDetected"), "bool", ["u32"])
 const GetGestureDetected = ffi.bind(ffi.lookup(_lib, "GetGestureDetected"), "i32", [])
 const GetGestureHoldDuration = ffi.bind(ffi.lookup(_lib, "GetGestureHoldDuration"), "f32", [])
-const GetGestureDragVector = ffi.bind(ffi.lookup(_lib, "GetGestureDragVector"), Vector2, [])
+const GetGestureDragVector = ffi.bind(ffi.lookup(_lib, "GetGestureDragVector"), Vector2_LAYOUT, [])
 const GetGestureDragAngle = ffi.bind(ffi.lookup(_lib, "GetGestureDragAngle"), "f32", [])
-const GetGesturePinchVector = ffi.bind(ffi.lookup(_lib, "GetGesturePinchVector"), Vector2, [])
+const GetGesturePinchVector = ffi.bind(ffi.lookup(_lib, "GetGesturePinchVector"), Vector2_LAYOUT, [])
 const GetGesturePinchAngle = ffi.bind(ffi.lookup(_lib, "GetGesturePinchAngle"), "f32", [])
 const UpdateCamera = ffi.bind(ffi.lookup(_lib, "UpdateCamera"), "void", ["ptr", "i32"])
-const UpdateCameraPro = ffi.bind(ffi.lookup(_lib, "UpdateCameraPro"), "void", ["ptr", Vector3, Vector3, "f32"])
-const SetShapesTexture = ffi.bind(ffi.lookup(_lib, "SetShapesTexture"), "void", [Texture, Rectangle])
-const GetShapesTexture = ffi.bind(ffi.lookup(_lib, "GetShapesTexture"), Texture, [])
-const GetShapesTextureRectangle = ffi.bind(ffi.lookup(_lib, "GetShapesTextureRectangle"), Rectangle, [])
-const DrawPixel = ffi.bind(ffi.lookup(_lib, "DrawPixel"), "void", ["i32", "i32", Color])
-const DrawPixelV = ffi.bind(ffi.lookup(_lib, "DrawPixelV"), "void", [Vector2, Color])
-const DrawLine = ffi.bind(ffi.lookup(_lib, "DrawLine"), "void", ["i32", "i32", "i32", "i32", Color])
-const DrawLineV = ffi.bind(ffi.lookup(_lib, "DrawLineV"), "void", [Vector2, Vector2, Color])
-const DrawLineEx = ffi.bind(ffi.lookup(_lib, "DrawLineEx"), "void", [Vector2, Vector2, "f32", Color])
-const DrawLineStrip = ffi.bind(ffi.lookup(_lib, "DrawLineStrip"), "void", ["ptr", "i32", Color])
-const DrawLineBezier = ffi.bind(ffi.lookup(_lib, "DrawLineBezier"), "void", [Vector2, Vector2, "f32", Color])
-const DrawLineDashed = ffi.bind(ffi.lookup(_lib, "DrawLineDashed"), "void", [Vector2, Vector2, "i32", "i32", Color])
-const DrawTriangle = ffi.bind(ffi.lookup(_lib, "DrawTriangle"), "void", [Vector2, Vector2, Vector2, Color])
-const DrawTriangleGradient = ffi.bind(ffi.lookup(_lib, "DrawTriangleGradient"), "void", [Vector2, Vector2, Vector2, Color, Color, Color])
-const DrawTriangleLines = ffi.bind(ffi.lookup(_lib, "DrawTriangleLines"), "void", [Vector2, Vector2, Vector2, Color])
-const DrawTriangleLinesEx = ffi.bind(ffi.lookup(_lib, "DrawTriangleLinesEx"), "void", [Vector2, Vector2, Vector2, "f32", Color])
-const DrawTriangleFan = ffi.bind(ffi.lookup(_lib, "DrawTriangleFan"), "void", ["ptr", "i32", Color])
-const DrawTriangleStrip = ffi.bind(ffi.lookup(_lib, "DrawTriangleStrip"), "void", ["ptr", "i32", Color])
-const DrawRectangle = ffi.bind(ffi.lookup(_lib, "DrawRectangle"), "void", ["i32", "i32", "i32", "i32", Color])
-const DrawRectangleV = ffi.bind(ffi.lookup(_lib, "DrawRectangleV"), "void", [Vector2, Vector2, Color])
-const DrawRectangleRec = ffi.bind(ffi.lookup(_lib, "DrawRectangleRec"), "void", [Rectangle, Color])
-const DrawRectanglePro = ffi.bind(ffi.lookup(_lib, "DrawRectanglePro"), "void", [Rectangle, Vector2, "f32", Color])
-const DrawRectangleGradientV = ffi.bind(ffi.lookup(_lib, "DrawRectangleGradientV"), "void", ["i32", "i32", "i32", "i32", Color, Color])
-const DrawRectangleGradientH = ffi.bind(ffi.lookup(_lib, "DrawRectangleGradientH"), "void", ["i32", "i32", "i32", "i32", Color, Color])
-const DrawRectangleGradientEx = ffi.bind(ffi.lookup(_lib, "DrawRectangleGradientEx"), "void", [Rectangle, Color, Color, Color, Color])
-const DrawRectangleLines = ffi.bind(ffi.lookup(_lib, "DrawRectangleLines"), "void", ["i32", "i32", "i32", "i32", Color])
-const DrawRectangleLinesEx = ffi.bind(ffi.lookup(_lib, "DrawRectangleLinesEx"), "void", [Rectangle, "f32", Color])
-const DrawRectangleRounded = ffi.bind(ffi.lookup(_lib, "DrawRectangleRounded"), "void", [Rectangle, "f32", "i32", Color])
-const DrawRectangleRoundedLines = ffi.bind(ffi.lookup(_lib, "DrawRectangleRoundedLines"), "void", [Rectangle, "f32", "i32", Color])
-const DrawRectangleRoundedLinesEx = ffi.bind(ffi.lookup(_lib, "DrawRectangleRoundedLinesEx"), "void", [Rectangle, "f32", "i32", "f32", Color])
-const DrawPoly = ffi.bind(ffi.lookup(_lib, "DrawPoly"), "void", [Vector2, "i32", "f32", "f32", Color])
-const DrawPolyLines = ffi.bind(ffi.lookup(_lib, "DrawPolyLines"), "void", [Vector2, "i32", "f32", "f32", Color])
-const DrawPolyLinesEx = ffi.bind(ffi.lookup(_lib, "DrawPolyLinesEx"), "void", [Vector2, "i32", "f32", "f32", "f32", Color])
-const DrawCircle = ffi.bind(ffi.lookup(_lib, "DrawCircle"), "void", ["i32", "i32", "f32", Color])
-const DrawCircleV = ffi.bind(ffi.lookup(_lib, "DrawCircleV"), "void", [Vector2, "f32", Color])
-const DrawCircleGradient = ffi.bind(ffi.lookup(_lib, "DrawCircleGradient"), "void", [Vector2, "f32", Color, Color])
-const DrawCircleSector = ffi.bind(ffi.lookup(_lib, "DrawCircleSector"), "void", [Vector2, "f32", "f32", "f32", "i32", Color])
-const DrawCircleSectorLines = ffi.bind(ffi.lookup(_lib, "DrawCircleSectorLines"), "void", [Vector2, "f32", "f32", "f32", "i32", Color])
-const DrawCircleSectorLinesEx = ffi.bind(ffi.lookup(_lib, "DrawCircleSectorLinesEx"), "void", [Vector2, "f32", "f32", "f32", "i32", "f32", Color])
-const DrawCircleLines = ffi.bind(ffi.lookup(_lib, "DrawCircleLines"), "void", ["i32", "i32", "f32", Color])
-const DrawCircleLinesV = ffi.bind(ffi.lookup(_lib, "DrawCircleLinesV"), "void", [Vector2, "f32", Color])
-const DrawCircleLinesEx = ffi.bind(ffi.lookup(_lib, "DrawCircleLinesEx"), "void", [Vector2, "f32", "f32", Color])
-const DrawEllipse = ffi.bind(ffi.lookup(_lib, "DrawEllipse"), "void", ["i32", "i32", "f32", "f32", Color])
-const DrawEllipseV = ffi.bind(ffi.lookup(_lib, "DrawEllipseV"), "void", [Vector2, "f32", "f32", Color])
-const DrawEllipseLines = ffi.bind(ffi.lookup(_lib, "DrawEllipseLines"), "void", ["i32", "i32", "f32", "f32", Color])
-const DrawEllipseLinesV = ffi.bind(ffi.lookup(_lib, "DrawEllipseLinesV"), "void", [Vector2, "f32", "f32", Color])
-const DrawEllipseLinesEx = ffi.bind(ffi.lookup(_lib, "DrawEllipseLinesEx"), "void", [Vector2, "f32", "f32", "f32", Color])
-const DrawRing = ffi.bind(ffi.lookup(_lib, "DrawRing"), "void", [Vector2, "f32", "f32", "f32", "f32", "i32", Color])
-const DrawRingLines = ffi.bind(ffi.lookup(_lib, "DrawRingLines"), "void", [Vector2, "f32", "f32", "f32", "f32", "i32", Color])
-const DrawRingLinesEx = ffi.bind(ffi.lookup(_lib, "DrawRingLinesEx"), "void", [Vector2, "f32", "f32", "f32", "f32", "i32", "f32", Color])
-const DrawSplineLinear = ffi.bind(ffi.lookup(_lib, "DrawSplineLinear"), "void", ["ptr", "i32", "f32", Color])
-const DrawSplineBasis = ffi.bind(ffi.lookup(_lib, "DrawSplineBasis"), "void", ["ptr", "i32", "f32", Color])
-const DrawSplineCatmullRom = ffi.bind(ffi.lookup(_lib, "DrawSplineCatmullRom"), "void", ["ptr", "i32", "f32", Color])
-const DrawSplineBezierQuadratic = ffi.bind(ffi.lookup(_lib, "DrawSplineBezierQuadratic"), "void", ["ptr", "i32", "f32", Color])
-const DrawSplineBezierCubic = ffi.bind(ffi.lookup(_lib, "DrawSplineBezierCubic"), "void", ["ptr", "i32", "f32", Color])
-const DrawSplineSegmentLinear = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentLinear"), "void", [Vector2, Vector2, "f32", Color])
-const DrawSplineSegmentBasis = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentBasis"), "void", [Vector2, Vector2, Vector2, Vector2, "f32", Color])
-const DrawSplineSegmentCatmullRom = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentCatmullRom"), "void", [Vector2, Vector2, Vector2, Vector2, "f32", Color])
-const DrawSplineSegmentBezierQuadratic = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentBezierQuadratic"), "void", [Vector2, Vector2, Vector2, "f32", Color])
-const DrawSplineSegmentBezierCubic = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentBezierCubic"), "void", [Vector2, Vector2, Vector2, Vector2, "f32", Color])
-const GetSplinePointLinear = ffi.bind(ffi.lookup(_lib, "GetSplinePointLinear"), Vector2, [Vector2, Vector2, "f32"])
-const GetSplinePointBasis = ffi.bind(ffi.lookup(_lib, "GetSplinePointBasis"), Vector2, [Vector2, Vector2, Vector2, Vector2, "f32"])
-const GetSplinePointCatmullRom = ffi.bind(ffi.lookup(_lib, "GetSplinePointCatmullRom"), Vector2, [Vector2, Vector2, Vector2, Vector2, "f32"])
-const GetSplinePointBezierQuadratic = ffi.bind(ffi.lookup(_lib, "GetSplinePointBezierQuadratic"), Vector2, [Vector2, Vector2, Vector2, "f32"])
-const GetSplinePointBezierCubic = ffi.bind(ffi.lookup(_lib, "GetSplinePointBezierCubic"), Vector2, [Vector2, Vector2, Vector2, Vector2, "f32"])
-const CheckCollisionRecs = ffi.bind(ffi.lookup(_lib, "CheckCollisionRecs"), "bool", [Rectangle, Rectangle])
-const CheckCollisionCircles = ffi.bind(ffi.lookup(_lib, "CheckCollisionCircles"), "bool", [Vector2, "f32", Vector2, "f32"])
-const CheckCollisionCircleRec = ffi.bind(ffi.lookup(_lib, "CheckCollisionCircleRec"), "bool", [Vector2, "f32", Rectangle])
-const CheckCollisionCircleLine = ffi.bind(ffi.lookup(_lib, "CheckCollisionCircleLine"), "bool", [Vector2, "f32", Vector2, Vector2])
-const CheckCollisionPointRec = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointRec"), "bool", [Vector2, Rectangle])
-const CheckCollisionPointCircle = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointCircle"), "bool", [Vector2, Vector2, "f32"])
-const CheckCollisionPointTriangle = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointTriangle"), "bool", [Vector2, Vector2, Vector2, Vector2])
-const CheckCollisionPointLine = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointLine"), "bool", [Vector2, Vector2, Vector2, "i32"])
-const CheckCollisionPointPoly = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointPoly"), "bool", [Vector2, "ptr", "i32"])
-const CheckCollisionLines = ffi.bind(ffi.lookup(_lib, "CheckCollisionLines"), "bool", [Vector2, Vector2, Vector2, Vector2, "ptr"])
-const GetCollisionRec = ffi.bind(ffi.lookup(_lib, "GetCollisionRec"), Rectangle, [Rectangle, Rectangle])
-const LoadImage = ffi.bind(ffi.lookup(_lib, "LoadImage"), Image, ["cstr"])
-const LoadImageRaw = ffi.bind(ffi.lookup(_lib, "LoadImageRaw"), Image, ["cstr", "i32", "i32", "i32", "i32"])
-const LoadImageAnim = ffi.bind(ffi.lookup(_lib, "LoadImageAnim"), Image, ["cstr", "ptr"])
-const LoadImageAnimFromMemory = ffi.bind(ffi.lookup(_lib, "LoadImageAnimFromMemory"), Image, ["cstr", "ptr", "i32", "ptr"])
-const LoadImageFromMemory = ffi.bind(ffi.lookup(_lib, "LoadImageFromMemory"), Image, ["cstr", "ptr", "i32"])
-const LoadImageFromTexture = ffi.bind(ffi.lookup(_lib, "LoadImageFromTexture"), Image, [Texture])
-const LoadImageFromScreen = ffi.bind(ffi.lookup(_lib, "LoadImageFromScreen"), Image, [])
-const IsImageValid = ffi.bind(ffi.lookup(_lib, "IsImageValid"), "bool", [Image])
-const UnloadImage = ffi.bind(ffi.lookup(_lib, "UnloadImage"), "void", [Image])
-const ExportImage = ffi.bind(ffi.lookup(_lib, "ExportImage"), "bool", [Image, "cstr"])
-const ExportImageToMemory = ffi.bind(ffi.lookup(_lib, "ExportImageToMemory"), "ptr", [Image, "cstr", "ptr"])
-const ExportImageAsCode = ffi.bind(ffi.lookup(_lib, "ExportImageAsCode"), "bool", [Image, "cstr"])
-const GenImageColor = ffi.bind(ffi.lookup(_lib, "GenImageColor"), Image, ["i32", "i32", Color])
-const GenImageGradientLinear = ffi.bind(ffi.lookup(_lib, "GenImageGradientLinear"), Image, ["i32", "i32", "i32", Color, Color])
-const GenImageGradientRadial = ffi.bind(ffi.lookup(_lib, "GenImageGradientRadial"), Image, ["i32", "i32", "f32", Color, Color])
-const GenImageGradientSquare = ffi.bind(ffi.lookup(_lib, "GenImageGradientSquare"), Image, ["i32", "i32", "f32", Color, Color])
-const GenImageChecked = ffi.bind(ffi.lookup(_lib, "GenImageChecked"), Image, ["i32", "i32", "i32", "i32", Color, Color])
-const GenImageWhiteNoise = ffi.bind(ffi.lookup(_lib, "GenImageWhiteNoise"), Image, ["i32", "i32", "f32"])
-const GenImagePerlinNoise = ffi.bind(ffi.lookup(_lib, "GenImagePerlinNoise"), Image, ["i32", "i32", "i32", "i32", "f32"])
-const GenImageCellular = ffi.bind(ffi.lookup(_lib, "GenImageCellular"), Image, ["i32", "i32", "i32"])
-const GenImageText = ffi.bind(ffi.lookup(_lib, "GenImageText"), Image, ["i32", "i32", "cstr"])
-const ImageCopy = ffi.bind(ffi.lookup(_lib, "ImageCopy"), Image, [Image])
-const ImageFromImage = ffi.bind(ffi.lookup(_lib, "ImageFromImage"), Image, [Image, Rectangle])
-const ImageFromChannel = ffi.bind(ffi.lookup(_lib, "ImageFromChannel"), Image, [Image, "i32"])
-const ImageText = ffi.bind(ffi.lookup(_lib, "ImageText"), Image, ["cstr", "i32", Color])
-const ImageTextEx = ffi.bind(ffi.lookup(_lib, "ImageTextEx"), Image, [Font, "cstr", "f32", "f32", Color])
+const UpdateCameraPro = ffi.bind(ffi.lookup(_lib, "UpdateCameraPro"), "void", ["ptr", Vector3_LAYOUT, Vector3_LAYOUT, "f32"])
+const SetShapesTexture = ffi.bind(ffi.lookup(_lib, "SetShapesTexture"), "void", [Texture_LAYOUT, Rectangle_LAYOUT])
+const GetShapesTexture = ffi.bind(ffi.lookup(_lib, "GetShapesTexture"), Texture_LAYOUT, [])
+const GetShapesTextureRectangle = ffi.bind(ffi.lookup(_lib, "GetShapesTextureRectangle"), Rectangle_LAYOUT, [])
+const DrawPixel = ffi.bind(ffi.lookup(_lib, "DrawPixel"), "void", ["i32", "i32", Color_LAYOUT])
+const DrawPixelV = ffi.bind(ffi.lookup(_lib, "DrawPixelV"), "void", [Vector2_LAYOUT, Color_LAYOUT])
+const DrawLine = ffi.bind(ffi.lookup(_lib, "DrawLine"), "void", ["i32", "i32", "i32", "i32", Color_LAYOUT])
+const DrawLineV = ffi.bind(ffi.lookup(_lib, "DrawLineV"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const DrawLineEx = ffi.bind(ffi.lookup(_lib, "DrawLineEx"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawLineStrip = ffi.bind(ffi.lookup(_lib, "DrawLineStrip"), "void", ["ptr", "i32", Color_LAYOUT])
+const DrawLineBezier = ffi.bind(ffi.lookup(_lib, "DrawLineBezier"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawLineDashed = ffi.bind(ffi.lookup(_lib, "DrawLineDashed"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, "i32", "i32", Color_LAYOUT])
+const DrawTriangle = ffi.bind(ffi.lookup(_lib, "DrawTriangle"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const DrawTriangleGradient = ffi.bind(ffi.lookup(_lib, "DrawTriangleGradient"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT, Color_LAYOUT, Color_LAYOUT])
+const DrawTriangleLines = ffi.bind(ffi.lookup(_lib, "DrawTriangleLines"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const DrawTriangleLinesEx = ffi.bind(ffi.lookup(_lib, "DrawTriangleLinesEx"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawTriangleFan = ffi.bind(ffi.lookup(_lib, "DrawTriangleFan"), "void", ["ptr", "i32", Color_LAYOUT])
+const DrawTriangleStrip = ffi.bind(ffi.lookup(_lib, "DrawTriangleStrip"), "void", ["ptr", "i32", Color_LAYOUT])
+const DrawRectangle = ffi.bind(ffi.lookup(_lib, "DrawRectangle"), "void", ["i32", "i32", "i32", "i32", Color_LAYOUT])
+const DrawRectangleV = ffi.bind(ffi.lookup(_lib, "DrawRectangleV"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const DrawRectangleRec = ffi.bind(ffi.lookup(_lib, "DrawRectangleRec"), "void", [Rectangle_LAYOUT, Color_LAYOUT])
+const DrawRectanglePro = ffi.bind(ffi.lookup(_lib, "DrawRectanglePro"), "void", [Rectangle_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawRectangleGradientV = ffi.bind(ffi.lookup(_lib, "DrawRectangleGradientV"), "void", ["i32", "i32", "i32", "i32", Color_LAYOUT, Color_LAYOUT])
+const DrawRectangleGradientH = ffi.bind(ffi.lookup(_lib, "DrawRectangleGradientH"), "void", ["i32", "i32", "i32", "i32", Color_LAYOUT, Color_LAYOUT])
+const DrawRectangleGradientEx = ffi.bind(ffi.lookup(_lib, "DrawRectangleGradientEx"), "void", [Rectangle_LAYOUT, Color_LAYOUT, Color_LAYOUT, Color_LAYOUT, Color_LAYOUT])
+const DrawRectangleLines = ffi.bind(ffi.lookup(_lib, "DrawRectangleLines"), "void", ["i32", "i32", "i32", "i32", Color_LAYOUT])
+const DrawRectangleLinesEx = ffi.bind(ffi.lookup(_lib, "DrawRectangleLinesEx"), "void", [Rectangle_LAYOUT, "f32", Color_LAYOUT])
+const DrawRectangleRounded = ffi.bind(ffi.lookup(_lib, "DrawRectangleRounded"), "void", [Rectangle_LAYOUT, "f32", "i32", Color_LAYOUT])
+const DrawRectangleRoundedLines = ffi.bind(ffi.lookup(_lib, "DrawRectangleRoundedLines"), "void", [Rectangle_LAYOUT, "f32", "i32", Color_LAYOUT])
+const DrawRectangleRoundedLinesEx = ffi.bind(ffi.lookup(_lib, "DrawRectangleRoundedLinesEx"), "void", [Rectangle_LAYOUT, "f32", "i32", "f32", Color_LAYOUT])
+const DrawPoly = ffi.bind(ffi.lookup(_lib, "DrawPoly"), "void", [Vector2_LAYOUT, "i32", "f32", "f32", Color_LAYOUT])
+const DrawPolyLines = ffi.bind(ffi.lookup(_lib, "DrawPolyLines"), "void", [Vector2_LAYOUT, "i32", "f32", "f32", Color_LAYOUT])
+const DrawPolyLinesEx = ffi.bind(ffi.lookup(_lib, "DrawPolyLinesEx"), "void", [Vector2_LAYOUT, "i32", "f32", "f32", "f32", Color_LAYOUT])
+const DrawCircle = ffi.bind(ffi.lookup(_lib, "DrawCircle"), "void", ["i32", "i32", "f32", Color_LAYOUT])
+const DrawCircleV = ffi.bind(ffi.lookup(_lib, "DrawCircleV"), "void", [Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawCircleGradient = ffi.bind(ffi.lookup(_lib, "DrawCircleGradient"), "void", [Vector2_LAYOUT, "f32", Color_LAYOUT, Color_LAYOUT])
+const DrawCircleSector = ffi.bind(ffi.lookup(_lib, "DrawCircleSector"), "void", [Vector2_LAYOUT, "f32", "f32", "f32", "i32", Color_LAYOUT])
+const DrawCircleSectorLines = ffi.bind(ffi.lookup(_lib, "DrawCircleSectorLines"), "void", [Vector2_LAYOUT, "f32", "f32", "f32", "i32", Color_LAYOUT])
+const DrawCircleSectorLinesEx = ffi.bind(ffi.lookup(_lib, "DrawCircleSectorLinesEx"), "void", [Vector2_LAYOUT, "f32", "f32", "f32", "i32", "f32", Color_LAYOUT])
+const DrawCircleLines = ffi.bind(ffi.lookup(_lib, "DrawCircleLines"), "void", ["i32", "i32", "f32", Color_LAYOUT])
+const DrawCircleLinesV = ffi.bind(ffi.lookup(_lib, "DrawCircleLinesV"), "void", [Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawCircleLinesEx = ffi.bind(ffi.lookup(_lib, "DrawCircleLinesEx"), "void", [Vector2_LAYOUT, "f32", "f32", Color_LAYOUT])
+const DrawEllipse = ffi.bind(ffi.lookup(_lib, "DrawEllipse"), "void", ["i32", "i32", "f32", "f32", Color_LAYOUT])
+const DrawEllipseV = ffi.bind(ffi.lookup(_lib, "DrawEllipseV"), "void", [Vector2_LAYOUT, "f32", "f32", Color_LAYOUT])
+const DrawEllipseLines = ffi.bind(ffi.lookup(_lib, "DrawEllipseLines"), "void", ["i32", "i32", "f32", "f32", Color_LAYOUT])
+const DrawEllipseLinesV = ffi.bind(ffi.lookup(_lib, "DrawEllipseLinesV"), "void", [Vector2_LAYOUT, "f32", "f32", Color_LAYOUT])
+const DrawEllipseLinesEx = ffi.bind(ffi.lookup(_lib, "DrawEllipseLinesEx"), "void", [Vector2_LAYOUT, "f32", "f32", "f32", Color_LAYOUT])
+const DrawRing = ffi.bind(ffi.lookup(_lib, "DrawRing"), "void", [Vector2_LAYOUT, "f32", "f32", "f32", "f32", "i32", Color_LAYOUT])
+const DrawRingLines = ffi.bind(ffi.lookup(_lib, "DrawRingLines"), "void", [Vector2_LAYOUT, "f32", "f32", "f32", "f32", "i32", Color_LAYOUT])
+const DrawRingLinesEx = ffi.bind(ffi.lookup(_lib, "DrawRingLinesEx"), "void", [Vector2_LAYOUT, "f32", "f32", "f32", "f32", "i32", "f32", Color_LAYOUT])
+const DrawSplineLinear = ffi.bind(ffi.lookup(_lib, "DrawSplineLinear"), "void", ["ptr", "i32", "f32", Color_LAYOUT])
+const DrawSplineBasis = ffi.bind(ffi.lookup(_lib, "DrawSplineBasis"), "void", ["ptr", "i32", "f32", Color_LAYOUT])
+const DrawSplineCatmullRom = ffi.bind(ffi.lookup(_lib, "DrawSplineCatmullRom"), "void", ["ptr", "i32", "f32", Color_LAYOUT])
+const DrawSplineBezierQuadratic = ffi.bind(ffi.lookup(_lib, "DrawSplineBezierQuadratic"), "void", ["ptr", "i32", "f32", Color_LAYOUT])
+const DrawSplineBezierCubic = ffi.bind(ffi.lookup(_lib, "DrawSplineBezierCubic"), "void", ["ptr", "i32", "f32", Color_LAYOUT])
+const DrawSplineSegmentLinear = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentLinear"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawSplineSegmentBasis = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentBasis"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawSplineSegmentCatmullRom = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentCatmullRom"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawSplineSegmentBezierQuadratic = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentBezierQuadratic"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawSplineSegmentBezierCubic = ffi.bind(ffi.lookup(_lib, "DrawSplineSegmentBezierCubic"), "void", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const GetSplinePointLinear = ffi.bind(ffi.lookup(_lib, "GetSplinePointLinear"), Vector2_LAYOUT, [Vector2_LAYOUT, Vector2_LAYOUT, "f32"])
+const GetSplinePointBasis = ffi.bind(ffi.lookup(_lib, "GetSplinePointBasis"), Vector2_LAYOUT, [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32"])
+const GetSplinePointCatmullRom = ffi.bind(ffi.lookup(_lib, "GetSplinePointCatmullRom"), Vector2_LAYOUT, [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32"])
+const GetSplinePointBezierQuadratic = ffi.bind(ffi.lookup(_lib, "GetSplinePointBezierQuadratic"), Vector2_LAYOUT, [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32"])
+const GetSplinePointBezierCubic = ffi.bind(ffi.lookup(_lib, "GetSplinePointBezierCubic"), Vector2_LAYOUT, [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32"])
+const CheckCollisionRecs = ffi.bind(ffi.lookup(_lib, "CheckCollisionRecs"), "bool", [Rectangle_LAYOUT, Rectangle_LAYOUT])
+const CheckCollisionCircles = ffi.bind(ffi.lookup(_lib, "CheckCollisionCircles"), "bool", [Vector2_LAYOUT, "f32", Vector2_LAYOUT, "f32"])
+const CheckCollisionCircleRec = ffi.bind(ffi.lookup(_lib, "CheckCollisionCircleRec"), "bool", [Vector2_LAYOUT, "f32", Rectangle_LAYOUT])
+const CheckCollisionCircleLine = ffi.bind(ffi.lookup(_lib, "CheckCollisionCircleLine"), "bool", [Vector2_LAYOUT, "f32", Vector2_LAYOUT, Vector2_LAYOUT])
+const CheckCollisionPointRec = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointRec"), "bool", [Vector2_LAYOUT, Rectangle_LAYOUT])
+const CheckCollisionPointCircle = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointCircle"), "bool", [Vector2_LAYOUT, Vector2_LAYOUT, "f32"])
+const CheckCollisionPointTriangle = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointTriangle"), "bool", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT])
+const CheckCollisionPointLine = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointLine"), "bool", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "i32"])
+const CheckCollisionPointPoly = ffi.bind(ffi.lookup(_lib, "CheckCollisionPointPoly"), "bool", [Vector2_LAYOUT, "ptr", "i32"])
+const CheckCollisionLines = ffi.bind(ffi.lookup(_lib, "CheckCollisionLines"), "bool", [Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "ptr"])
+const GetCollisionRec = ffi.bind(ffi.lookup(_lib, "GetCollisionRec"), Rectangle_LAYOUT, [Rectangle_LAYOUT, Rectangle_LAYOUT])
+const LoadImage = ffi.bind(ffi.lookup(_lib, "LoadImage"), Image_LAYOUT, ["cstr"])
+const LoadImageRaw = ffi.bind(ffi.lookup(_lib, "LoadImageRaw"), Image_LAYOUT, ["cstr", "i32", "i32", "i32", "i32"])
+const LoadImageAnim = ffi.bind(ffi.lookup(_lib, "LoadImageAnim"), Image_LAYOUT, ["cstr", "ptr"])
+const LoadImageAnimFromMemory = ffi.bind(ffi.lookup(_lib, "LoadImageAnimFromMemory"), Image_LAYOUT, ["cstr", "ptr", "i32", "ptr"])
+const LoadImageFromMemory = ffi.bind(ffi.lookup(_lib, "LoadImageFromMemory"), Image_LAYOUT, ["cstr", "ptr", "i32"])
+const LoadImageFromTexture = ffi.bind(ffi.lookup(_lib, "LoadImageFromTexture"), Image_LAYOUT, [Texture_LAYOUT])
+const LoadImageFromScreen = ffi.bind(ffi.lookup(_lib, "LoadImageFromScreen"), Image_LAYOUT, [])
+const IsImageValid = ffi.bind(ffi.lookup(_lib, "IsImageValid"), "bool", [Image_LAYOUT])
+const UnloadImage = ffi.bind(ffi.lookup(_lib, "UnloadImage"), "void", [Image_LAYOUT])
+const ExportImage = ffi.bind(ffi.lookup(_lib, "ExportImage"), "bool", [Image_LAYOUT, "cstr"])
+const ExportImageToMemory = ffi.bind(ffi.lookup(_lib, "ExportImageToMemory"), "ptr", [Image_LAYOUT, "cstr", "ptr"])
+const ExportImageAsCode = ffi.bind(ffi.lookup(_lib, "ExportImageAsCode"), "bool", [Image_LAYOUT, "cstr"])
+const GenImageColor = ffi.bind(ffi.lookup(_lib, "GenImageColor"), Image_LAYOUT, ["i32", "i32", Color_LAYOUT])
+const GenImageGradientLinear = ffi.bind(ffi.lookup(_lib, "GenImageGradientLinear"), Image_LAYOUT, ["i32", "i32", "i32", Color_LAYOUT, Color_LAYOUT])
+const GenImageGradientRadial = ffi.bind(ffi.lookup(_lib, "GenImageGradientRadial"), Image_LAYOUT, ["i32", "i32", "f32", Color_LAYOUT, Color_LAYOUT])
+const GenImageGradientSquare = ffi.bind(ffi.lookup(_lib, "GenImageGradientSquare"), Image_LAYOUT, ["i32", "i32", "f32", Color_LAYOUT, Color_LAYOUT])
+const GenImageChecked = ffi.bind(ffi.lookup(_lib, "GenImageChecked"), Image_LAYOUT, ["i32", "i32", "i32", "i32", Color_LAYOUT, Color_LAYOUT])
+const GenImageWhiteNoise = ffi.bind(ffi.lookup(_lib, "GenImageWhiteNoise"), Image_LAYOUT, ["i32", "i32", "f32"])
+const GenImagePerlinNoise = ffi.bind(ffi.lookup(_lib, "GenImagePerlinNoise"), Image_LAYOUT, ["i32", "i32", "i32", "i32", "f32"])
+const GenImageCellular = ffi.bind(ffi.lookup(_lib, "GenImageCellular"), Image_LAYOUT, ["i32", "i32", "i32"])
+const GenImageText = ffi.bind(ffi.lookup(_lib, "GenImageText"), Image_LAYOUT, ["i32", "i32", "cstr"])
+const ImageCopy = ffi.bind(ffi.lookup(_lib, "ImageCopy"), Image_LAYOUT, [Image_LAYOUT])
+const ImageFromImage = ffi.bind(ffi.lookup(_lib, "ImageFromImage"), Image_LAYOUT, [Image_LAYOUT, Rectangle_LAYOUT])
+const ImageFromChannel = ffi.bind(ffi.lookup(_lib, "ImageFromChannel"), Image_LAYOUT, [Image_LAYOUT, "i32"])
+const ImageText = ffi.bind(ffi.lookup(_lib, "ImageText"), Image_LAYOUT, ["cstr", "i32", Color_LAYOUT])
+const ImageTextEx = ffi.bind(ffi.lookup(_lib, "ImageTextEx"), Image_LAYOUT, [Font_LAYOUT, "cstr", "f32", "f32", Color_LAYOUT])
 const ImageFormat = ffi.bind(ffi.lookup(_lib, "ImageFormat"), "void", ["ptr", "i32"])
-const ImageToPOT = ffi.bind(ffi.lookup(_lib, "ImageToPOT"), "void", ["ptr", Color])
-const ImageCrop = ffi.bind(ffi.lookup(_lib, "ImageCrop"), "void", ["ptr", Rectangle])
+const ImageToPOT = ffi.bind(ffi.lookup(_lib, "ImageToPOT"), "void", ["ptr", Color_LAYOUT])
+const ImageCrop = ffi.bind(ffi.lookup(_lib, "ImageCrop"), "void", ["ptr", Rectangle_LAYOUT])
 const ImageAlphaCrop = ffi.bind(ffi.lookup(_lib, "ImageAlphaCrop"), "void", ["ptr", "f32"])
-const ImageAlphaClear = ffi.bind(ffi.lookup(_lib, "ImageAlphaClear"), "void", ["ptr", Color, "f32"])
-const ImageAlphaMask = ffi.bind(ffi.lookup(_lib, "ImageAlphaMask"), "void", ["ptr", Image])
+const ImageAlphaClear = ffi.bind(ffi.lookup(_lib, "ImageAlphaClear"), "void", ["ptr", Color_LAYOUT, "f32"])
+const ImageAlphaMask = ffi.bind(ffi.lookup(_lib, "ImageAlphaMask"), "void", ["ptr", Image_LAYOUT])
 const ImageAlphaPremultiply = ffi.bind(ffi.lookup(_lib, "ImageAlphaPremultiply"), "void", ["ptr"])
 const ImageBlurGaussian = ffi.bind(ffi.lookup(_lib, "ImageBlurGaussian"), "void", ["ptr", "i32"])
 const ImageKernelConvolution = ffi.bind(ffi.lookup(_lib, "ImageKernelConvolution"), "void", ["ptr", "ptr", "i32"])
 const ImageResize = ffi.bind(ffi.lookup(_lib, "ImageResize"), "void", ["ptr", "i32", "i32"])
 const ImageResizeNN = ffi.bind(ffi.lookup(_lib, "ImageResizeNN"), "void", ["ptr", "i32", "i32"])
-const ImageResizeCanvas = ffi.bind(ffi.lookup(_lib, "ImageResizeCanvas"), "void", ["ptr", "i32", "i32", "i32", "i32", Color])
+const ImageResizeCanvas = ffi.bind(ffi.lookup(_lib, "ImageResizeCanvas"), "void", ["ptr", "i32", "i32", "i32", "i32", Color_LAYOUT])
 const ImageMipmaps = ffi.bind(ffi.lookup(_lib, "ImageMipmaps"), "void", ["ptr"])
 const ImageDither = ffi.bind(ffi.lookup(_lib, "ImageDither"), "void", ["ptr", "i32", "i32", "i32", "i32"])
 const ImageFlipVertical = ffi.bind(ffi.lookup(_lib, "ImageFlipVertical"), "void", ["ptr"])
@@ -689,110 +1411,110 @@ const ImageFlipHorizontal = ffi.bind(ffi.lookup(_lib, "ImageFlipHorizontal"), "v
 const ImageRotate = ffi.bind(ffi.lookup(_lib, "ImageRotate"), "void", ["ptr", "i32"])
 const ImageRotateCW = ffi.bind(ffi.lookup(_lib, "ImageRotateCW"), "void", ["ptr"])
 const ImageRotateCCW = ffi.bind(ffi.lookup(_lib, "ImageRotateCCW"), "void", ["ptr"])
-const ImageColorTint = ffi.bind(ffi.lookup(_lib, "ImageColorTint"), "void", ["ptr", Color])
+const ImageColorTint = ffi.bind(ffi.lookup(_lib, "ImageColorTint"), "void", ["ptr", Color_LAYOUT])
 const ImageColorInvert = ffi.bind(ffi.lookup(_lib, "ImageColorInvert"), "void", ["ptr"])
 const ImageColorGrayscale = ffi.bind(ffi.lookup(_lib, "ImageColorGrayscale"), "void", ["ptr"])
 const ImageColorContrast = ffi.bind(ffi.lookup(_lib, "ImageColorContrast"), "void", ["ptr", "i32"])
 const ImageColorBrightness = ffi.bind(ffi.lookup(_lib, "ImageColorBrightness"), "void", ["ptr", "i32"])
-const ImageColorReplace = ffi.bind(ffi.lookup(_lib, "ImageColorReplace"), "void", ["ptr", Color, Color])
-const LoadImageColors = ffi.bind(ffi.lookup(_lib, "LoadImageColors"), "ptr", [Image])
-const LoadImagePalette = ffi.bind(ffi.lookup(_lib, "LoadImagePalette"), "ptr", [Image, "i32", "ptr"])
+const ImageColorReplace = ffi.bind(ffi.lookup(_lib, "ImageColorReplace"), "void", ["ptr", Color_LAYOUT, Color_LAYOUT])
+const LoadImageColors = ffi.bind(ffi.lookup(_lib, "LoadImageColors"), "ptr", [Image_LAYOUT])
+const LoadImagePalette = ffi.bind(ffi.lookup(_lib, "LoadImagePalette"), "ptr", [Image_LAYOUT, "i32", "ptr"])
 const UnloadImageColors = ffi.bind(ffi.lookup(_lib, "UnloadImageColors"), "void", ["ptr"])
 const UnloadImagePalette = ffi.bind(ffi.lookup(_lib, "UnloadImagePalette"), "void", ["ptr"])
-const GetImageAlphaBorder = ffi.bind(ffi.lookup(_lib, "GetImageAlphaBorder"), Rectangle, [Image, "f32"])
-const GetImageColor = ffi.bind(ffi.lookup(_lib, "GetImageColor"), Color, [Image, "i32", "i32"])
-const ImageClearBackground = ffi.bind(ffi.lookup(_lib, "ImageClearBackground"), "void", ["ptr", Color])
-const ImageDrawPixel = ffi.bind(ffi.lookup(_lib, "ImageDrawPixel"), "void", ["ptr", "i32", "i32", Color])
-const ImageDrawPixelV = ffi.bind(ffi.lookup(_lib, "ImageDrawPixelV"), "void", ["ptr", Vector2, Color])
-const ImageDrawLine = ffi.bind(ffi.lookup(_lib, "ImageDrawLine"), "void", ["ptr", "i32", "i32", "i32", "i32", Color])
-const ImageDrawLineV = ffi.bind(ffi.lookup(_lib, "ImageDrawLineV"), "void", ["ptr", Vector2, Vector2, Color])
-const ImageDrawLineEx = ffi.bind(ffi.lookup(_lib, "ImageDrawLineEx"), "void", ["ptr", Vector2, Vector2, "i32", Color])
-const ImageDrawLineStrip = ffi.bind(ffi.lookup(_lib, "ImageDrawLineStrip"), "void", ["ptr", "ptr", "i32", Color])
-const ImageDrawTriangle = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangle"), "void", ["ptr", Vector2, Vector2, Vector2, Color])
-const ImageDrawTriangleGradient = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangleGradient"), "void", ["ptr", Vector2, Vector2, Vector2, Color, Color, Color])
-const ImageDrawTriangleLines = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangleLines"), "void", ["ptr", Vector2, Vector2, Vector2, Color])
-const ImageDrawTriangleFan = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangleFan"), "void", ["ptr", "ptr", "i32", Color])
-const ImageDrawTriangleStrip = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangleStrip"), "void", ["ptr", "ptr", "i32", Color])
-const ImageDrawRectangle = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangle"), "void", ["ptr", "i32", "i32", "i32", "i32", Color])
-const ImageDrawRectangleV = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleV"), "void", ["ptr", Vector2, Vector2, Color])
-const ImageDrawRectangleRec = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleRec"), "void", ["ptr", Rectangle, Color])
-const ImageDrawRectanglePro = ffi.bind(ffi.lookup(_lib, "ImageDrawRectanglePro"), "void", ["ptr", Rectangle, Vector2, "f32", Color])
-const ImageDrawRectangleLines = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleLines"), "void", ["ptr", "i32", "i32", "i32", "i32", Color])
-const ImageDrawRectangleLinesEx = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleLinesEx"), "void", ["ptr", Rectangle, "i32", Color])
-const ImageDrawRectangleGradientEx = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleGradientEx"), "void", ["ptr", Rectangle, Color, Color, Color, Color])
-const ImageDrawCircle = ffi.bind(ffi.lookup(_lib, "ImageDrawCircle"), "void", ["ptr", "i32", "i32", "i32", Color])
-const ImageDrawCircleV = ffi.bind(ffi.lookup(_lib, "ImageDrawCircleV"), "void", ["ptr", Vector2, "i32", Color])
-const ImageDrawCircleLines = ffi.bind(ffi.lookup(_lib, "ImageDrawCircleLines"), "void", ["ptr", "i32", "i32", "i32", Color])
-const ImageDrawCircleLinesV = ffi.bind(ffi.lookup(_lib, "ImageDrawCircleLinesV"), "void", ["ptr", Vector2, "i32", Color])
-const ImageDrawCircleGradient = ffi.bind(ffi.lookup(_lib, "ImageDrawCircleGradient"), "void", ["ptr", Vector2, "f32", Color, Color])
-const ImageDrawImage = ffi.bind(ffi.lookup(_lib, "ImageDrawImage"), "void", ["ptr", Image, "i32", "i32", Color])
-const ImageDrawImageEx = ffi.bind(ffi.lookup(_lib, "ImageDrawImageEx"), "void", ["ptr", Image, Vector2, "f32", "f32", Color])
-const ImageDrawImageRec = ffi.bind(ffi.lookup(_lib, "ImageDrawImageRec"), "void", ["ptr", Image, Rectangle, Vector2, Color])
-const ImageDrawImagePro = ffi.bind(ffi.lookup(_lib, "ImageDrawImagePro"), "void", ["ptr", Image, Rectangle, Rectangle, Vector2, "f32", Color])
-const ImageDrawText = ffi.bind(ffi.lookup(_lib, "ImageDrawText"), "void", ["ptr", "cstr", "i32", "i32", "i32", Color])
-const ImageDrawTextEx = ffi.bind(ffi.lookup(_lib, "ImageDrawTextEx"), "void", ["ptr", Font, "cstr", Vector2, "f32", "f32", Color])
-const ImageDrawTextPro = ffi.bind(ffi.lookup(_lib, "ImageDrawTextPro"), "void", ["ptr", Font, "cstr", Vector2, Vector2, "f32", "f32", "f32", Color])
-const LoadTexture = ffi.bind(ffi.lookup(_lib, "LoadTexture"), Texture, ["cstr"])
-const LoadTextureFromImage = ffi.bind(ffi.lookup(_lib, "LoadTextureFromImage"), Texture, [Image])
-const LoadTextureCubemap = ffi.bind(ffi.lookup(_lib, "LoadTextureCubemap"), Texture, [Image, "i32"])
-const LoadRenderTexture = ffi.bind(ffi.lookup(_lib, "LoadRenderTexture"), RenderTexture, ["i32", "i32"])
-const LoadRenderTextureEx = ffi.bind(ffi.lookup(_lib, "LoadRenderTextureEx"), RenderTexture, ["i32", "i32", "i32"])
-const IsTextureValid = ffi.bind(ffi.lookup(_lib, "IsTextureValid"), "bool", [Texture])
-const UnloadTexture = ffi.bind(ffi.lookup(_lib, "UnloadTexture"), "void", [Texture])
-const IsRenderTextureValid = ffi.bind(ffi.lookup(_lib, "IsRenderTextureValid"), "bool", [RenderTexture])
-const UnloadRenderTexture = ffi.bind(ffi.lookup(_lib, "UnloadRenderTexture"), "void", [RenderTexture])
-const UpdateTexture = ffi.bind(ffi.lookup(_lib, "UpdateTexture"), "void", [Texture, "ptr"])
-const UpdateTextureRec = ffi.bind(ffi.lookup(_lib, "UpdateTextureRec"), "void", [Texture, Rectangle, "ptr"])
+const GetImageAlphaBorder = ffi.bind(ffi.lookup(_lib, "GetImageAlphaBorder"), Rectangle_LAYOUT, [Image_LAYOUT, "f32"])
+const GetImageColor = ffi.bind(ffi.lookup(_lib, "GetImageColor"), Color_LAYOUT, [Image_LAYOUT, "i32", "i32"])
+const ImageClearBackground = ffi.bind(ffi.lookup(_lib, "ImageClearBackground"), "void", ["ptr", Color_LAYOUT])
+const ImageDrawPixel = ffi.bind(ffi.lookup(_lib, "ImageDrawPixel"), "void", ["ptr", "i32", "i32", Color_LAYOUT])
+const ImageDrawPixelV = ffi.bind(ffi.lookup(_lib, "ImageDrawPixelV"), "void", ["ptr", Vector2_LAYOUT, Color_LAYOUT])
+const ImageDrawLine = ffi.bind(ffi.lookup(_lib, "ImageDrawLine"), "void", ["ptr", "i32", "i32", "i32", "i32", Color_LAYOUT])
+const ImageDrawLineV = ffi.bind(ffi.lookup(_lib, "ImageDrawLineV"), "void", ["ptr", Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const ImageDrawLineEx = ffi.bind(ffi.lookup(_lib, "ImageDrawLineEx"), "void", ["ptr", Vector2_LAYOUT, Vector2_LAYOUT, "i32", Color_LAYOUT])
+const ImageDrawLineStrip = ffi.bind(ffi.lookup(_lib, "ImageDrawLineStrip"), "void", ["ptr", "ptr", "i32", Color_LAYOUT])
+const ImageDrawTriangle = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangle"), "void", ["ptr", Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const ImageDrawTriangleGradient = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangleGradient"), "void", ["ptr", Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT, Color_LAYOUT, Color_LAYOUT])
+const ImageDrawTriangleLines = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangleLines"), "void", ["ptr", Vector2_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const ImageDrawTriangleFan = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangleFan"), "void", ["ptr", "ptr", "i32", Color_LAYOUT])
+const ImageDrawTriangleStrip = ffi.bind(ffi.lookup(_lib, "ImageDrawTriangleStrip"), "void", ["ptr", "ptr", "i32", Color_LAYOUT])
+const ImageDrawRectangle = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangle"), "void", ["ptr", "i32", "i32", "i32", "i32", Color_LAYOUT])
+const ImageDrawRectangleV = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleV"), "void", ["ptr", Vector2_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const ImageDrawRectangleRec = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleRec"), "void", ["ptr", Rectangle_LAYOUT, Color_LAYOUT])
+const ImageDrawRectanglePro = ffi.bind(ffi.lookup(_lib, "ImageDrawRectanglePro"), "void", ["ptr", Rectangle_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const ImageDrawRectangleLines = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleLines"), "void", ["ptr", "i32", "i32", "i32", "i32", Color_LAYOUT])
+const ImageDrawRectangleLinesEx = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleLinesEx"), "void", ["ptr", Rectangle_LAYOUT, "i32", Color_LAYOUT])
+const ImageDrawRectangleGradientEx = ffi.bind(ffi.lookup(_lib, "ImageDrawRectangleGradientEx"), "void", ["ptr", Rectangle_LAYOUT, Color_LAYOUT, Color_LAYOUT, Color_LAYOUT, Color_LAYOUT])
+const ImageDrawCircle = ffi.bind(ffi.lookup(_lib, "ImageDrawCircle"), "void", ["ptr", "i32", "i32", "i32", Color_LAYOUT])
+const ImageDrawCircleV = ffi.bind(ffi.lookup(_lib, "ImageDrawCircleV"), "void", ["ptr", Vector2_LAYOUT, "i32", Color_LAYOUT])
+const ImageDrawCircleLines = ffi.bind(ffi.lookup(_lib, "ImageDrawCircleLines"), "void", ["ptr", "i32", "i32", "i32", Color_LAYOUT])
+const ImageDrawCircleLinesV = ffi.bind(ffi.lookup(_lib, "ImageDrawCircleLinesV"), "void", ["ptr", Vector2_LAYOUT, "i32", Color_LAYOUT])
+const ImageDrawCircleGradient = ffi.bind(ffi.lookup(_lib, "ImageDrawCircleGradient"), "void", ["ptr", Vector2_LAYOUT, "f32", Color_LAYOUT, Color_LAYOUT])
+const ImageDrawImage = ffi.bind(ffi.lookup(_lib, "ImageDrawImage"), "void", ["ptr", Image_LAYOUT, "i32", "i32", Color_LAYOUT])
+const ImageDrawImageEx = ffi.bind(ffi.lookup(_lib, "ImageDrawImageEx"), "void", ["ptr", Image_LAYOUT, Vector2_LAYOUT, "f32", "f32", Color_LAYOUT])
+const ImageDrawImageRec = ffi.bind(ffi.lookup(_lib, "ImageDrawImageRec"), "void", ["ptr", Image_LAYOUT, Rectangle_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const ImageDrawImagePro = ffi.bind(ffi.lookup(_lib, "ImageDrawImagePro"), "void", ["ptr", Image_LAYOUT, Rectangle_LAYOUT, Rectangle_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const ImageDrawText = ffi.bind(ffi.lookup(_lib, "ImageDrawText"), "void", ["ptr", "cstr", "i32", "i32", "i32", Color_LAYOUT])
+const ImageDrawTextEx = ffi.bind(ffi.lookup(_lib, "ImageDrawTextEx"), "void", ["ptr", Font_LAYOUT, "cstr", Vector2_LAYOUT, "f32", "f32", Color_LAYOUT])
+const ImageDrawTextPro = ffi.bind(ffi.lookup(_lib, "ImageDrawTextPro"), "void", ["ptr", Font_LAYOUT, "cstr", Vector2_LAYOUT, Vector2_LAYOUT, "f32", "f32", "f32", Color_LAYOUT])
+const LoadTexture = ffi.bind(ffi.lookup(_lib, "LoadTexture"), Texture_LAYOUT, ["cstr"])
+const LoadTextureFromImage = ffi.bind(ffi.lookup(_lib, "LoadTextureFromImage"), Texture_LAYOUT, [Image_LAYOUT])
+const LoadTextureCubemap = ffi.bind(ffi.lookup(_lib, "LoadTextureCubemap"), Texture_LAYOUT, [Image_LAYOUT, "i32"])
+const LoadRenderTexture = ffi.bind(ffi.lookup(_lib, "LoadRenderTexture"), RenderTexture_LAYOUT, ["i32", "i32"])
+const LoadRenderTextureEx = ffi.bind(ffi.lookup(_lib, "LoadRenderTextureEx"), RenderTexture_LAYOUT, ["i32", "i32", "i32"])
+const IsTextureValid = ffi.bind(ffi.lookup(_lib, "IsTextureValid"), "bool", [Texture_LAYOUT])
+const UnloadTexture = ffi.bind(ffi.lookup(_lib, "UnloadTexture"), "void", [Texture_LAYOUT])
+const IsRenderTextureValid = ffi.bind(ffi.lookup(_lib, "IsRenderTextureValid"), "bool", [RenderTexture_LAYOUT])
+const UnloadRenderTexture = ffi.bind(ffi.lookup(_lib, "UnloadRenderTexture"), "void", [RenderTexture_LAYOUT])
+const UpdateTexture = ffi.bind(ffi.lookup(_lib, "UpdateTexture"), "void", [Texture_LAYOUT, "ptr"])
+const UpdateTextureRec = ffi.bind(ffi.lookup(_lib, "UpdateTextureRec"), "void", [Texture_LAYOUT, Rectangle_LAYOUT, "ptr"])
 const GenTextureMipmaps = ffi.bind(ffi.lookup(_lib, "GenTextureMipmaps"), "void", ["ptr"])
-const SetTextureFilter = ffi.bind(ffi.lookup(_lib, "SetTextureFilter"), "void", [Texture, "i32"])
-const SetTextureWrap = ffi.bind(ffi.lookup(_lib, "SetTextureWrap"), "void", [Texture, "i32"])
-const DrawTexture = ffi.bind(ffi.lookup(_lib, "DrawTexture"), "void", [Texture, "i32", "i32", Color])
-const DrawTextureV = ffi.bind(ffi.lookup(_lib, "DrawTextureV"), "void", [Texture, Vector2, Color])
-const DrawTextureEx = ffi.bind(ffi.lookup(_lib, "DrawTextureEx"), "void", [Texture, Vector2, "f32", "f32", Color])
-const DrawTextureRec = ffi.bind(ffi.lookup(_lib, "DrawTextureRec"), "void", [Texture, Rectangle, Vector2, Color])
-const DrawTexturePro = ffi.bind(ffi.lookup(_lib, "DrawTexturePro"), "void", [Texture, Rectangle, Rectangle, Vector2, "f32", Color])
-const DrawTextureNPatch = ffi.bind(ffi.lookup(_lib, "DrawTextureNPatch"), "void", [Texture, NPatchInfo, Rectangle, Vector2, "f32", Color])
-const ColorIsEqual = ffi.bind(ffi.lookup(_lib, "ColorIsEqual"), "bool", [Color, Color])
-const Fade = ffi.bind(ffi.lookup(_lib, "Fade"), Color, [Color, "f32"])
-const ColorToInt = ffi.bind(ffi.lookup(_lib, "ColorToInt"), "i32", [Color])
-const ColorNormalize = ffi.bind(ffi.lookup(_lib, "ColorNormalize"), Vector4, [Color])
-const ColorFromNormalized = ffi.bind(ffi.lookup(_lib, "ColorFromNormalized"), Color, [Vector4])
-const ColorToHSV = ffi.bind(ffi.lookup(_lib, "ColorToHSV"), Vector3, [Color])
-const ColorFromHSV = ffi.bind(ffi.lookup(_lib, "ColorFromHSV"), Color, ["f32", "f32", "f32"])
-const ColorTint = ffi.bind(ffi.lookup(_lib, "ColorTint"), Color, [Color, Color])
-const ColorBrightness = ffi.bind(ffi.lookup(_lib, "ColorBrightness"), Color, [Color, "f32"])
-const ColorContrast = ffi.bind(ffi.lookup(_lib, "ColorContrast"), Color, [Color, "f32"])
-const ColorAlpha = ffi.bind(ffi.lookup(_lib, "ColorAlpha"), Color, [Color, "f32"])
-const ColorAlphaBlend = ffi.bind(ffi.lookup(_lib, "ColorAlphaBlend"), Color, [Color, Color, Color])
-const ColorLerp = ffi.bind(ffi.lookup(_lib, "ColorLerp"), Color, [Color, Color, "f32"])
-const GetColor = ffi.bind(ffi.lookup(_lib, "GetColor"), Color, ["u32"])
-const GetPixelColor = ffi.bind(ffi.lookup(_lib, "GetPixelColor"), Color, ["ptr", "i32"])
-const SetPixelColor = ffi.bind(ffi.lookup(_lib, "SetPixelColor"), "void", ["ptr", Color, "i32"])
+const SetTextureFilter = ffi.bind(ffi.lookup(_lib, "SetTextureFilter"), "void", [Texture_LAYOUT, "i32"])
+const SetTextureWrap = ffi.bind(ffi.lookup(_lib, "SetTextureWrap"), "void", [Texture_LAYOUT, "i32"])
+const DrawTexture = ffi.bind(ffi.lookup(_lib, "DrawTexture"), "void", [Texture_LAYOUT, "i32", "i32", Color_LAYOUT])
+const DrawTextureV = ffi.bind(ffi.lookup(_lib, "DrawTextureV"), "void", [Texture_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const DrawTextureEx = ffi.bind(ffi.lookup(_lib, "DrawTextureEx"), "void", [Texture_LAYOUT, Vector2_LAYOUT, "f32", "f32", Color_LAYOUT])
+const DrawTextureRec = ffi.bind(ffi.lookup(_lib, "DrawTextureRec"), "void", [Texture_LAYOUT, Rectangle_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const DrawTexturePro = ffi.bind(ffi.lookup(_lib, "DrawTexturePro"), "void", [Texture_LAYOUT, Rectangle_LAYOUT, Rectangle_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawTextureNPatch = ffi.bind(ffi.lookup(_lib, "DrawTextureNPatch"), "void", [Texture_LAYOUT, NPatchInfo_LAYOUT, Rectangle_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
+const ColorIsEqual = ffi.bind(ffi.lookup(_lib, "ColorIsEqual"), "bool", [Color_LAYOUT, Color_LAYOUT])
+const Fade = ffi.bind(ffi.lookup(_lib, "Fade"), Color_LAYOUT, [Color_LAYOUT, "f32"])
+const ColorToInt = ffi.bind(ffi.lookup(_lib, "ColorToInt"), "i32", [Color_LAYOUT])
+const ColorNormalize = ffi.bind(ffi.lookup(_lib, "ColorNormalize"), Vector4_LAYOUT, [Color_LAYOUT])
+const ColorFromNormalized = ffi.bind(ffi.lookup(_lib, "ColorFromNormalized"), Color_LAYOUT, [Vector4_LAYOUT])
+const ColorToHSV = ffi.bind(ffi.lookup(_lib, "ColorToHSV"), Vector3_LAYOUT, [Color_LAYOUT])
+const ColorFromHSV = ffi.bind(ffi.lookup(_lib, "ColorFromHSV"), Color_LAYOUT, ["f32", "f32", "f32"])
+const ColorTint = ffi.bind(ffi.lookup(_lib, "ColorTint"), Color_LAYOUT, [Color_LAYOUT, Color_LAYOUT])
+const ColorBrightness = ffi.bind(ffi.lookup(_lib, "ColorBrightness"), Color_LAYOUT, [Color_LAYOUT, "f32"])
+const ColorContrast = ffi.bind(ffi.lookup(_lib, "ColorContrast"), Color_LAYOUT, [Color_LAYOUT, "f32"])
+const ColorAlpha = ffi.bind(ffi.lookup(_lib, "ColorAlpha"), Color_LAYOUT, [Color_LAYOUT, "f32"])
+const ColorAlphaBlend = ffi.bind(ffi.lookup(_lib, "ColorAlphaBlend"), Color_LAYOUT, [Color_LAYOUT, Color_LAYOUT, Color_LAYOUT])
+const ColorLerp = ffi.bind(ffi.lookup(_lib, "ColorLerp"), Color_LAYOUT, [Color_LAYOUT, Color_LAYOUT, "f32"])
+const GetColor = ffi.bind(ffi.lookup(_lib, "GetColor"), Color_LAYOUT, ["u32"])
+const GetPixelColor = ffi.bind(ffi.lookup(_lib, "GetPixelColor"), Color_LAYOUT, ["ptr", "i32"])
+const SetPixelColor = ffi.bind(ffi.lookup(_lib, "SetPixelColor"), "void", ["ptr", Color_LAYOUT, "i32"])
 const GetPixelDataSize = ffi.bind(ffi.lookup(_lib, "GetPixelDataSize"), "i32", ["i32", "i32", "i32"])
-const GetFontDefault = ffi.bind(ffi.lookup(_lib, "GetFontDefault"), Font, [])
-const LoadFont = ffi.bind(ffi.lookup(_lib, "LoadFont"), Font, ["cstr"])
-const LoadFontEx = ffi.bind(ffi.lookup(_lib, "LoadFontEx"), Font, ["cstr", "i32", "ptr", "i32"])
-const LoadFontFromImage = ffi.bind(ffi.lookup(_lib, "LoadFontFromImage"), Font, [Image, Color, "i32"])
-const LoadFontFromMemory = ffi.bind(ffi.lookup(_lib, "LoadFontFromMemory"), Font, ["cstr", "ptr", "i32", "i32", "ptr", "i32"])
-const IsFontValid = ffi.bind(ffi.lookup(_lib, "IsFontValid"), "bool", [Font])
+const GetFontDefault = ffi.bind(ffi.lookup(_lib, "GetFontDefault"), Font_LAYOUT, [])
+const LoadFont = ffi.bind(ffi.lookup(_lib, "LoadFont"), Font_LAYOUT, ["cstr"])
+const LoadFontEx = ffi.bind(ffi.lookup(_lib, "LoadFontEx"), Font_LAYOUT, ["cstr", "i32", "ptr", "i32"])
+const LoadFontFromImage = ffi.bind(ffi.lookup(_lib, "LoadFontFromImage"), Font_LAYOUT, [Image_LAYOUT, Color_LAYOUT, "i32"])
+const LoadFontFromMemory = ffi.bind(ffi.lookup(_lib, "LoadFontFromMemory"), Font_LAYOUT, ["cstr", "ptr", "i32", "i32", "ptr", "i32"])
+const IsFontValid = ffi.bind(ffi.lookup(_lib, "IsFontValid"), "bool", [Font_LAYOUT])
 const LoadFontData = ffi.bind(ffi.lookup(_lib, "LoadFontData"), "ptr", ["ptr", "i32", "i32", "ptr", "i32", "i32", "ptr"])
-const GenImageFontAtlas = ffi.bind(ffi.lookup(_lib, "GenImageFontAtlas"), Image, ["ptr", "ptr", "i32", "i32", "i32", "i32"])
+const GenImageFontAtlas = ffi.bind(ffi.lookup(_lib, "GenImageFontAtlas"), Image_LAYOUT, ["ptr", "ptr", "i32", "i32", "i32", "i32"])
 const UnloadFontData = ffi.bind(ffi.lookup(_lib, "UnloadFontData"), "void", ["ptr", "i32"])
-const UnloadFont = ffi.bind(ffi.lookup(_lib, "UnloadFont"), "void", [Font])
-const ExportFontAsCode = ffi.bind(ffi.lookup(_lib, "ExportFontAsCode"), "bool", [Font, "cstr"])
+const UnloadFont = ffi.bind(ffi.lookup(_lib, "UnloadFont"), "void", [Font_LAYOUT])
+const ExportFontAsCode = ffi.bind(ffi.lookup(_lib, "ExportFontAsCode"), "bool", [Font_LAYOUT, "cstr"])
 const DrawFPS = ffi.bind(ffi.lookup(_lib, "DrawFPS"), "void", ["i32", "i32"])
-const DrawText = ffi.bind(ffi.lookup(_lib, "DrawText"), "void", ["cstr", "i32", "i32", "i32", Color])
-const DrawTextEx = ffi.bind(ffi.lookup(_lib, "DrawTextEx"), "void", [Font, "cstr", Vector2, "f32", "f32", Color])
-const DrawTextPro = ffi.bind(ffi.lookup(_lib, "DrawTextPro"), "void", [Font, "cstr", Vector2, Vector2, "f32", "f32", "f32", Color])
-const DrawTextCodepoint = ffi.bind(ffi.lookup(_lib, "DrawTextCodepoint"), "void", [Font, "i32", Vector2, "f32", Color])
-const DrawTextCodepoints = ffi.bind(ffi.lookup(_lib, "DrawTextCodepoints"), "void", [Font, "ptr", "i32", Vector2, "f32", "f32", Color])
+const DrawText = ffi.bind(ffi.lookup(_lib, "DrawText"), "void", ["cstr", "i32", "i32", "i32", Color_LAYOUT])
+const DrawTextEx = ffi.bind(ffi.lookup(_lib, "DrawTextEx"), "void", [Font_LAYOUT, "cstr", Vector2_LAYOUT, "f32", "f32", Color_LAYOUT])
+const DrawTextPro = ffi.bind(ffi.lookup(_lib, "DrawTextPro"), "void", [Font_LAYOUT, "cstr", Vector2_LAYOUT, Vector2_LAYOUT, "f32", "f32", "f32", Color_LAYOUT])
+const DrawTextCodepoint = ffi.bind(ffi.lookup(_lib, "DrawTextCodepoint"), "void", [Font_LAYOUT, "i32", Vector2_LAYOUT, "f32", Color_LAYOUT])
+const DrawTextCodepoints = ffi.bind(ffi.lookup(_lib, "DrawTextCodepoints"), "void", [Font_LAYOUT, "ptr", "i32", Vector2_LAYOUT, "f32", "f32", Color_LAYOUT])
 const SetTextLineSpacing = ffi.bind(ffi.lookup(_lib, "SetTextLineSpacing"), "void", ["i32"])
 const MeasureText = ffi.bind(ffi.lookup(_lib, "MeasureText"), "i32", ["cstr", "i32"])
-const MeasureTextEx = ffi.bind(ffi.lookup(_lib, "MeasureTextEx"), Vector2, [Font, "cstr", "f32", "f32"])
-const MeasureTextCodepoints = ffi.bind(ffi.lookup(_lib, "MeasureTextCodepoints"), Vector2, [Font, "ptr", "i32", "f32", "f32"])
-const GetGlyphIndex = ffi.bind(ffi.lookup(_lib, "GetGlyphIndex"), "i32", [Font, "i32"])
-const GetGlyphInfo = ffi.bind(ffi.lookup(_lib, "GetGlyphInfo"), GlyphInfo, [Font, "i32"])
-const GetGlyphAtlasRec = ffi.bind(ffi.lookup(_lib, "GetGlyphAtlasRec"), Rectangle, [Font, "i32"])
+const MeasureTextEx = ffi.bind(ffi.lookup(_lib, "MeasureTextEx"), Vector2_LAYOUT, [Font_LAYOUT, "cstr", "f32", "f32"])
+const MeasureTextCodepoints = ffi.bind(ffi.lookup(_lib, "MeasureTextCodepoints"), Vector2_LAYOUT, [Font_LAYOUT, "ptr", "i32", "f32", "f32"])
+const GetGlyphIndex = ffi.bind(ffi.lookup(_lib, "GetGlyphIndex"), "i32", [Font_LAYOUT, "i32"])
+const GetGlyphInfo = ffi.bind(ffi.lookup(_lib, "GetGlyphInfo"), GlyphInfo_LAYOUT, [Font_LAYOUT, "i32"])
+const GetGlyphAtlasRec = ffi.bind(ffi.lookup(_lib, "GetGlyphAtlasRec"), Rectangle_LAYOUT, [Font_LAYOUT, "i32"])
 const LoadUTF8 = ffi.bind(ffi.lookup(_lib, "LoadUTF8"), "ptr", ["ptr", "i32"])
 const UnloadUTF8 = ffi.bind(ffi.lookup(_lib, "UnloadUTF8"), "void", ["ptr"])
 const LoadCodepoints = ffi.bind(ffi.lookup(_lib, "LoadCodepoints"), "ptr", ["cstr", "ptr"])
@@ -827,150 +1549,146 @@ const TextToSnake = ffi.bind(ffi.lookup(_lib, "TextToSnake"), "ptr", ["cstr"])
 const TextToCamel = ffi.bind(ffi.lookup(_lib, "TextToCamel"), "ptr", ["cstr"])
 const TextToInteger = ffi.bind(ffi.lookup(_lib, "TextToInteger"), "i32", ["cstr"])
 const TextToFloat = ffi.bind(ffi.lookup(_lib, "TextToFloat"), "f32", ["cstr"])
-const DrawLine3D = ffi.bind(ffi.lookup(_lib, "DrawLine3D"), "void", [Vector3, Vector3, Color])
-const DrawPoint3D = ffi.bind(ffi.lookup(_lib, "DrawPoint3D"), "void", [Vector3, Color])
-const DrawCircle3D = ffi.bind(ffi.lookup(_lib, "DrawCircle3D"), "void", [Vector3, "f32", Vector3, "f32", Color])
-const DrawTriangle3D = ffi.bind(ffi.lookup(_lib, "DrawTriangle3D"), "void", [Vector3, Vector3, Vector3, Color])
-const DrawTriangleStrip3D = ffi.bind(ffi.lookup(_lib, "DrawTriangleStrip3D"), "void", ["ptr", "i32", Color])
-const DrawCube = ffi.bind(ffi.lookup(_lib, "DrawCube"), "void", [Vector3, "f32", "f32", "f32", Color])
-const DrawCubeV = ffi.bind(ffi.lookup(_lib, "DrawCubeV"), "void", [Vector3, Vector3, Color])
-const DrawCubeWires = ffi.bind(ffi.lookup(_lib, "DrawCubeWires"), "void", [Vector3, "f32", "f32", "f32", Color])
-const DrawCubeWiresV = ffi.bind(ffi.lookup(_lib, "DrawCubeWiresV"), "void", [Vector3, Vector3, Color])
-const DrawSphere = ffi.bind(ffi.lookup(_lib, "DrawSphere"), "void", [Vector3, "f32", Color])
-const DrawSphereEx = ffi.bind(ffi.lookup(_lib, "DrawSphereEx"), "void", [Vector3, "f32", "i32", "i32", Color])
-const DrawSphereWires = ffi.bind(ffi.lookup(_lib, "DrawSphereWires"), "void", [Vector3, "f32", "i32", "i32", Color])
-const DrawCylinder = ffi.bind(ffi.lookup(_lib, "DrawCylinder"), "void", [Vector3, "f32", "f32", "f32", "i32", Color])
-const DrawCylinderEx = ffi.bind(ffi.lookup(_lib, "DrawCylinderEx"), "void", [Vector3, Vector3, "f32", "f32", "i32", Color])
-const DrawCylinderWires = ffi.bind(ffi.lookup(_lib, "DrawCylinderWires"), "void", [Vector3, "f32", "f32", "f32", "i32", Color])
-const DrawCylinderWiresEx = ffi.bind(ffi.lookup(_lib, "DrawCylinderWiresEx"), "void", [Vector3, Vector3, "f32", "f32", "i32", Color])
-const DrawCapsule = ffi.bind(ffi.lookup(_lib, "DrawCapsule"), "void", [Vector3, Vector3, "f32", "i32", "i32", Color])
-const DrawCapsuleWires = ffi.bind(ffi.lookup(_lib, "DrawCapsuleWires"), "void", [Vector3, Vector3, "f32", "i32", "i32", Color])
-const DrawPlane = ffi.bind(ffi.lookup(_lib, "DrawPlane"), "void", [Vector3, Vector2, Color])
-const DrawRay = ffi.bind(ffi.lookup(_lib, "DrawRay"), "void", [Ray, Color])
+const DrawLine3D = ffi.bind(ffi.lookup(_lib, "DrawLine3D"), "void", [Vector3_LAYOUT, Vector3_LAYOUT, Color_LAYOUT])
+const DrawPoint3D = ffi.bind(ffi.lookup(_lib, "DrawPoint3D"), "void", [Vector3_LAYOUT, Color_LAYOUT])
+const DrawCircle3D = ffi.bind(ffi.lookup(_lib, "DrawCircle3D"), "void", [Vector3_LAYOUT, "f32", Vector3_LAYOUT, "f32", Color_LAYOUT])
+const DrawTriangle3D = ffi.bind(ffi.lookup(_lib, "DrawTriangle3D"), "void", [Vector3_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT, Color_LAYOUT])
+const DrawTriangleStrip3D = ffi.bind(ffi.lookup(_lib, "DrawTriangleStrip3D"), "void", ["ptr", "i32", Color_LAYOUT])
+const DrawCube = ffi.bind(ffi.lookup(_lib, "DrawCube"), "void", [Vector3_LAYOUT, "f32", "f32", "f32", Color_LAYOUT])
+const DrawCubeV = ffi.bind(ffi.lookup(_lib, "DrawCubeV"), "void", [Vector3_LAYOUT, Vector3_LAYOUT, Color_LAYOUT])
+const DrawCubeWires = ffi.bind(ffi.lookup(_lib, "DrawCubeWires"), "void", [Vector3_LAYOUT, "f32", "f32", "f32", Color_LAYOUT])
+const DrawCubeWiresV = ffi.bind(ffi.lookup(_lib, "DrawCubeWiresV"), "void", [Vector3_LAYOUT, Vector3_LAYOUT, Color_LAYOUT])
+const DrawSphere = ffi.bind(ffi.lookup(_lib, "DrawSphere"), "void", [Vector3_LAYOUT, "f32", Color_LAYOUT])
+const DrawSphereEx = ffi.bind(ffi.lookup(_lib, "DrawSphereEx"), "void", [Vector3_LAYOUT, "f32", "i32", "i32", Color_LAYOUT])
+const DrawSphereWires = ffi.bind(ffi.lookup(_lib, "DrawSphereWires"), "void", [Vector3_LAYOUT, "f32", "i32", "i32", Color_LAYOUT])
+const DrawCylinder = ffi.bind(ffi.lookup(_lib, "DrawCylinder"), "void", [Vector3_LAYOUT, "f32", "f32", "f32", "i32", Color_LAYOUT])
+const DrawCylinderEx = ffi.bind(ffi.lookup(_lib, "DrawCylinderEx"), "void", [Vector3_LAYOUT, Vector3_LAYOUT, "f32", "f32", "i32", Color_LAYOUT])
+const DrawCylinderWires = ffi.bind(ffi.lookup(_lib, "DrawCylinderWires"), "void", [Vector3_LAYOUT, "f32", "f32", "f32", "i32", Color_LAYOUT])
+const DrawCylinderWiresEx = ffi.bind(ffi.lookup(_lib, "DrawCylinderWiresEx"), "void", [Vector3_LAYOUT, Vector3_LAYOUT, "f32", "f32", "i32", Color_LAYOUT])
+const DrawCapsule = ffi.bind(ffi.lookup(_lib, "DrawCapsule"), "void", [Vector3_LAYOUT, Vector3_LAYOUT, "f32", "i32", "i32", Color_LAYOUT])
+const DrawCapsuleWires = ffi.bind(ffi.lookup(_lib, "DrawCapsuleWires"), "void", [Vector3_LAYOUT, Vector3_LAYOUT, "f32", "i32", "i32", Color_LAYOUT])
+const DrawPlane = ffi.bind(ffi.lookup(_lib, "DrawPlane"), "void", [Vector3_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const DrawRay = ffi.bind(ffi.lookup(_lib, "DrawRay"), "void", [Ray_LAYOUT, Color_LAYOUT])
 const DrawGrid = ffi.bind(ffi.lookup(_lib, "DrawGrid"), "void", ["i32", "f32"])
-const LoadModel = ffi.bind(ffi.lookup(_lib, "LoadModel"), Model, ["cstr"])
-const LoadModelFromMesh = ffi.bind(ffi.lookup(_lib, "LoadModelFromMesh"), Model, [Mesh])
-const IsModelValid = ffi.bind(ffi.lookup(_lib, "IsModelValid"), "bool", [Model])
-const UnloadModel = ffi.bind(ffi.lookup(_lib, "UnloadModel"), "void", [Model])
-const GetModelBoundingBox = ffi.bind(ffi.lookup(_lib, "GetModelBoundingBox"), BoundingBox, [Model])
-const DrawModel = ffi.bind(ffi.lookup(_lib, "DrawModel"), "void", [Model, Vector3, "f32", Color])
-const DrawModelEx = ffi.bind(ffi.lookup(_lib, "DrawModelEx"), "void", [Model, Vector3, Vector3, "f32", Vector3, Color])
-const DrawModelWires = ffi.bind(ffi.lookup(_lib, "DrawModelWires"), "void", [Model, Vector3, "f32", Color])
-const DrawModelWiresEx = ffi.bind(ffi.lookup(_lib, "DrawModelWiresEx"), "void", [Model, Vector3, Vector3, "f32", Vector3, Color])
-const DrawBoundingBox = ffi.bind(ffi.lookup(_lib, "DrawBoundingBox"), "void", [BoundingBox, Color])
-const DrawBillboard = ffi.bind(ffi.lookup(_lib, "DrawBillboard"), "void", [Camera3D, Texture, Vector3, "f32", Color])
-const DrawBillboardRec = ffi.bind(ffi.lookup(_lib, "DrawBillboardRec"), "void", [Camera3D, Texture, Rectangle, Vector3, Vector2, Color])
-const DrawBillboardPro = ffi.bind(ffi.lookup(_lib, "DrawBillboardPro"), "void", [Camera3D, Texture, Rectangle, Vector3, Vector3, Vector2, Vector2, "f32", Color])
+const LoadModel = ffi.bind(ffi.lookup(_lib, "LoadModel"), Model_LAYOUT, ["cstr"])
+const LoadModelFromMesh = ffi.bind(ffi.lookup(_lib, "LoadModelFromMesh"), Model_LAYOUT, [Mesh_LAYOUT])
+const IsModelValid = ffi.bind(ffi.lookup(_lib, "IsModelValid"), "bool", [Model_LAYOUT])
+const UnloadModel = ffi.bind(ffi.lookup(_lib, "UnloadModel"), "void", [Model_LAYOUT])
+const GetModelBoundingBox = ffi.bind(ffi.lookup(_lib, "GetModelBoundingBox"), BoundingBox_LAYOUT, [Model_LAYOUT])
+const DrawModel = ffi.bind(ffi.lookup(_lib, "DrawModel"), "void", [Model_LAYOUT, Vector3_LAYOUT, "f32", Color_LAYOUT])
+const DrawModelEx = ffi.bind(ffi.lookup(_lib, "DrawModelEx"), "void", [Model_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT, "f32", Vector3_LAYOUT, Color_LAYOUT])
+const DrawModelWires = ffi.bind(ffi.lookup(_lib, "DrawModelWires"), "void", [Model_LAYOUT, Vector3_LAYOUT, "f32", Color_LAYOUT])
+const DrawModelWiresEx = ffi.bind(ffi.lookup(_lib, "DrawModelWiresEx"), "void", [Model_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT, "f32", Vector3_LAYOUT, Color_LAYOUT])
+const DrawBoundingBox = ffi.bind(ffi.lookup(_lib, "DrawBoundingBox"), "void", [BoundingBox_LAYOUT, Color_LAYOUT])
+const DrawBillboard = ffi.bind(ffi.lookup(_lib, "DrawBillboard"), "void", [Camera3D_LAYOUT, Texture_LAYOUT, Vector3_LAYOUT, "f32", Color_LAYOUT])
+const DrawBillboardRec = ffi.bind(ffi.lookup(_lib, "DrawBillboardRec"), "void", [Camera3D_LAYOUT, Texture_LAYOUT, Rectangle_LAYOUT, Vector3_LAYOUT, Vector2_LAYOUT, Color_LAYOUT])
+const DrawBillboardPro = ffi.bind(ffi.lookup(_lib, "DrawBillboardPro"), "void", [Camera3D_LAYOUT, Texture_LAYOUT, Rectangle_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT, Vector2_LAYOUT, Vector2_LAYOUT, "f32", Color_LAYOUT])
 const UploadMesh = ffi.bind(ffi.lookup(_lib, "UploadMesh"), "void", ["ptr", "bool"])
-const UpdateMeshBuffer = ffi.bind(ffi.lookup(_lib, "UpdateMeshBuffer"), "void", [Mesh, "i32", "ptr", "i32", "i32"])
-const UnloadMesh = ffi.bind(ffi.lookup(_lib, "UnloadMesh"), "void", [Mesh])
-const GetMeshBoundingBox = ffi.bind(ffi.lookup(_lib, "GetMeshBoundingBox"), BoundingBox, [Mesh])
+const UpdateMeshBuffer = ffi.bind(ffi.lookup(_lib, "UpdateMeshBuffer"), "void", [Mesh_LAYOUT, "i32", "ptr", "i32", "i32"])
+const UnloadMesh = ffi.bind(ffi.lookup(_lib, "UnloadMesh"), "void", [Mesh_LAYOUT])
+const DrawMesh = ffi.bind(ffi.lookup(_lib, "DrawMesh"), "void", [Mesh_LAYOUT, Material_LAYOUT, Matrix_LAYOUT])
+const DrawMeshInstanced = ffi.bind(ffi.lookup(_lib, "DrawMeshInstanced"), "void", [Mesh_LAYOUT, Material_LAYOUT, "ptr", "i32"])
+const GetMeshBoundingBox = ffi.bind(ffi.lookup(_lib, "GetMeshBoundingBox"), BoundingBox_LAYOUT, [Mesh_LAYOUT])
 const GenMeshTangents = ffi.bind(ffi.lookup(_lib, "GenMeshTangents"), "void", ["ptr"])
-const ExportMesh = ffi.bind(ffi.lookup(_lib, "ExportMesh"), "bool", [Mesh, "cstr"])
-const ExportMeshAsCode = ffi.bind(ffi.lookup(_lib, "ExportMeshAsCode"), "bool", [Mesh, "cstr"])
-const GenMeshPoly = ffi.bind(ffi.lookup(_lib, "GenMeshPoly"), Mesh, ["i32", "f32"])
-const GenMeshPlane = ffi.bind(ffi.lookup(_lib, "GenMeshPlane"), Mesh, ["f32", "f32", "i32", "i32"])
-const GenMeshCube = ffi.bind(ffi.lookup(_lib, "GenMeshCube"), Mesh, ["f32", "f32", "f32"])
-const GenMeshSphere = ffi.bind(ffi.lookup(_lib, "GenMeshSphere"), Mesh, ["f32", "i32", "i32"])
-const GenMeshHemiSphere = ffi.bind(ffi.lookup(_lib, "GenMeshHemiSphere"), Mesh, ["f32", "i32", "i32"])
-const GenMeshCylinder = ffi.bind(ffi.lookup(_lib, "GenMeshCylinder"), Mesh, ["f32", "f32", "i32"])
-const GenMeshCone = ffi.bind(ffi.lookup(_lib, "GenMeshCone"), Mesh, ["f32", "f32", "i32"])
-const GenMeshTorus = ffi.bind(ffi.lookup(_lib, "GenMeshTorus"), Mesh, ["f32", "f32", "i32", "i32"])
-const GenMeshKnot = ffi.bind(ffi.lookup(_lib, "GenMeshKnot"), Mesh, ["f32", "f32", "i32", "i32"])
-const GenMeshHeightmap = ffi.bind(ffi.lookup(_lib, "GenMeshHeightmap"), Mesh, [Image, Vector3])
-const GenMeshCubicmap = ffi.bind(ffi.lookup(_lib, "GenMeshCubicmap"), Mesh, [Image, Vector3])
+const ExportMesh = ffi.bind(ffi.lookup(_lib, "ExportMesh"), "bool", [Mesh_LAYOUT, "cstr"])
+const ExportMeshAsCode = ffi.bind(ffi.lookup(_lib, "ExportMeshAsCode"), "bool", [Mesh_LAYOUT, "cstr"])
+const GenMeshPoly = ffi.bind(ffi.lookup(_lib, "GenMeshPoly"), Mesh_LAYOUT, ["i32", "f32"])
+const GenMeshPlane = ffi.bind(ffi.lookup(_lib, "GenMeshPlane"), Mesh_LAYOUT, ["f32", "f32", "i32", "i32"])
+const GenMeshCube = ffi.bind(ffi.lookup(_lib, "GenMeshCube"), Mesh_LAYOUT, ["f32", "f32", "f32"])
+const GenMeshSphere = ffi.bind(ffi.lookup(_lib, "GenMeshSphere"), Mesh_LAYOUT, ["f32", "i32", "i32"])
+const GenMeshHemiSphere = ffi.bind(ffi.lookup(_lib, "GenMeshHemiSphere"), Mesh_LAYOUT, ["f32", "i32", "i32"])
+const GenMeshCylinder = ffi.bind(ffi.lookup(_lib, "GenMeshCylinder"), Mesh_LAYOUT, ["f32", "f32", "i32"])
+const GenMeshCone = ffi.bind(ffi.lookup(_lib, "GenMeshCone"), Mesh_LAYOUT, ["f32", "f32", "i32"])
+const GenMeshTorus = ffi.bind(ffi.lookup(_lib, "GenMeshTorus"), Mesh_LAYOUT, ["f32", "f32", "i32", "i32"])
+const GenMeshKnot = ffi.bind(ffi.lookup(_lib, "GenMeshKnot"), Mesh_LAYOUT, ["f32", "f32", "i32", "i32"])
+const GenMeshHeightmap = ffi.bind(ffi.lookup(_lib, "GenMeshHeightmap"), Mesh_LAYOUT, [Image_LAYOUT, Vector3_LAYOUT])
+const GenMeshCubicmap = ffi.bind(ffi.lookup(_lib, "GenMeshCubicmap"), Mesh_LAYOUT, [Image_LAYOUT, Vector3_LAYOUT])
 const LoadMaterials = ffi.bind(ffi.lookup(_lib, "LoadMaterials"), "ptr", ["cstr", "ptr"])
-const SetMaterialTexture = ffi.bind(ffi.lookup(_lib, "SetMaterialTexture"), "void", ["ptr", "i32", Texture])
+const LoadMaterialDefault = ffi.bind(ffi.lookup(_lib, "LoadMaterialDefault"), Material_LAYOUT, [])
+const IsMaterialValid = ffi.bind(ffi.lookup(_lib, "IsMaterialValid"), "bool", [Material_LAYOUT])
+const UnloadMaterial = ffi.bind(ffi.lookup(_lib, "UnloadMaterial"), "void", [Material_LAYOUT])
+const SetMaterialTexture = ffi.bind(ffi.lookup(_lib, "SetMaterialTexture"), "void", ["ptr", "i32", Texture_LAYOUT])
 const SetModelMeshMaterial = ffi.bind(ffi.lookup(_lib, "SetModelMeshMaterial"), "void", ["ptr", "i32", "i32"])
 const LoadModelAnimations = ffi.bind(ffi.lookup(_lib, "LoadModelAnimations"), "ptr", ["cstr", "ptr"])
+const UpdateModelAnimation = ffi.bind(ffi.lookup(_lib, "UpdateModelAnimation"), "void", [Model_LAYOUT, ModelAnimation_LAYOUT, "f32"])
+const UpdateModelAnimationEx = ffi.bind(ffi.lookup(_lib, "UpdateModelAnimationEx"), "void", [Model_LAYOUT, ModelAnimation_LAYOUT, "f32", ModelAnimation_LAYOUT, "f32", "f32"])
 const UnloadModelAnimations = ffi.bind(ffi.lookup(_lib, "UnloadModelAnimations"), "void", ["ptr", "i32"])
-const CheckCollisionSpheres = ffi.bind(ffi.lookup(_lib, "CheckCollisionSpheres"), "bool", [Vector3, "f32", Vector3, "f32"])
-const CheckCollisionBoxes = ffi.bind(ffi.lookup(_lib, "CheckCollisionBoxes"), "bool", [BoundingBox, BoundingBox])
-const CheckCollisionBoxSphere = ffi.bind(ffi.lookup(_lib, "CheckCollisionBoxSphere"), "bool", [BoundingBox, Vector3, "f32"])
-const GetRayCollisionSphere = ffi.bind(ffi.lookup(_lib, "GetRayCollisionSphere"), RayCollision, [Ray, Vector3, "f32"])
-const GetRayCollisionBox = ffi.bind(ffi.lookup(_lib, "GetRayCollisionBox"), RayCollision, [Ray, BoundingBox])
-const GetRayCollisionMesh = ffi.bind(ffi.lookup(_lib, "GetRayCollisionMesh"), RayCollision, [Ray, Mesh, Matrix])
-const GetRayCollisionTriangle = ffi.bind(ffi.lookup(_lib, "GetRayCollisionTriangle"), RayCollision, [Ray, Vector3, Vector3, Vector3])
-const GetRayCollisionQuad = ffi.bind(ffi.lookup(_lib, "GetRayCollisionQuad"), RayCollision, [Ray, Vector3, Vector3, Vector3, Vector3])
+const IsModelAnimationValid = ffi.bind(ffi.lookup(_lib, "IsModelAnimationValid"), "bool", [Model_LAYOUT, ModelAnimation_LAYOUT])
+const CheckCollisionSpheres = ffi.bind(ffi.lookup(_lib, "CheckCollisionSpheres"), "bool", [Vector3_LAYOUT, "f32", Vector3_LAYOUT, "f32"])
+const CheckCollisionBoxes = ffi.bind(ffi.lookup(_lib, "CheckCollisionBoxes"), "bool", [BoundingBox_LAYOUT, BoundingBox_LAYOUT])
+const CheckCollisionBoxSphere = ffi.bind(ffi.lookup(_lib, "CheckCollisionBoxSphere"), "bool", [BoundingBox_LAYOUT, Vector3_LAYOUT, "f32"])
+const GetRayCollisionSphere = ffi.bind(ffi.lookup(_lib, "GetRayCollisionSphere"), RayCollision_LAYOUT, [Ray_LAYOUT, Vector3_LAYOUT, "f32"])
+const GetRayCollisionBox = ffi.bind(ffi.lookup(_lib, "GetRayCollisionBox"), RayCollision_LAYOUT, [Ray_LAYOUT, BoundingBox_LAYOUT])
+const GetRayCollisionMesh = ffi.bind(ffi.lookup(_lib, "GetRayCollisionMesh"), RayCollision_LAYOUT, [Ray_LAYOUT, Mesh_LAYOUT, Matrix_LAYOUT])
+const GetRayCollisionTriangle = ffi.bind(ffi.lookup(_lib, "GetRayCollisionTriangle"), RayCollision_LAYOUT, [Ray_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT])
+const GetRayCollisionQuad = ffi.bind(ffi.lookup(_lib, "GetRayCollisionQuad"), RayCollision_LAYOUT, [Ray_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT, Vector3_LAYOUT])
 const InitAudioDevice = ffi.bind(ffi.lookup(_lib, "InitAudioDevice"), "void", [])
 const CloseAudioDevice = ffi.bind(ffi.lookup(_lib, "CloseAudioDevice"), "void", [])
 const IsAudioDeviceReady = ffi.bind(ffi.lookup(_lib, "IsAudioDeviceReady"), "bool", [])
 const SetMasterVolume = ffi.bind(ffi.lookup(_lib, "SetMasterVolume"), "void", ["f32"])
 const GetMasterVolume = ffi.bind(ffi.lookup(_lib, "GetMasterVolume"), "f32", [])
-const LoadWave = ffi.bind(ffi.lookup(_lib, "LoadWave"), Wave, ["cstr"])
-const LoadWaveFromMemory = ffi.bind(ffi.lookup(_lib, "LoadWaveFromMemory"), Wave, ["cstr", "ptr", "i32"])
-const IsWaveValid = ffi.bind(ffi.lookup(_lib, "IsWaveValid"), "bool", [Wave])
-const LoadSound = ffi.bind(ffi.lookup(_lib, "LoadSound"), Sound, ["cstr"])
-const LoadSoundFromWave = ffi.bind(ffi.lookup(_lib, "LoadSoundFromWave"), Sound, [Wave])
-const LoadSoundAlias = ffi.bind(ffi.lookup(_lib, "LoadSoundAlias"), Sound, [Sound])
-const IsSoundValid = ffi.bind(ffi.lookup(_lib, "IsSoundValid"), "bool", [Sound])
-const UpdateSound = ffi.bind(ffi.lookup(_lib, "UpdateSound"), "void", [Sound, "ptr", "i32"])
-const UnloadWave = ffi.bind(ffi.lookup(_lib, "UnloadWave"), "void", [Wave])
-const UnloadSound = ffi.bind(ffi.lookup(_lib, "UnloadSound"), "void", [Sound])
-const UnloadSoundAlias = ffi.bind(ffi.lookup(_lib, "UnloadSoundAlias"), "void", [Sound])
-const ExportWave = ffi.bind(ffi.lookup(_lib, "ExportWave"), "bool", [Wave, "cstr"])
-const ExportWaveAsCode = ffi.bind(ffi.lookup(_lib, "ExportWaveAsCode"), "bool", [Wave, "cstr"])
-const PlaySound = ffi.bind(ffi.lookup(_lib, "PlaySound"), "void", [Sound])
-const StopSound = ffi.bind(ffi.lookup(_lib, "StopSound"), "void", [Sound])
-const PauseSound = ffi.bind(ffi.lookup(_lib, "PauseSound"), "void", [Sound])
-const ResumeSound = ffi.bind(ffi.lookup(_lib, "ResumeSound"), "void", [Sound])
-const IsSoundPlaying = ffi.bind(ffi.lookup(_lib, "IsSoundPlaying"), "bool", [Sound])
-const SetSoundVolume = ffi.bind(ffi.lookup(_lib, "SetSoundVolume"), "void", [Sound, "f32"])
-const SetSoundPitch = ffi.bind(ffi.lookup(_lib, "SetSoundPitch"), "void", [Sound, "f32"])
-const SetSoundPan = ffi.bind(ffi.lookup(_lib, "SetSoundPan"), "void", [Sound, "f32"])
-const WaveCopy = ffi.bind(ffi.lookup(_lib, "WaveCopy"), Wave, [Wave])
+const LoadWave = ffi.bind(ffi.lookup(_lib, "LoadWave"), Wave_LAYOUT, ["cstr"])
+const LoadWaveFromMemory = ffi.bind(ffi.lookup(_lib, "LoadWaveFromMemory"), Wave_LAYOUT, ["cstr", "ptr", "i32"])
+const IsWaveValid = ffi.bind(ffi.lookup(_lib, "IsWaveValid"), "bool", [Wave_LAYOUT])
+const LoadSound = ffi.bind(ffi.lookup(_lib, "LoadSound"), Sound_LAYOUT, ["cstr"])
+const LoadSoundFromWave = ffi.bind(ffi.lookup(_lib, "LoadSoundFromWave"), Sound_LAYOUT, [Wave_LAYOUT])
+const LoadSoundAlias = ffi.bind(ffi.lookup(_lib, "LoadSoundAlias"), Sound_LAYOUT, [Sound_LAYOUT])
+const IsSoundValid = ffi.bind(ffi.lookup(_lib, "IsSoundValid"), "bool", [Sound_LAYOUT])
+const UpdateSound = ffi.bind(ffi.lookup(_lib, "UpdateSound"), "void", [Sound_LAYOUT, "ptr", "i32"])
+const UnloadWave = ffi.bind(ffi.lookup(_lib, "UnloadWave"), "void", [Wave_LAYOUT])
+const UnloadSound = ffi.bind(ffi.lookup(_lib, "UnloadSound"), "void", [Sound_LAYOUT])
+const UnloadSoundAlias = ffi.bind(ffi.lookup(_lib, "UnloadSoundAlias"), "void", [Sound_LAYOUT])
+const ExportWave = ffi.bind(ffi.lookup(_lib, "ExportWave"), "bool", [Wave_LAYOUT, "cstr"])
+const ExportWaveAsCode = ffi.bind(ffi.lookup(_lib, "ExportWaveAsCode"), "bool", [Wave_LAYOUT, "cstr"])
+const PlaySound = ffi.bind(ffi.lookup(_lib, "PlaySound"), "void", [Sound_LAYOUT])
+const StopSound = ffi.bind(ffi.lookup(_lib, "StopSound"), "void", [Sound_LAYOUT])
+const PauseSound = ffi.bind(ffi.lookup(_lib, "PauseSound"), "void", [Sound_LAYOUT])
+const ResumeSound = ffi.bind(ffi.lookup(_lib, "ResumeSound"), "void", [Sound_LAYOUT])
+const IsSoundPlaying = ffi.bind(ffi.lookup(_lib, "IsSoundPlaying"), "bool", [Sound_LAYOUT])
+const SetSoundVolume = ffi.bind(ffi.lookup(_lib, "SetSoundVolume"), "void", [Sound_LAYOUT, "f32"])
+const SetSoundPitch = ffi.bind(ffi.lookup(_lib, "SetSoundPitch"), "void", [Sound_LAYOUT, "f32"])
+const SetSoundPan = ffi.bind(ffi.lookup(_lib, "SetSoundPan"), "void", [Sound_LAYOUT, "f32"])
+const WaveCopy = ffi.bind(ffi.lookup(_lib, "WaveCopy"), Wave_LAYOUT, [Wave_LAYOUT])
 const WaveCrop = ffi.bind(ffi.lookup(_lib, "WaveCrop"), "void", ["ptr", "i32", "i32"])
 const WaveFormat = ffi.bind(ffi.lookup(_lib, "WaveFormat"), "void", ["ptr", "i32", "i32", "i32"])
-const LoadWaveSamples = ffi.bind(ffi.lookup(_lib, "LoadWaveSamples"), "ptr", [Wave])
+const LoadWaveSamples = ffi.bind(ffi.lookup(_lib, "LoadWaveSamples"), "ptr", [Wave_LAYOUT])
 const UnloadWaveSamples = ffi.bind(ffi.lookup(_lib, "UnloadWaveSamples"), "void", ["ptr"])
-const LoadMusicStream = ffi.bind(ffi.lookup(_lib, "LoadMusicStream"), Music, ["cstr"])
-const LoadMusicStreamFromMemory = ffi.bind(ffi.lookup(_lib, "LoadMusicStreamFromMemory"), Music, ["cstr", "ptr", "i32"])
-const IsMusicValid = ffi.bind(ffi.lookup(_lib, "IsMusicValid"), "bool", [Music])
-const UnloadMusicStream = ffi.bind(ffi.lookup(_lib, "UnloadMusicStream"), "void", [Music])
-const PlayMusicStream = ffi.bind(ffi.lookup(_lib, "PlayMusicStream"), "void", [Music])
-const IsMusicStreamPlaying = ffi.bind(ffi.lookup(_lib, "IsMusicStreamPlaying"), "bool", [Music])
-const UpdateMusicStream = ffi.bind(ffi.lookup(_lib, "UpdateMusicStream"), "void", [Music])
-const StopMusicStream = ffi.bind(ffi.lookup(_lib, "StopMusicStream"), "void", [Music])
-const PauseMusicStream = ffi.bind(ffi.lookup(_lib, "PauseMusicStream"), "void", [Music])
-const ResumeMusicStream = ffi.bind(ffi.lookup(_lib, "ResumeMusicStream"), "void", [Music])
-const SeekMusicStream = ffi.bind(ffi.lookup(_lib, "SeekMusicStream"), "void", [Music, "f32"])
-const SetMusicVolume = ffi.bind(ffi.lookup(_lib, "SetMusicVolume"), "void", [Music, "f32"])
-const SetMusicPitch = ffi.bind(ffi.lookup(_lib, "SetMusicPitch"), "void", [Music, "f32"])
-const SetMusicPan = ffi.bind(ffi.lookup(_lib, "SetMusicPan"), "void", [Music, "f32"])
-const GetMusicTimeLength = ffi.bind(ffi.lookup(_lib, "GetMusicTimeLength"), "f32", [Music])
-const GetMusicTimePlayed = ffi.bind(ffi.lookup(_lib, "GetMusicTimePlayed"), "f32", [Music])
-const LoadAudioStream = ffi.bind(ffi.lookup(_lib, "LoadAudioStream"), AudioStream, ["u32", "u32", "u32"])
-const IsAudioStreamValid = ffi.bind(ffi.lookup(_lib, "IsAudioStreamValid"), "bool", [AudioStream])
-const UnloadAudioStream = ffi.bind(ffi.lookup(_lib, "UnloadAudioStream"), "void", [AudioStream])
-const UpdateAudioStream = ffi.bind(ffi.lookup(_lib, "UpdateAudioStream"), "void", [AudioStream, "ptr", "i32"])
-const IsAudioStreamProcessed = ffi.bind(ffi.lookup(_lib, "IsAudioStreamProcessed"), "bool", [AudioStream])
-const PlayAudioStream = ffi.bind(ffi.lookup(_lib, "PlayAudioStream"), "void", [AudioStream])
-const PauseAudioStream = ffi.bind(ffi.lookup(_lib, "PauseAudioStream"), "void", [AudioStream])
-const ResumeAudioStream = ffi.bind(ffi.lookup(_lib, "ResumeAudioStream"), "void", [AudioStream])
-const IsAudioStreamPlaying = ffi.bind(ffi.lookup(_lib, "IsAudioStreamPlaying"), "bool", [AudioStream])
-const StopAudioStream = ffi.bind(ffi.lookup(_lib, "StopAudioStream"), "void", [AudioStream])
-const SetAudioStreamVolume = ffi.bind(ffi.lookup(_lib, "SetAudioStreamVolume"), "void", [AudioStream, "f32"])
-const SetAudioStreamPitch = ffi.bind(ffi.lookup(_lib, "SetAudioStreamPitch"), "void", [AudioStream, "f32"])
-const SetAudioStreamPan = ffi.bind(ffi.lookup(_lib, "SetAudioStreamPan"), "void", [AudioStream, "f32"])
+const LoadMusicStream = ffi.bind(ffi.lookup(_lib, "LoadMusicStream"), Music_LAYOUT, ["cstr"])
+const LoadMusicStreamFromMemory = ffi.bind(ffi.lookup(_lib, "LoadMusicStreamFromMemory"), Music_LAYOUT, ["cstr", "ptr", "i32"])
+const IsMusicValid = ffi.bind(ffi.lookup(_lib, "IsMusicValid"), "bool", [Music_LAYOUT])
+const UnloadMusicStream = ffi.bind(ffi.lookup(_lib, "UnloadMusicStream"), "void", [Music_LAYOUT])
+const PlayMusicStream = ffi.bind(ffi.lookup(_lib, "PlayMusicStream"), "void", [Music_LAYOUT])
+const IsMusicStreamPlaying = ffi.bind(ffi.lookup(_lib, "IsMusicStreamPlaying"), "bool", [Music_LAYOUT])
+const UpdateMusicStream = ffi.bind(ffi.lookup(_lib, "UpdateMusicStream"), "void", [Music_LAYOUT])
+const StopMusicStream = ffi.bind(ffi.lookup(_lib, "StopMusicStream"), "void", [Music_LAYOUT])
+const PauseMusicStream = ffi.bind(ffi.lookup(_lib, "PauseMusicStream"), "void", [Music_LAYOUT])
+const ResumeMusicStream = ffi.bind(ffi.lookup(_lib, "ResumeMusicStream"), "void", [Music_LAYOUT])
+const SeekMusicStream = ffi.bind(ffi.lookup(_lib, "SeekMusicStream"), "void", [Music_LAYOUT, "f32"])
+const SetMusicVolume = ffi.bind(ffi.lookup(_lib, "SetMusicVolume"), "void", [Music_LAYOUT, "f32"])
+const SetMusicPitch = ffi.bind(ffi.lookup(_lib, "SetMusicPitch"), "void", [Music_LAYOUT, "f32"])
+const SetMusicPan = ffi.bind(ffi.lookup(_lib, "SetMusicPan"), "void", [Music_LAYOUT, "f32"])
+const GetMusicTimeLength = ffi.bind(ffi.lookup(_lib, "GetMusicTimeLength"), "f32", [Music_LAYOUT])
+const GetMusicTimePlayed = ffi.bind(ffi.lookup(_lib, "GetMusicTimePlayed"), "f32", [Music_LAYOUT])
+const LoadAudioStream = ffi.bind(ffi.lookup(_lib, "LoadAudioStream"), AudioStream_LAYOUT, ["u32", "u32", "u32"])
+const IsAudioStreamValid = ffi.bind(ffi.lookup(_lib, "IsAudioStreamValid"), "bool", [AudioStream_LAYOUT])
+const UnloadAudioStream = ffi.bind(ffi.lookup(_lib, "UnloadAudioStream"), "void", [AudioStream_LAYOUT])
+const UpdateAudioStream = ffi.bind(ffi.lookup(_lib, "UpdateAudioStream"), "void", [AudioStream_LAYOUT, "ptr", "i32"])
+const IsAudioStreamProcessed = ffi.bind(ffi.lookup(_lib, "IsAudioStreamProcessed"), "bool", [AudioStream_LAYOUT])
+const PlayAudioStream = ffi.bind(ffi.lookup(_lib, "PlayAudioStream"), "void", [AudioStream_LAYOUT])
+const PauseAudioStream = ffi.bind(ffi.lookup(_lib, "PauseAudioStream"), "void", [AudioStream_LAYOUT])
+const ResumeAudioStream = ffi.bind(ffi.lookup(_lib, "ResumeAudioStream"), "void", [AudioStream_LAYOUT])
+const IsAudioStreamPlaying = ffi.bind(ffi.lookup(_lib, "IsAudioStreamPlaying"), "bool", [AudioStream_LAYOUT])
+const StopAudioStream = ffi.bind(ffi.lookup(_lib, "StopAudioStream"), "void", [AudioStream_LAYOUT])
+const SetAudioStreamVolume = ffi.bind(ffi.lookup(_lib, "SetAudioStreamVolume"), "void", [AudioStream_LAYOUT, "f32"])
+const SetAudioStreamPitch = ffi.bind(ffi.lookup(_lib, "SetAudioStreamPitch"), "void", [AudioStream_LAYOUT, "f32"])
+const SetAudioStreamPan = ffi.bind(ffi.lookup(_lib, "SetAudioStreamPan"), "void", [AudioStream_LAYOUT, "f32"])
 const SetAudioStreamBufferSizeDefault = ffi.bind(ffi.lookup(_lib, "SetAudioStreamBufferSizeDefault"), "void", ["i32"])
-const SetAudioStreamCallback = ffi.bind(ffi.lookup(_lib, "SetAudioStreamCallback"), "void", [AudioStream, "ptr"])
-const AttachAudioStreamProcessor = ffi.bind(ffi.lookup(_lib, "AttachAudioStreamProcessor"), "void", [AudioStream, "ptr"])
-const DetachAudioStreamProcessor = ffi.bind(ffi.lookup(_lib, "DetachAudioStreamProcessor"), "void", [AudioStream, "ptr"])
+const SetAudioStreamCallback = ffi.bind(ffi.lookup(_lib, "SetAudioStreamCallback"), "void", [AudioStream_LAYOUT, "ptr"])
+const AttachAudioStreamProcessor = ffi.bind(ffi.lookup(_lib, "AttachAudioStreamProcessor"), "void", [AudioStream_LAYOUT, "ptr"])
+const DetachAudioStreamProcessor = ffi.bind(ffi.lookup(_lib, "DetachAudioStreamProcessor"), "void", [AudioStream_LAYOUT, "ptr"])
 const AttachAudioMixedProcessor = ffi.bind(ffi.lookup(_lib, "AttachAudioMixedProcessor"), "void", ["ptr"])
 const DetachAudioMixedProcessor = ffi.bind(ffi.lookup(_lib, "DetachAudioMixedProcessor"), "void", ["ptr"])
 
 // Skipped declarations:
-// - BeginVrStereoMode: unsupported parameter type 'VrStereoConfig'
-// - LoadVrStereoConfig: unsupported return type 'VrStereoConfig'
-// - UnloadVrStereoConfig: unsupported parameter type 'VrStereoConfig'
 // - TraceLog: variadic function
-// - PlayAutomationEvent: unsupported parameter type 'AutomationEvent'
 // - TextFormat: variadic function
-// - DrawMesh: unsupported parameter type 'Material'
-// - DrawMeshInstanced: unsupported parameter type 'Material'
-// - LoadMaterialDefault: unsupported return type 'Material'
-// - IsMaterialValid: unsupported parameter type 'Material'
-// - UnloadMaterial: unsupported parameter type 'Material'
-// - UpdateModelAnimation: unsupported parameter type 'ModelAnimation'
-// - UpdateModelAnimationEx: unsupported parameter type 'ModelAnimation'
-// - IsModelAnimationValid: unsupported parameter type 'ModelAnimation'

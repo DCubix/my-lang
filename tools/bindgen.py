@@ -37,6 +37,7 @@ KODA_KEYWORDS = frozenset(
         "false",
         "nil",
         "catch",
+        "match",
     }
 )
 
@@ -49,11 +50,21 @@ FLOAT_LITERAL_RE = re.compile(
 
 
 @dataclass
+class BoundField:
+    name: str
+    koda_name: str
+    type_expr: str  # Koda expression for ffi.struct_layout (e.g. '"f32"', 'Vector2_layout', 'ffi.array_type("f32", 4)')
+    kind: str  # primitive name ('i8'..'u64','f32','f64','bool','ptr','cstr'), 'struct', or 'array'
+    size_expr: Optional[str] = None  # for 'struct' or 'array': Koda expr for byte size
+
+
+@dataclass
 class BoundStruct:
     usr: str
     c_name: str
     koda_name: str
-    fields: list[tuple[str, str, bool]]  # (field_name, type_expr, is_struct_ref)
+    layout_name: str
+    fields: list[BoundField]
 
 
 @dataclass
@@ -184,7 +195,40 @@ def map_type(
 
 def format_type_expr(mapped: tuple[str, bool]) -> str:
     name, is_struct = mapped
-    return name if is_struct else koda_string_literal(name)
+    return f"{name}_LAYOUT" if is_struct else koda_string_literal(name)
+
+
+def map_field_type(
+    clang_type: cindex.Type,
+    struct_koda_names: dict[str, str],
+) -> Optional[tuple[str, str, Optional[str]]]:
+    """Map a struct field type to (ffi_type_expr, field_kind, size_expr).
+
+    Supports primitives, pointers, already-resolved structs, and fixed-size
+    (including multi-dimensional) C arrays via ffi.array_type(elem, count).
+    """
+    t = clang_type.get_canonical()
+    if t.kind == cindex.TypeKind.CONSTANTARRAY:
+        count = t.element_count
+        if count <= 0:
+            return None
+        elem = map_field_type(t.element_type, struct_koda_names)
+        if elem is None:
+            return None
+        elem_expr, _, _ = elem
+        arr_expr = f"ffi.array_type({elem_expr}, {count})"
+        return (arr_expr, "array", f"ffi.sizeof({arr_expr})")
+
+    if t.kind == cindex.TypeKind.INCOMPLETEARRAY:
+        return None
+
+    mapped = map_type(t, is_return=False, struct_koda_names=struct_koda_names)
+    if mapped is None:
+        return None
+    name, is_struct = mapped
+    if is_struct:
+        return (f"{name}_LAYOUT", "struct", f"_{name}_size")
+    return (koda_string_literal(name), name, None)
 
 
 def parse_macro_constant(cursor: cindex.Cursor) -> Optional[str]:
@@ -414,29 +458,34 @@ def collect_structs(
                 del unresolved[usr]
                 continue
 
-            fields: list[tuple[str, str, bool]] = []
+            fields: list[BoundField] = []
             can_resolve = True
-            has_bitfield_or_array = False
+            has_unsupported = False
             for fc in field_cursors:
                 if fc.is_bitfield():
-                    has_bitfield_or_array = True
+                    has_unsupported = True
                     can_resolve = False
                     break
                 fc_canon = fc.type.get_canonical()
-                if fc_canon.kind in (
-                    cindex.TypeKind.CONSTANTARRAY,
-                    cindex.TypeKind.INCOMPLETEARRAY,
-                ):
-                    has_bitfield_or_array = True
+                if fc_canon.kind == cindex.TypeKind.INCOMPLETEARRAY:
+                    has_unsupported = True
                     can_resolve = False
                     break
-                mapped = map_type(
-                    fc.type, is_return=False, struct_koda_names=struct_koda_names
-                )
+                mapped = map_field_type(fc.type, struct_koda_names)
                 if mapped is None:
                     can_resolve = False
                     break
-                fields.append((fc.spelling, mapped[0], mapped[1]))
+                type_expr, field_kind, size_expr = mapped
+                fname = fc.spelling or f"field_{len(fields)}"
+                fields.append(
+                    BoundField(
+                        name=fname,
+                        koda_name=sanitize_koda_ident(fname),
+                        type_expr=type_expr,
+                        kind=field_kind,
+                        size_expr=size_expr,
+                    )
+                )
 
             if can_resolve:
                 koda_name = make_koda_name(c_name, prefix, strip_prefix)
@@ -449,12 +498,13 @@ def collect_structs(
                         usr=usr,
                         c_name=c_name,
                         koda_name=koda_name,
+                        layout_name=f"{koda_name}_LAYOUT",
                         fields=fields,
                     )
                 )
                 del unresolved[usr]
                 changed = True
-            elif has_bitfield_or_array:
+            elif has_unsupported:
                 del unresolved[usr]
 
     return resolved_order, struct_koda_names, []
@@ -612,6 +662,9 @@ def emit_koda(
         'import "ffi"',
     ]
 
+    if structs:
+        lines.append('import "buffer"')
+
     if platform_libs is not None:
         linux_lib, macos_lib, win_lib = platform_libs
         lines.append('import "os"')
@@ -634,16 +687,103 @@ def emit_koda(
 
     if structs:
         lines.append("")
-        lines.append("// Struct layouts")
+        lines.append("// Struct layouts and Buffer-backed helpers")
+        scalar_kinds = {
+            "i8",
+            "u8",
+            "i16",
+            "u16",
+            "i32",
+            "u32",
+            "i64",
+            "u64",
+            "f32",
+            "f64",
+        }
         for s in structs:
-            field_entries = ", ".join(
-                f"[{koda_string_literal(fname)}, {format_type_expr((ftype, is_ref))}]"
-                for fname, ftype, is_ref in s.fields
-            )
+            field_types_str = ", ".join(f.type_expr for f in s.fields)
+            size_var = f"_{s.koda_name}_size"
+            off_var = f"_{s.koda_name}_off"
             lines.append(
-                f"const {s.koda_name} = ffi.struct_type("
-                f"{koda_string_literal(s.c_name)}, [{field_entries}])"
+                f"const {s.layout_name} = ffi.struct_layout([{field_types_str}])"
             )
+            lines.append(f"const {size_var} = ffi.sizeof({s.layout_name})")
+            lines.append(f"const {off_var} = ffi.offsets({s.layout_name})")
+
+            # Constructor: fn StructName(f0 = nil, f1 = nil, ...)
+            param_names: list[str] = []
+            seen_params: set[str] = set()
+            for idx, f in enumerate(s.fields):
+                pname = f.koda_name
+                if pname in ("_b", "_v") or pname in seen_params:
+                    pname = f"p_{idx}"
+                seen_params.add(pname)
+                param_names.append(pname)
+
+            params_sig = ", ".join(f"{p} = nil" for p in param_names)
+            lines.append(f"fn {s.koda_name}({params_sig}) {{")
+            lines.append(f"    let _b = buffer.alloc({size_var})")
+            for idx, (f, pname) in enumerate(zip(s.fields, param_names)):
+                off_expr = f"{off_var}[{idx}]"
+                if f.kind in scalar_kinds:
+                    lines.append(
+                        f"    if ({pname} != nil) {{ buffer.write_{f.kind}(_b, {off_expr}, {pname}) }}"
+                    )
+                elif f.kind == "bool":
+                    lines.append(
+                        f"    if ({pname} != nil) {{ buffer.write_u8(_b, {off_expr}, {pname} ? 1 : 0) }}"
+                    )
+                elif f.kind in ("ptr", "cstr"):
+                    lines.append(
+                        f"    if ({pname} != nil) {{ ffi.write_ptr(_b, {off_expr}, {pname}) }}"
+                    )
+                elif f.kind in ("struct", "array"):
+                    lines.append(
+                        f"    if ({pname} != nil) {{ buffer.copy(_b, {off_expr}, {pname}, 0, {f.size_expr}) }}"
+                    )
+            lines.append("    return _b")
+            lines.append("}")
+
+            # Field getters and setters
+            for idx, f in enumerate(s.fields):
+                off_expr = f"{off_var}[{idx}]"
+                getter = f"{s.koda_name}_{f.koda_name}"
+                setter = f"{s.koda_name}_set_{f.koda_name}"
+                if f.kind in scalar_kinds:
+                    lines.append(
+                        f"fn {getter}(_b) {{ return buffer.read_{f.kind}(_b, {off_expr}) }}"
+                    )
+                    lines.append(
+                        f"fn {setter}(_b, _v) {{ buffer.write_{f.kind}(_b, {off_expr}, _v) }}"
+                    )
+                elif f.kind == "bool":
+                    lines.append(
+                        f"fn {getter}(_b) {{ return buffer.read_u8(_b, {off_expr}) != 0 }}"
+                    )
+                    lines.append(
+                        f"fn {setter}(_b, _v) {{ buffer.write_u8(_b, {off_expr}, _v ? 1 : 0) }}"
+                    )
+                elif f.kind == "ptr":
+                    lines.append(
+                        f"fn {getter}(_b) {{ return ffi.read_ptr(_b, {off_expr}) }}"
+                    )
+                    lines.append(
+                        f"fn {setter}(_b, _v) {{ ffi.write_ptr(_b, {off_expr}, _v) }}"
+                    )
+                elif f.kind == "cstr":
+                    lines.append(
+                        f"fn {getter}(_b) {{ return ffi.cstr(ffi.read_ptr(_b, {off_expr})) }}"
+                    )
+                    lines.append(
+                        f"fn {setter}(_b, _v) {{ ffi.write_ptr(_b, {off_expr}, _v) }}"
+                    )
+                elif f.kind in ("struct", "array"):
+                    lines.append(
+                        f"fn {getter}(_b) {{ return buffer.slice(_b, {off_expr}, {f.size_expr}) }}"
+                    )
+                    lines.append(
+                        f"fn {setter}(_b, _v) {{ buffer.copy(_b, {off_expr}, _v, 0, {f.size_expr}) }}"
+                    )
 
     if funcs:
         lines.append("")
