@@ -273,11 +273,14 @@ fn inc(c) {
 - [x] **Add `Library` / `NativeSymbol` objects backed by `dlopen` / `dlsym` / `dlclose`:** Load shared libraries (`.so` / `.dylib` / `.dll`) at runtime and look up C symbol addresses with RC-managed handle lifetimes — *Why:* Letting scripts load native shared libraries unlocks existing C libraries without recompiling the VM.
 
 ### Microtask 14.2: C Type Marshalling & Foreign Calls
-- [ ] **Define C type descriptors & value marshalling:** Map between `Value` (`f64`, `bool`, `nil`, `String`, raw `Pointer` handle) and C ABI types (`i32`, `i64`, `f64`, `cstr`, `ptr`, `void`) — *Why:* Dynamically typed VM values must be converted safely to and from the C ABI before jumping into native code.
-- [ ] **Invoke foreign C functions (via `libffi` or typed trampolines):** Bind loaded C symbols as callable foreign functions with signature validation — *Why:* Enables calling arbitrary C functions directly from scripts using standard call syntax.
+- [x] **Define C type descriptors & value marshalling:** Map between `Value` (`f64`, `bool`, `nil`, `String`, raw `Pointer` handle) and C ABI types (`i32`, `i64`, `f64`, `cstr`, `ptr`, `void`) — *Why:* Dynamically typed VM values must be converted safely to and from the C ABI before jumping into native code.
+- [x] **Invoke foreign C functions (via `libffi` or typed trampolines):** Bind loaded C symbols as callable foreign functions with signature validation — *Why:* Enables calling arbitrary C functions directly from scripts using standard call syntax.
 
 ### Microtask 14.3: C Structs & Buffers (Optional)
 - [ ] **Expose raw memory buffers and C-layout struct views:** Support allocating/reading/writing byte buffers and mapping C struct layouts — *Why:* Allows interoperating with C APIs that pass pointers to structs or byte arrays.
+
+### Microtask 14.4: C Binding Generator (Planned)
+- [ ] **Generate Koda FFI wrapper modules from C headers (`.h`):** Parse C declarations (e.g., via `libclang` or a lightweight header parser) and emit `.koda` modules containing `ffi.open`, `ffi.lookup`, and `ffi.bind` wrappers — *Why:* Eliminates tedious and error-prone manual signature declarations when binding larger C libraries.
 
 - **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or a custom `.so` directly from `.koda` scripts.
 

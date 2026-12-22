@@ -1,27 +1,46 @@
 import "ffi"
 import "os"
 
-let lib_path = os.platform == "macos" ? "libSystem.B.dylib" : (os.platform == "windows" ? "kernel32.dll" : "libm.so.6")
+let libm_path = os.platform == "macos" ? "libSystem.B.dylib" : (os.platform == "windows" ? "ucrtbase.dll" : "libm.so.6")
+let libc_path = os.platform == "macos" ? "libSystem.B.dylib" : (os.platform == "windows" ? "ucrtbase.dll" : "libc.so.6")
 
-let sym_name = os.platform == "windows" ? "GetTickCount" : "sin"
+// 1. Call C math functions from libm
+let libm = ffi.open(libm_path)
+let sin_fn = ffi.bind(ffi.lookup(libm, "sin"), "f64", ["f64"])
+let pow_fn = ffi.bind(ffi.lookup(libm, "pow"), "f64", ["f64", "f64"])
+let cos_fn = ffi.bind(ffi.lookup(libm, "cos"), "f64", ["f64"])
 
-let lib = ffi.open(lib_path)
-print("Opened library:", lib)
+print("sin(0) =", sin_fn(0.0))
+print("cos(0) =", cos_fn(0.0))
+print("pow(2, 10) =", pow_fn(2.0, 10.0))
 
-let sym = ffi.lookup(lib, sym_name)
-print("Resolved symbol:", sym)
+// 2. Call C string, integer, and pointer functions from libc
+let libc = ffi.open(libc_path)
+let strlen_fn = ffi.bind(ffi.lookup(libc, "strlen"), "u64", ["cstr"])
+let strcmp_fn = ffi.bind(ffi.lookup(libc, "strcmp"), "i32", ["cstr", "cstr"])
+let abs_fn = ffi.bind(ffi.lookup(libc, "abs"), "i32", ["i32"])
+let getenv_fn = ffi.bind(ffi.lookup(libc, "getenv"), "cstr", ["cstr"])
+let malloc_fn = ffi.bind(ffi.lookup(libc, "malloc"), "ptr", ["u64"])
+let free_fn = ffi.bind(ffi.lookup(libc, "free"), "void", ["ptr"])
 
-// Closing while a symbol still references the library is rejected safely
-let busy = catch ffi.close(lib)
-assert(!busy.ok, "expected close to fail while symbol is alive")
+print("strlen('hello koda') =", strlen_fn("hello koda"))
+print("strcmp('abc', 'abc') =", strcmp_fn("abc", "abc"))
+print("abs(-42) =", abs_fn(-42))
+print("getenv(missing) =", getenv_fn("KODA_UNLIKELY_ENV_VAR_99999"))
+
+let buf = malloc_fn(64)
+assert(buf != nil, "malloc returned null")
+print("Allocated raw pointer:", buf)
+free_fn(buf)
+free_fn(nil)
+
+// 3. Lifecycle & recoverable error handling
+let busy = catch ffi.close(libm)
+assert(!busy.ok, "expected close to fail while bound functions are alive")
 print("Busy close error:", busy.error)
 
-// Releasing the symbol lets us close the library cleanly
-sym = nil
-ffi.close(lib)
-print("Closed library cleanly")
-
-// Recoverable error handling for missing libraries
-let missing = catch ffi.open("lib_does_not_exist_12345.so")
-assert(!missing.ok, "expected missing library to fail")
-print("Missing library error:", missing.error)
+sin_fn = nil
+pow_fn = nil
+cos_fn = nil
+ffi.close(libm)
+print("Closed libm cleanly")

@@ -21,6 +21,15 @@ constexpr const char* kSystemSym =
     "sin";
 #endif
 
+constexpr const char* kLibC =
+#if defined(KODA_OS_LINUX)
+    "libc.so.6";
+#elif defined(KODA_OS_MACOS)
+    "libSystem.B.dylib";
+#elif defined(KODA_OS_WINDOWS)
+    "ucrtbase.dll";
+#endif
+
 } // namespace
 
 TEST_CASE("phase14: ffi open, lookup, and close lifecycle")
@@ -114,4 +123,142 @@ TEST_CASE("phase14: ffi type errors on wrong handle types")
         "ffi.lookup(\"not_a_lib\", \"sin\")\n"
     );
     CHECK(badLookup.result == InterpretResult::RuntimeError);
+}
+
+TEST_CASE("phase14: ffi bind and call math and libc functions")
+{
+    Str code = fmt::format(
+        "import \"ffi\"\n"
+        "let libm = ffi.open(\"{0}\")\n"
+        "let libc = ffi.open(\"{1}\")\n"
+        "let sin_fn = ffi.bind(ffi.lookup(libm, \"sin\"), \"f64\", [\"f64\"])\n"
+        "let cos_fn = ffi.bind(ffi.lookup(libm, \"cos\"), \"f64\", [\"f64\"])\n"
+        "let pow_fn = ffi.bind(ffi.lookup(libm, \"pow\"), \"f64\", [\"f64\", \"f64\"])\n"
+        "print(sin_fn(0.0))\n"
+        "print(cos_fn(0.0))\n"
+        "print(pow_fn(2.0, 10.0))\n"
+        "let strlen_fn = ffi.bind(ffi.lookup(libc, \"strlen\"), \"u64\", [\"cstr\"])\n"
+        "let strcmp_fn = ffi.bind(ffi.lookup(libc, \"strcmp\"), \"i32\", [\"cstr\", \"cstr\"])\n"
+        "let abs_fn = ffi.bind(ffi.lookup(libc, \"abs\"), \"i32\", [\"i32\"])\n"
+        "let getenv_fn = ffi.bind(ffi.lookup(libc, \"getenv\"), \"cstr\", [\"cstr\"])\n"
+        "print(strlen_fn(\"hello koda\"))\n"
+        "print(strcmp_fn(\"abc\", \"abc\"))\n"
+        "print(strcmp_fn(\"a\", \"b\") < 0)\n"
+        "print(abs_fn(-42))\n"
+        "print(getenv_fn(\"KODA_DEFINITELY_UNSET_ENV_VAR_99999\") == nil)\n",
+        kSystemLib, kLibC
+    );
+
+    auto out = test::RunSource(code);
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str(
+            "0\n"
+            "1\n"
+            "1024\n"
+            "10\n"
+            "0\n"
+            "true\n"
+            "42\n"
+            "true\n"
+        )
+    );
+}
+
+TEST_CASE("phase14: ffi pointer roundtrip and void return (malloc/free)")
+{
+    Str code = fmt::format(
+        "import \"ffi\"\n"
+        "let libc = ffi.open(\"{0}\")\n"
+        "let malloc_fn = ffi.bind(ffi.lookup(libc, \"malloc\"), \"ptr\", [\"u64\"])\n"
+        "let free_fn = ffi.bind(ffi.lookup(libc, \"free\"), \"void\", [\"ptr\"])\n"
+        "let p = malloc_fn(32)\n"
+        "print(p != nil)\n"
+        "print(free_fn(p) == nil)\n"
+        "print(free_fn(nil) == nil)\n",
+        kLibC
+    );
+
+    auto out = test::RunSource(code);
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str(
+            "true\n"
+            "true\n"
+            "true\n"
+        )
+    );
+}
+
+TEST_CASE("phase14: ffi bound function keeps library alive and blocks close")
+{
+    Str code = fmt::format(
+        "import \"ffi\"\n"
+        "let libm = ffi.open(\"{0}\")\n"
+        "let sym = ffi.lookup(libm, \"pow\")\n"
+        "let pow_fn = ffi.bind(sym, \"f64\", [\"f64\", \"f64\"])\n"
+        "sym = nil\n"
+        "// Bound function still holds SharedLib, so close must fail\n"
+        "let busy = catch ffi.close(libm)\n"
+        "print(busy.ok)\n"
+        "// Dropping libm still leaves pow_fn valid and callable\n"
+        "libm = nil\n"
+        "print(pow_fn(3.0, 4.0))\n",
+        kSystemLib
+    );
+
+    auto out = test::RunSource(code);
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str(
+            "false\n"
+            "81\n"
+        )
+    );
+}
+
+TEST_CASE("phase14: ffi bind and invocation error cases")
+{
+    Str code = fmt::format(
+        "import \"ffi\"\n"
+        "let libc = ffi.open(\"{0}\")\n"
+        "let free_sym = ffi.lookup(libc, \"free\")\n"
+        "// Unknown return or argument type\n"
+        "let bad_ret = catch ffi.bind(free_sym, \"bogus\", [\"ptr\"])\n"
+        "print(bad_ret.ok)\n"
+        "let bad_arg_type = catch ffi.bind(free_sym, \"void\", [\"bogus\"])\n"
+        "print(bad_arg_type.ok)\n"
+        "// void is not allowed as an argument type\n"
+        "let void_arg = catch ffi.bind(free_sym, \"void\", [\"void\"])\n"
+        "print(void_arg.ok)\n"
+        "// Wrong arity when calling bound function\n"
+        "let free_fn = ffi.bind(free_sym, \"void\", [\"ptr\"])\n"
+        "let bad_arity = catch free_fn()\n"
+        "print(bad_arity.ok)\n"
+        "// Wrong userdata type passed for ptr must fail cleanly (not crash)\n"
+        "let wrong_ud = catch free_fn(libc)\n"
+        "print(wrong_ud.ok)\n"
+        "// Wrong type passed for cstr\n"
+        "let strlen_fn = ffi.bind(ffi.lookup(libc, \"strlen\"), \"u64\", [\"cstr\"])\n"
+        "let wrong_str = catch strlen_fn(123)\n"
+        "print(wrong_str.ok)\n",
+        kLibC
+    );
+
+    auto out = test::RunSource(code);
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str(
+            "false\n"
+            "false\n"
+            "false\n"
+            "false\n"
+            "false\n"
+            "false\n"
+        )
+    );
 }

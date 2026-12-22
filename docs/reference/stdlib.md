@@ -185,15 +185,17 @@ Portable operating-system utilities backed by C++23 `<filesystem>`, `<chrono>`, 
 
 ## `ffi`
 
-Dynamic library loading and Foreign Function Interface utilities.
+Dynamic library loading and Foreign Function Interface utilities (powered by `libffi`).
 
 ```koda
 import "ffi"
 
-let lib = ffi.open("libm.so.6")
-let sym = ffi.lookup(lib, "sin")
-sym = nil
-ffi.close(lib)
+let libm = ffi.open("libm.so.6")
+let pow_fn = ffi.bind(ffi.lookup(libm, "pow"), "f64", ["f64", "f64"])
+print(pow_fn(2.0, 10.0)) // 1024
+
+pow_fn = nil
+ffi.close(libm)
 ```
 
 ### Functions
@@ -202,4 +204,17 @@ ffi.close(lib)
 | :--- | :--- |
 | `ffi.open(path)` | Loads a shared library (`.so` / `.dylib` / `.dll`) and returns an `FfiLibrary` handle. |
 | `ffi.lookup(lib, name)` | Resolves an exported symbol by name from `lib` and returns an `FfiSymbol` handle that keeps the library alive. |
-| `ffi.close(lib)` | Explicitly closes `lib`. Fails with a recoverable error if any symbols derived from `lib` are still alive. |
+| `ffi.bind(sym, retType, argTypes)` | Binds an `FfiSymbol` to a callable Koda function with return type string `retType` and parameter type list `argTypes`. The returned function keeps the underlying library loaded for its lifetime. |
+| `ffi.close(lib)` | Explicitly closes `lib`. Fails with a recoverable error if any symbols or bound functions derived from `lib` are still alive. |
+
+### Supported C Types
+
+| Type Name | C ABI Type | Koda Conversion |
+| :--- | :--- | :--- |
+| `"void"` | `void` | Return type only; returns `nil`. |
+| `"bool"` | `uint8_t` / `bool` | `bool` ↔ `0`/`1`. |
+| `"i8"`, `"i16"`, `"i32"`, `"i64"` | Signed integers | Integer `f64` ↔ C signed integer. |
+| `"u8"`, `"u16"`, `"u32"`, `"u64"` | Unsigned integers | Integer `f64` ↔ C unsigned integer. |
+| `"f32"`, `"f64"` | `float`, `double` | Number `f64` ↔ C floating-point. |
+| `"cstr"`, `"string"`, `"char*"` | `const char*` | `string` or `nil` ↔ NUL-terminated C string or `NULL`. |
+| `"ptr"` | `void*` | `FfiPointer` userdata or `nil` ↔ raw pointer or `NULL`. |
