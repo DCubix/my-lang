@@ -262,3 +262,75 @@ TEST_CASE("phase14: ffi bind and invocation error cases")
         )
     );
 }
+
+TEST_CASE("phase14: ffi struct_type, sizeof, and padding")
+{
+    Str code =
+        "import \"ffi\"\n"
+        "const Color = ffi.struct_type(\"Color\", [\n"
+        "    [\"r\", \"u8\"], [\"g\", \"u8\"], [\"b\", \"u8\"], [\"a\", \"u8\"]\n"
+        "])\n"
+        "const Padded = ffi.struct_type(\"Padded\", [\n"
+        "    [\"tag\", \"u8\"], [\"value\", \"f64\"]\n"
+        "])\n"
+        "const Vec2 = ffi.struct_type(\"Vec2\", [[\"x\", \"f32\"], [\"y\", \"f32\"]])\n"
+        "const Camera2D = ffi.struct_type(\"Camera2D\", [\n"
+        "    [\"offset\", Vec2], [\"target\", Vec2],\n"
+        "    [\"rotation\", \"f32\"], [\"zoom\", \"f32\"]\n"
+        "])\n"
+        "print(ffi.sizeof(\"u8\"))\n"
+        "print(ffi.sizeof(\"i32\"))\n"
+        "print(ffi.sizeof(\"f64\"))\n"
+        "print(ffi.sizeof(Color))\n"
+        "print(ffi.sizeof(Padded))\n"
+        "print(ffi.sizeof(Vec2))\n"
+        "print(ffi.sizeof(Camera2D))\n"
+        "// Error cases\n"
+        "print((catch ffi.sizeof(\"void\")).ok)\n"
+        "print((catch ffi.struct_type(\"Empty\", [])).ok)\n"
+        "print((catch ffi.struct_type(\"Dup\", [[\"a\", \"i32\"], [\"a\", \"i32\"]])).ok)\n"
+        "print((catch ffi.struct_type(\"VoidField\", [[\"a\", \"void\"]])).ok)\n";
+
+    auto out = test::RunSource(code);
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str(
+            "1\n"
+            "4\n"
+            "8\n"
+            "4\n"
+            "16\n"
+            "8\n"
+            "24\n"
+            "false\n"
+            "false\n"
+            "false\n"
+            "false\n"
+        )
+    );
+}
+
+TEST_CASE("phase14: ffi returning C struct by value (libc div_t)")
+{
+    Str code = fmt::format(
+        "import \"ffi\"\n"
+        "let libc = ffi.open(\"{0}\")\n"
+        "const DivT = ffi.struct_type(\"div_t\", [[\"quot\", \"i32\"], [\"rem\", \"i32\"]])\n"
+        "let div_fn = ffi.bind(ffi.lookup(libc, \"div\"), DivT, [\"i32\", \"i32\"])\n"
+        "let res = div_fn(17, 5)\n"
+        "print(res.quot)\n"
+        "print(res.rem)\n",
+        kLibC
+    );
+
+    auto out = test::RunSource(code);
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str(
+            "3\n"
+            "2\n"
+        )
+    );
+}

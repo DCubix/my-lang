@@ -204,7 +204,9 @@ ffi.close(libm)
 | :--- | :--- |
 | `ffi.open(path)` | Loads a shared library (`.so` / `.dylib` / `.dll`) and returns an `FfiLibrary` handle. |
 | `ffi.lookup(lib, name)` | Resolves an exported symbol by name from `lib` and returns an `FfiSymbol` handle that keeps the library alive. |
-| `ffi.bind(sym, retType, argTypes)` | Binds an `FfiSymbol` to a callable Koda function with return type string `retType` and parameter type list `argTypes`. The returned function keeps the underlying library loaded for its lifetime. |
+| `ffi.bind(sym, retType, argTypes)` | Binds an `FfiSymbol` to a callable Koda function with return type `retType` and parameter type list `argTypes` (each a type string or `FfiStruct`). The returned function keeps the underlying library loaded for its lifetime. |
+| `ffi.struct_type(name, fields)` | Defines a C ABI struct layout (`FfiStruct`) from an ordered list of `[fieldName, fieldType]` pairs (supports nested structs). Struct arguments accept Koda maps or struct instances; struct returns produce native Koda struct instances. |
+| `ffi.sizeof(type)` | Returns the C ABI byte size of a primitive type string (except `"void"`) or `FfiStruct`. |
 | `ffi.close(lib)` | Explicitly closes `lib`. Fails with a recoverable error if any symbols or bound functions derived from `lib` are still alive. |
 
 ### Supported C Types
@@ -218,3 +220,21 @@ ffi.close(libm)
 | `"f32"`, `"f64"` | `float`, `double` | Number `f64` ↔ C floating-point. |
 | `"cstr"`, `"string"`, `"char*"` | `const char*` | `string` or `nil` ↔ NUL-terminated C string or `NULL`. |
 | `"ptr"` | `void*` | `FfiPointer` userdata or `nil` ↔ raw pointer or `NULL`. |
+
+### C Binding Generator (`tools/bindgen.py`)
+
+Instead of writing `ffi.lookup` / `ffi.bind` calls by hand, you can generate a Koda wrapper module directly from a C header using `tools/bindgen.py` (powered by `libclang` via `uv`):
+
+```bash
+uv run tools/bindgen.py path/to/library.h --lib foo -o foo.koda
+```
+
+Useful flags:
+- `--lib <name-or-path>`: library base name (e.g. `raylib` → auto-emits cross-platform `os.platform` dispatch for `libraylib.so` / `libraylib.dylib` / `raylib.dll`) or explicit path (required).
+- `--lib-linux`, `--lib-macos`, `--lib-windows`: optional per-OS library name/path overrides.
+- `-o`, `--output <file>`: output `.koda` file (defaults to stdout).
+- `-I <dir>` / `-D <MACRO>`: extra include directories or preprocessor defines for Clang (repeatable).
+- `--prefix <prefix>`: only emit symbols whose C name starts with `<prefix>`.
+- `--strip-prefix`: strip `--prefix` from emitted Koda constant and function names.
+
+The generator resolves `typedef` chains, extracts `enum` values and simple numeric/string `#define` constants, binds fixed-arity C functions, and lists any skipped declarations (such as variadic functions or by-value structs) as comments at the bottom of the generated module.

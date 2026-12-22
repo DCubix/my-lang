@@ -1,0 +1,25 @@
+// Demo script using the generated Raylib FFI bindings.
+// Requires libraylib.so installed on the system library path.
+// Run with: xmake run -w . koda bindings/raylib/hello.koda
+
+import "./raylib"
+
+const bg = { "r": 24, "g": 24, "b": 37, "a": 255 }
+const fg = { "r": 205, "g": 214, "b": 244, "a": 255 }
+const accent = { "r": 137, "g": 180, "b": 250, "a": 255 }
+
+raylib.InitWindow(800, 450, "Koda + Raylib FFI")
+raylib.SetTargetFPS(60)
+
+for (!raylib.WindowShouldClose()) {
+    let mouse = raylib.GetMousePosition()
+
+    raylib.BeginDrawing()
+    raylib.ClearBackground(bg)
+    raylib.DrawText("Hello from Koda + Raylib!", 210, 180, 30, fg)
+    raylib.DrawCircleV(mouse, 18.0, accent)
+    raylib.DrawFPS(12, 12)
+    raylib.EndDrawing()
+}
+
+raylib.CloseWindow()

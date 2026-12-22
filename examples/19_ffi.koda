@@ -34,7 +34,14 @@ print("Allocated raw pointer:", buf)
 free_fn(buf)
 free_fn(nil)
 
-// 3. Lifecycle & recoverable error handling
+// 3. C structs by value (libc div_t)
+const DivT = ffi.struct_type("div_t", [["quot", "i32"], ["rem", "i32"]])
+let div_fn = ffi.bind(ffi.lookup(libc, "div"), DivT, ["i32", "i32"])
+let q = div_fn(17, 5)
+print("sizeof(div_t) =", ffi.sizeof(DivT))
+print("div(17, 5) -> quot:", q.quot, "rem:", q.rem)
+
+// 4. Lifecycle & recoverable error handling
 let busy = catch ffi.close(libm)
 assert(!busy.ok, "expected close to fail while bound functions are alive")
 print("Busy close error:", busy.error)

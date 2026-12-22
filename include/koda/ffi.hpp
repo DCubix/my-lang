@@ -63,6 +63,7 @@ enum class CType : u8
     F64,
     CStr,
     Ptr,
+    Struct,
 };
 
 void RegisterModule(VM& vm);

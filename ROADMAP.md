@@ -277,10 +277,10 @@ fn inc(c) {
 - [x] **Invoke foreign C functions (via `libffi` or typed trampolines):** Bind loaded C symbols as callable foreign functions with signature validation — *Why:* Enables calling arbitrary C functions directly from scripts using standard call syntax.
 
 ### Microtask 14.3: C Structs & Buffers (Optional)
-- [ ] **Expose raw memory buffers and C-layout struct views:** Support allocating/reading/writing byte buffers and mapping C struct layouts — *Why:* Allows interoperating with C APIs that pass pointers to structs or byte arrays.
+- [x] **Expose C-layout struct descriptors & by-value struct marshalling (`ffi.struct_type`, `ffi.sizeof`):** Support defining C ABI struct layouts via `libffi` (`FFI_TYPE_STRUCT`), nesting structs, and passing/returning structs by value between Koda and C — *Why:* Allows interoperating with C APIs like Raylib that pass and return structs by value.
 
-### Microtask 14.4: C Binding Generator (Planned)
-- [ ] **Generate Koda FFI wrapper modules from C headers (`.h`):** Parse C declarations (e.g., via `libclang` or a lightweight header parser) and emit `.koda` modules containing `ffi.open`, `ffi.lookup`, and `ffi.bind` wrappers — *Why:* Eliminates tedious and error-prone manual signature declarations when binding larger C libraries.
+### Microtask 14.4: C Binding Generator (Done)
+- [x] **Generate Koda FFI wrapper modules from C headers (`.h`):** Parse C declarations via `libclang` (`tools/bindgen.py`) and emit `.koda` modules containing `ffi.open`, `ffi.lookup`, `ffi.bind`, `enum` constants, and numeric/string `#define` constants — *Why:* Eliminates tedious and error-prone manual signature declarations when binding larger C libraries.
 
 - **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or a custom `.so` directly from `.koda` scripts.
 
