@@ -624,21 +624,38 @@ RunResult VM::RunInner(usize baseFrameCount)
                     auto closure =
                         std::static_pointer_cast<Closure>(AsObject(callee));
                     const auto& fn = closure->GetFunction();
-                    if (argCount != fn->GetArity())
-                        return RuntimeError(
-                            opOffset,
-                            fmt::format(
-                                "'{}' expects {} arguments but got {}",
-                                fn->GetName(), fn->GetArity(), argCount
-                            )
-                        );
+                    if (argCount < fn->GetMinArity() ||
+                        argCount > fn->GetArity())
+                    {
+                        if (fn->GetArity() != fn->GetMinArity())
+                        {
+                            return RuntimeError(
+                                opOffset,
+                                fmt::format(
+                                    "'{}' expects {}..{} arguments but got {}",
+                                    fn->GetName(), fn->GetMinArity(),
+                                    fn->GetArity(), argCount
+                                )
+                            );
+                        }
+                        else
+                        {
+                            return RuntimeError(
+                                opOffset,
+                                fmt::format(
+                                    "'{}' expects {} arguments but got {}",
+                                    fn->GetName(), fn->GetArity(), argCount
+                                )
+                            );
+                        }
+                    }
 
                     if (m_frames.size() >= kMaxFrames)
                         return RuntimeError(opOffset, "Stack overflow");
 
                     m_frames.push_back({
                         .closure = std::move(closure),
-                        .ip = 0,
+                        .ip = fn->GetEntryIp(argCount),
                         .stackBase = m_stack.size() - argCount - 1,
                     });
                 }
@@ -1270,13 +1287,25 @@ FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
     else if (IsClosure(callee))
     {
         auto closure = std::static_pointer_cast<Closure>(AsObject(callee));
+        auto fn = closure->GetFunction();
 
-        if (args.size() != closure->GetFunction()->GetArity())
-            return std::unexpected(fmt::format(
-                "{}() expects {} arguments, got {}",
-                closure->GetFunction()->GetName(),
-                closure->GetFunction()->GetArity(), args.size()
-            ));
+        if (args.size() < fn->GetMinArity() || args.size() > fn->GetArity())
+        {
+            if (fn->GetArity() != fn->GetMinArity())
+            {
+                return std::unexpected(fmt::format(
+                    "'{}' expects {}..{} arguments but got {}", fn->GetName(),
+                    fn->GetMinArity(), fn->GetArity(), args.size()
+                ));
+            }
+            else
+            {
+                return std::unexpected(fmt::format(
+                    "'{}' expects {} arguments but got {}", fn->GetName(),
+                    fn->GetArity(), args.size()
+                ));
+            }
+        }
 
         if (m_frames.size() >= kMaxFrames)
             return std::unexpected("Stack overflow");
@@ -1288,7 +1317,7 @@ FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
         usize baseFrameCount = m_frames.size();
         m_frames.push_back({
             .closure = std::move(closure),
-            .ip = 0,
+            .ip = fn->GetEntryIp(args.size()),
             .stackBase = m_stack.size() - args.size() - 1,
         });
         if (Run(baseFrameCount) != InterpretResult::Ok)

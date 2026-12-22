@@ -25,4 +25,11 @@ void Upvalue::Close(Value value)
     m_isClosed = true;
     m_closed = std::move(value);
 }
+
+usize Function::GetEntryIp(u8 argCount) const
+{
+    if (m_defaultOffsets.empty())
+        return 0;
+    return m_defaultOffsets[argCount - m_minArity];
+}
 } // namespace koda

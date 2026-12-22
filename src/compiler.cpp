@@ -1456,7 +1456,9 @@ bool Compiler::CompileFnBody(Str name)
         return false;
     }
 
-    u8 arity{ 0 };
+    u8 arity{ 0 }, minArity{ 0 };
+    bool seenDefaults{ false };
+    Vec<usize> defaultOffsets{};
     while (!Check(TokenType::RParen) && !IsAtEnd())
     {
         if (arity == std::numeric_limits<u8>::max())
@@ -1473,11 +1475,36 @@ bool Compiler::CompileFnBody(Str name)
             return false;
         }
 
-        arity++;
+        auto paramTok = Previous();
 
-        DeclareLocal(Previous(), false);
-        CurrentLocals().back().initialized = true;
+        if (Match(TokenType::Equal))
+        {
+            seenDefaults = true;
+            defaultOffsets.push_back(CurrentChunk().GetSize());
+            Expression();
+
+            if (m_panicMode)
+            {
+                m_functionStack.pop_back();
+                return false;
+            }
+        }
+        else
+        {
+            if (seenDefaults)
+            {
+                Error("Required parameter cannot follow a default parameter");
+                m_functionStack.pop_back();
+                return false;
+            }
+
+            minArity++;
+        }
+
+        DeclareLocal(paramTok, false);
+        LastLocal().initialized = true;
         CurrentStackDepth()++;
+        arity++;
 
         if (!Check(TokenType::RParen) && !IsAtEnd())
         {
@@ -1489,7 +1516,13 @@ bool Compiler::CompileFnBody(Str name)
             }
         }
     }
+
+    if (seenDefaults)
+        defaultOffsets.push_back(CurrentChunk().GetSize());
+
     CurrentFn().function->SetArity(arity);
+    CurrentFn().function->SetMinArity(minArity);
+    CurrentFn().function->SetDefaultOffsets(std::move(defaultOffsets));
 
     Consume(TokenType::RParen, "Expected ')' after parameters");
     if (m_panicMode)

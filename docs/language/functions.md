@@ -22,6 +22,20 @@ print(greet("Koda"))  // Hello, Koda!
 
 Calling a function with the wrong number of arguments raises a runtime error with a full call-stack trace.
 
+## Default Parameter Values
+
+Trailing parameters can specify default expressions with `= expr`. Defaults are evaluated fresh on each call, can reference earlier parameters, and are only used when the argument is omitted (explicitly passing `nil` keeps `nil`):
+
+```koda
+fn log(msg, level = "info") => "[{level}] {msg}"
+print(log("started"))           // [info] started
+print(log("failed", "error"))   // [error] failed
+print(log("raw", nil))          // [nil] raw
+
+fn rect(w, h = w) => w * h
+print(rect(5), rect(5, 3))      // 25 15
+```
+
 ## Recursion
 
 Functions can call themselves recursively up to the VM's call-frame limit (`256` frames):

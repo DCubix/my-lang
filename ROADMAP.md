@@ -234,7 +234,7 @@ fn inc(c) {
 
 ---
 
-## Phase 12: Language Ergonomics & Recoverable Errors — Complexity: Medium (3/5)
+## Phase 12: Language Ergonomics & Recoverable Errors (Done)
 
 ### Microtask 12.1: Anonymous Functions & Lambdas
 - [x] **Support inline function expressions (`fn(x) { ... }` and/or `(x) => expr`):** Register `KwFn` (and arrow syntax if desired) as a Pratt prefix expression that compiles a nested `FunctionContext` and emits `Op::Closure` without binding a name — *Why:* Inline callbacks make higher-order builtins like `map`, `where`, `reduce`, and `sort` ergonomic without cluttering scopes with one-off helper names.
@@ -249,10 +249,9 @@ fn inc(c) {
 
 ### Microtask 12.4: Loops, Default Parameters & Destructuring
 - [x] **Index/key-value iteration (`for (let i, x in list)` / `for (let k, v in map)`):** Allow a second loop variable in `ForStatement()` to receive the current index or map value alongside the key — *Why:* Avoids manual counter variables and redundant `map[k]` lookups inside loops.
-- [ ] **Default parameter values (`fn log(msg, level = "info")`):** Track minimum required arity on `Function` and fill omitted trailing arguments with compiled defaults — *Why:* Reduces wrapper functions and makes library APIs more ergonomic.
-- [ ] **Destructuring bindings (`let [a, b] = pair`, `let { x, y } = pt`):** Desugar list/struct patterns in `let`/`const` declarations into index/property loads — *Why:* Pairs naturally with `[value, err]` error returns and multi-value helpers.
+- [x] **Default parameter values (`fn log(msg, level = "info")`):** Track minimum required arity on `Function` and fill omitted trailing arguments with compiled defaults — *Why:* Reduces wrapper functions and makes library APIs more ergonomic.
 
-- **Runnable Milestone:** Expressive scripts using lambdas, destructuring, named structs, and recoverable error handling without exceptions.
+- **Runnable Milestone:** Expressive scripts using lambdas, default parameters, named structs, ternaries, pair iteration, and recoverable `catch` / `Result` error handling without exceptions.
 
 ---
 
@@ -302,6 +301,7 @@ fn inc(c) {
 ---
 
 ## Future Work
+- **Destructuring Bindings:** `let [a, b] = pair` and `let { x, y } = pt` desugared in `VarDeclaration` into index/property loads — *Why:* Concise unpacking of lists, structs, and `Result` values.
 - **Async / Event Loop:** Promises/Futures (`async` / `await`) built atop Phase 13's fibers and an I/O event loop — *Why:* Enables non-blocking I/O without manually orchestrating fibers or OS threads.
 - **Multi-threaded Workers & Channels:** Isolated `koda::Engine` instances on OS threads communicating via message-passing channels (`thread` / `channel` / `parallel.map`) — *Why:* Unlocks multi-core CPU parallelism without sharing mutable RC objects across threads.
 - **RC Cycle Handling:** Weak references (`weak`) or a cycle collector for cyclic closures/objects — *Why:* Pure reference counting cannot free reference cycles (e.g., `a.next = b; b.next = a`) on its own.

@@ -13,8 +13,11 @@ namespace koda
 class Function : public Object
 {
 public:
-    explicit Function(Str name, u8 arity = 0)
-        : Object(ObjectType::Function), m_arity(arity), m_name(std::move(name))
+    explicit Function(
+        Str name, u8 arity = 0, u8 minArity = 0, Vec<usize> defaultOffsets = {}
+    )
+        : Object(ObjectType::Function), m_arity(arity), m_minArity(minArity),
+          m_name(std::move(name)), m_defaultOffsets(std::move(defaultOffsets))
     {
     }
 
@@ -22,19 +25,28 @@ public:
     const Chunk& GetChunk() const { return m_chunk; }
 
     u8 GetArity() const { return m_arity; }
+    u8 GetMinArity() const { return m_minArity; }
     const Str& GetName() const { return m_name; }
     u16 GetUpvalueCount() const { return m_upvalueCount; }
 
     void SetArity(u8 arity) { m_arity = arity; }
+    void SetMinArity(u8 minArity) { m_minArity = minArity; }
     void SetName(const Str& name) { m_name = name; }
     void SetUpvalueCount(u16 count) { m_upvalueCount = count; }
+    void SetDefaultOffsets(Vec<usize> defaultOffsets)
+    {
+        m_defaultOffsets = std::move(defaultOffsets);
+    }
+
+    usize GetEntryIp(u8 argCount) const;
 
 private:
     Chunk m_chunk{};
     u8 m_arity{ 0 };
+    u8 m_minArity{ 0 };
     Str m_name{}; // empty = top-level script
-
     u16 m_upvalueCount{ 0 };
+    Vec<usize> m_defaultOffsets{};
 };
 
 class NativeContext;
