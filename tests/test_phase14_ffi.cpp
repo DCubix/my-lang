@@ -263,46 +263,41 @@ TEST_CASE("phase14: ffi bind and invocation error cases")
     );
 }
 
-TEST_CASE("phase14: ffi struct_type, sizeof, and padding")
+TEST_CASE("phase14: ffi struct_layout, array_type, offsets, and sizeof")
 {
     Str code =
         "import \"ffi\"\n"
-        "const Color = ffi.struct_type(\"Color\", [\n"
-        "    [\"r\", \"u8\"], [\"g\", \"u8\"], [\"b\", \"u8\"], [\"a\", \"u8\"]\n"
-        "])\n"
-        "const Padded = ffi.struct_type(\"Padded\", [\n"
-        "    [\"tag\", \"u8\"], [\"value\", \"f64\"]\n"
-        "])\n"
-        "const Vec2 = ffi.struct_type(\"Vec2\", [[\"x\", \"f32\"], [\"y\", \"f32\"]])\n"
-        "const Camera2D = ffi.struct_type(\"Camera2D\", [\n"
-        "    [\"offset\", Vec2], [\"target\", Vec2],\n"
-        "    [\"rotation\", \"f32\"], [\"zoom\", \"f32\"]\n"
-        "])\n"
-        "print(ffi.sizeof(\"u8\"))\n"
-        "print(ffi.sizeof(\"i32\"))\n"
-        "print(ffi.sizeof(\"f64\"))\n"
-        "print(ffi.sizeof(Color))\n"
-        "print(ffi.sizeof(Padded))\n"
-        "print(ffi.sizeof(Vec2))\n"
-        "print(ffi.sizeof(Camera2D))\n"
+        "const Color = ffi.struct_layout([\"u8\", \"u8\", \"u8\", \"u8\"])\n"
+        "const Padded = ffi.struct_layout([\"u8\", \"f64\"])\n"
+        "const Vec2 = ffi.struct_layout([\"f32\", \"f32\"])\n"
+        "const Camera2D = ffi.struct_layout([Vec2, Vec2, \"f32\", \"f32\"])\n"
+        "const Float4 = ffi.array_type(\"f32\", 4)\n"
+        "const WithArr = ffi.struct_layout([\"u8\", Float4])\n"
+        "print(ffi.sizeof(\"u8\"), ffi.sizeof(\"i32\"), ffi.sizeof(\"f64\"))\n"
+        "print(ffi.sizeof(Color), ffi.sizeof(Padded), ffi.sizeof(Vec2), ffi.sizeof(Camera2D))\n"
+        "print(ffi.sizeof(Float4), ffi.sizeof(WithArr))\n"
+        "print(ffi.offsets(Padded))\n"
+        "print(ffi.offsets(Camera2D))\n"
+        "print(ffi.offsets(WithArr))\n"
         "// Error cases\n"
         "print((catch ffi.sizeof(\"void\")).ok)\n"
-        "print((catch ffi.struct_type(\"Empty\", [])).ok)\n"
-        "print((catch ffi.struct_type(\"Dup\", [[\"a\", \"i32\"], [\"a\", \"i32\"]])).ok)\n"
-        "print((catch ffi.struct_type(\"VoidField\", [[\"a\", \"void\"]])).ok)\n";
+        "print((catch ffi.struct_layout([])).ok)\n"
+        "print((catch ffi.struct_layout([\"void\"])).ok)\n"
+        "print((catch ffi.array_type(\"f32\", 0)).ok)\n"
+        "print((catch ffi.array_type(\"void\", 4)).ok)\n";
 
     auto out = test::RunSource(code);
     CHECK(out.result == InterpretResult::Ok);
     CHECK_EQ(
         out.output,
         Str(
-            "1\n"
-            "4\n"
-            "8\n"
-            "4\n"
-            "16\n"
-            "8\n"
-            "24\n"
+            "1 4 8\n"
+            "4 16 8 24\n"
+            "16 20\n"
+            "[0, 8]\n"
+            "[0, 8, 16, 20]\n"
+            "[0, 4]\n"
+            "false\n"
             "false\n"
             "false\n"
             "false\n"
@@ -311,16 +306,18 @@ TEST_CASE("phase14: ffi struct_type, sizeof, and padding")
     );
 }
 
-TEST_CASE("phase14: ffi returning C struct by value (libc div_t)")
+TEST_CASE("phase14: ffi returning C struct by value into Buffer (libc div_t)")
 {
     Str code = fmt::format(
         "import \"ffi\"\n"
+        "import \"buffer\"\n"
         "let libc = ffi.open(\"{0}\")\n"
-        "const DivT = ffi.struct_type(\"div_t\", [[\"quot\", \"i32\"], [\"rem\", \"i32\"]])\n"
+        "const DivT = ffi.struct_layout([\"i32\", \"i32\"])\n"
+        "const off = ffi.offsets(DivT)\n"
         "let div_fn = ffi.bind(ffi.lookup(libc, \"div\"), DivT, [\"i32\", \"i32\"])\n"
         "let res = div_fn(17, 5)\n"
-        "print(res.quot)\n"
-        "print(res.rem)\n",
+        "print(type(res), len(res))\n"
+        "print(buffer.read_i32(res, off[0]), buffer.read_i32(res, off[1]))\n",
         kLibC
     );
 
@@ -329,8 +326,59 @@ TEST_CASE("phase14: ffi returning C struct by value (libc div_t)")
     CHECK_EQ(
         out.output,
         Str(
-            "3\n"
-            "2\n"
+            "buffer 8\n"
+            "3 2\n"
+        )
+    );
+}
+
+TEST_CASE("phase14: ffi Buffer out-param, view, addr, read_ptr, write_ptr, cstr")
+{
+    Str code = fmt::format(
+        "import \"ffi\"\n"
+        "import \"buffer\"\n"
+        "let libm = ffi.open(\"{0}\")\n"
+        "let libc = ffi.open(\"{1}\")\n"
+        "// 1. Out-param via Buffer passed directly as ptr (double modf(double, double*))\n"
+        "let modf_fn = ffi.bind(ffi.lookup(libm, \"modf\"), \"f64\", [\"f64\", \"ptr\"])\n"
+        "let intPart = buffer.alloc(8)\n"
+        "let frac = modf_fn(3.75, intPart)\n"
+        "print(buffer.read_f64(intPart, 0), frac)\n"
+        "// 2. ffi.view on C-allocated memory + ffi.cstr\n"
+        "let malloc_fn = ffi.bind(ffi.lookup(libc, \"malloc\"), \"ptr\", [\"u64\"])\n"
+        "let free_fn = ffi.bind(ffi.lookup(libc, \"free\"), \"void\", [\"ptr\"])\n"
+        "let raw = malloc_fn(16)\n"
+        "let view = ffi.view(raw, 16)\n"
+        "buffer.write_cstr(view, 0, \"hello ffi\")\n"
+        "print(ffi.cstr(raw))\n"
+        "free_fn(raw)\n"
+        "// 3. ffi.addr, ffi.write_ptr, ffi.read_ptr round-trip\n"
+        "let target = buffer.from_string(\"hi\\0\")\n"
+        "let holder = buffer.alloc(ffi.sizeof(\"ptr\"))\n"
+        "ffi.write_ptr(holder, 0, target)\n"
+        "let p = ffi.read_ptr(holder, 0)\n"
+        "print(ffi.cstr(p))\n"
+        "ffi.write_ptr(holder, 0, nil)\n"
+        "print(ffi.read_ptr(holder, 0) == nil, ffi.cstr(nil) == nil)\n"
+        "// 4. Error guards\n"
+        "print((catch ffi.view(nil, 4)).ok)\n"
+        "print((catch ffi.view(nil, -1)).ok)\n"
+        "print(len(ffi.view(nil, 0)))\n",
+        kSystemLib, kLibC
+    );
+
+    auto out = test::RunSource(code);
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str(
+            "3 0.75\n"
+            "hello ffi\n"
+            "hi\n"
+            "true true\n"
+            "false\n"
+            "false\n"
+            "0\n"
         )
     );
 }

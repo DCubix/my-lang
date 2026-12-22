@@ -229,9 +229,16 @@ ffi.close(libm)
 | :--- | :--- |
 | `ffi.open(path)` | Loads a shared library (`.so` / `.dylib` / `.dll`) and returns an `FfiLibrary` handle. |
 | `ffi.lookup(lib, name)` | Resolves an exported symbol by name from `lib` and returns an `FfiSymbol` handle that keeps the library alive. |
-| `ffi.bind(sym, retType, argTypes)` | Binds an `FfiSymbol` to a callable Koda function with return type `retType` and parameter type list `argTypes` (each a type string or `FfiStruct`). The returned function keeps the underlying library loaded for its lifetime. |
-| `ffi.struct_type(name, fields)` | Defines a C ABI struct layout (`FfiStruct`) from an ordered list of `[fieldName, fieldType]` pairs (supports nested structs). Struct arguments accept Koda maps or struct instances; struct returns produce native Koda struct instances. |
-| `ffi.sizeof(type)` | Returns the C ABI byte size of a primitive type string (except `"void"`) or `FfiStruct`. |
+| `ffi.bind(sym, retType, argTypes)` | Binds an `FfiSymbol` to a callable Koda function with return type `retType` and parameter type list `argTypes` (each a type string or `FfiStruct` layout). The returned function keeps the underlying library loaded for its lifetime. |
+| `ffi.struct_layout(types)` | Defines a C ABI struct layout (`FfiStruct`) from an ordered list of field types (primitives, nested `struct_layout`s, or `array_type`s). By-value struct arguments accept a `buffer` zero-copy, and struct returns produce a `buffer`. |
+| `ffi.array_type(elemType, count)` | Defines a fixed-size C array layout (`T[count]`) usable inside `ffi.struct_layout` and `ffi.sizeof`. |
+| `ffi.offsets(layout)` | Returns a list of exact platform ABI byte offsets for each field/element in `layout`. |
+| `ffi.sizeof(type)` | Returns the C ABI byte size of a primitive type string (except `"void"`) or `FfiStruct` / `array_type` layout. |
+| `ffi.view(ptr, byteLen)` | Wraps a C-owned `FfiPointer` as a bounds-checked, non-owning `buffer` view of `byteLen` bytes. |
+| `ffi.addr(buf)` | Returns the raw `FfiPointer` to the start of `buf` (or `nil` if empty/null). |
+| `ffi.read_ptr(buf, offset)` | Reads a pointer-sized field at `offset` inside `buf`, returning an `FfiPointer` or `nil`. |
+| `ffi.write_ptr(buf, offset, val)` | Writes a pointer (`buffer`, `FfiPointer`, or `nil`) at `offset` inside `buf`. |
+| `ffi.cstr(ptr)` | Reads a NUL-terminated C string from an `FfiPointer` (or returns `nil` for `nil`). |
 | `ffi.close(lib)` | Explicitly closes `lib`. Fails with a recoverable error if any symbols or bound functions derived from `lib` are still alive. |
 
 ### Supported C Types
@@ -244,7 +251,7 @@ ffi.close(libm)
 | `"u8"`, `"u16"`, `"u32"`, `"u64"` | Unsigned integers | Integer `f64` ↔ C unsigned integer. |
 | `"f32"`, `"f64"` | `float`, `double` | Number `f64` ↔ C floating-point. |
 | `"cstr"`, `"string"`, `"char*"` | `const char*` | `string` or `nil` ↔ NUL-terminated C string or `NULL`. |
-| `"ptr"` | `void*` | `FfiPointer` userdata or `nil` ↔ raw pointer or `NULL`. |
+| `"ptr"` | `void*` | `buffer`, `FfiPointer`, or `nil` ↔ raw pointer or `NULL`. |
 
 ### C Binding Generator (`tools/bindgen.py`)
 

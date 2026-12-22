@@ -1,4 +1,5 @@
 import "ffi"
+import "buffer"
 import "os"
 
 let libm_path = os.platform == "macos" ? "libSystem.B.dylib" : (os.platform == "windows" ? "ucrtbase.dll" : "libm.so.6")
@@ -30,16 +31,24 @@ print("getenv(missing) =", getenv_fn("KODA_UNLIKELY_ENV_VAR_99999"))
 
 let buf = malloc_fn(64)
 assert(buf != nil, "malloc returned null")
-print("Allocated raw pointer:", buf)
+let view = ffi.view(buf, 64)
+buffer.write_cstr(view, 0, "hello via ffi.view")
+print("C buffer text:", ffi.cstr(buf))
 free_fn(buf)
 free_fn(nil)
 
-// 3. C structs by value (libc div_t)
-const DivT = ffi.struct_type("div_t", [["quot", "i32"], ["rem", "i32"]])
+// 3. C structs by value (libc div_t) & pointer out-params (libm modf)
+const DivT = ffi.struct_layout(["i32", "i32"])
+const div_off = ffi.offsets(DivT)
 let div_fn = ffi.bind(ffi.lookup(libc, "div"), DivT, ["i32", "i32"])
 let q = div_fn(17, 5)
 print("sizeof(div_t) =", ffi.sizeof(DivT))
-print("div(17, 5) -> quot:", q.quot, "rem:", q.rem)
+print("div(17, 5) -> quot:", buffer.read_i32(q, div_off[0]), "rem:", buffer.read_i32(q, div_off[1]))
+
+let modf_fn = ffi.bind(ffi.lookup(libm, "modf"), "f64", ["f64", "ptr"])
+let int_part = buffer.alloc(8)
+let frac_part = modf_fn(3.75, int_part)
+print("modf(3.75) -> int:", buffer.read_f64(int_part, 0), "frac:", frac_part)
 
 // 4. Lifecycle & recoverable error handling
 let busy = catch ffi.close(libm)
@@ -49,5 +58,6 @@ print("Busy close error:", busy.error)
 sin_fn = nil
 pow_fn = nil
 cos_fn = nil
+modf_fn = nil
 ffi.close(libm)
 print("Closed libm cleanly")
