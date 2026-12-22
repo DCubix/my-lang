@@ -14,6 +14,7 @@
 #include "koda/lexer.hpp"
 #include "koda/native_binder.hpp"
 #include "koda/stdlib.hpp"
+#include "koda/ffi.hpp"
 
 #include "fmt/format.h"
 #include "fmt/ranges.h"
@@ -28,6 +29,7 @@ VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
 
     RegisterCore();
     stdlib::RegisterAll(*this);
+    ffi::RegisterModule(*this);
 }
 
 void VM::Push(Value value) { m_stack.push_back(std::move(value)); }

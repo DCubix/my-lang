@@ -4,13 +4,16 @@ add_rules("plugin.compile_commands.autoupdate", {outputdir = "build"})
 set_languages("c++23")
 set_warnings("all", "extra")
 
-add_requires("fmt", "argparse")
+add_requires("fmt", "argparse", "libffi")
 
 -- Core language library (lexer, parser, AST, VM/interpreter, etc.)
 target("koda_core")
     set_kind("static")
     add_includedirs("include", {public = true})
-    add_packages("fmt", "argparse", {public = true})
+    add_packages("fmt", "argparse", "libffi", {public = true})
+    if is_plat("linux") then
+        add_syslinks("dl")
+    end
     add_files("src/**.cpp")
     remove_files("src/main.cpp")
 

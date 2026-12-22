@@ -180,3 +180,26 @@ Portable operating-system utilities backed by C++23 `<filesystem>`, `<chrono>`, 
 | `os.chdir(dir)` | Changes the current working directory to `dir`. |
 | `os.sleep(sec)` | Sleeps the current thread for `sec` seconds (must be a positive finite number). |
 | `os.time()` | Returns wall-clock Unix epoch time in seconds (`f64`, from `std::chrono::system_clock`). |
+
+---
+
+## `ffi`
+
+Dynamic library loading and Foreign Function Interface utilities.
+
+```koda
+import "ffi"
+
+let lib = ffi.open("libm.so.6")
+let sym = ffi.lookup(lib, "sin")
+sym = nil
+ffi.close(lib)
+```
+
+### Functions
+
+| Function | Description |
+| :--- | :--- |
+| `ffi.open(path)` | Loads a shared library (`.so` / `.dylib` / `.dll`) and returns an `FfiLibrary` handle. |
+| `ffi.lookup(lib, name)` | Resolves an exported symbol by name from `lib` and returns an `FfiSymbol` handle that keeps the library alive. |
+| `ffi.close(lib)` | Explicitly closes `lib`. Fails with a recoverable error if any symbols derived from `lib` are still alive. |

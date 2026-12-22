@@ -7,6 +7,16 @@
 #include <string_view>
 #include <vector>
 
+#if defined(_WIN32) || defined(__CYGWIN__) || defined(__MINGW32__)
+#define KODA_OS_WINDOWS
+#elif defined(__linux__)
+#define KODA_OS_LINUX
+#elif defined(__APPLE__)
+#define KODA_OS_MACOS
+#else
+#error "Unsupported OS"
+#endif
+
 namespace koda
 {
 using i8 = int8_t;

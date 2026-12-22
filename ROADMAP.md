@@ -270,7 +270,7 @@ fn inc(c) {
 ## Phase 14: Foreign Function Interface (FFI)
 
 ### Microtask 14.1: Dynamic Library Loading
-- [ ] **Add `Library` / `NativeSymbol` objects backed by `dlopen` / `dlsym` / `dlclose`:** Load shared libraries (`.so` / `.dylib` / `.dll`) at runtime and look up C symbol addresses with RC-managed handle lifetimes — *Why:* Letting scripts load native shared libraries unlocks existing C libraries without recompiling the VM.
+- [x] **Add `Library` / `NativeSymbol` objects backed by `dlopen` / `dlsym` / `dlclose`:** Load shared libraries (`.so` / `.dylib` / `.dll`) at runtime and look up C symbol addresses with RC-managed handle lifetimes — *Why:* Letting scripts load native shared libraries unlocks existing C libraries without recompiling the VM.
 
 ### Microtask 14.2: C Type Marshalling & Foreign Calls
 - [ ] **Define C type descriptors & value marshalling:** Map between `Value` (`f64`, `bool`, `nil`, `String`, raw `Pointer` handle) and C ABI types (`i32`, `i64`, `f64`, `cstr`, `ptr`, `void`) — *Why:* Dynamically typed VM values must be converted safely to and from the C ABI before jumping into native code.

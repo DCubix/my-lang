@@ -1,0 +1,27 @@
+import "ffi"
+import "os"
+
+let lib_path = os.platform == "macos" ? "libSystem.B.dylib" : (os.platform == "windows" ? "kernel32.dll" : "libm.so.6")
+
+let sym_name = os.platform == "windows" ? "GetTickCount" : "sin"
+
+let lib = ffi.open(lib_path)
+print("Opened library:", lib)
+
+let sym = ffi.lookup(lib, sym_name)
+print("Resolved symbol:", sym)
+
+// Closing while a symbol still references the library is rejected safely
+let busy = catch ffi.close(lib)
+assert(!busy.ok, "expected close to fail while symbol is alive")
+print("Busy close error:", busy.error)
+
+// Releasing the symbol lets us close the library cleanly
+sym = nil
+ffi.close(lib)
+print("Closed library cleanly")
+
+// Recoverable error handling for missing libraries
+let missing = catch ffi.open("lib_does_not_exist_12345.so")
+assert(!missing.ok, "expected missing library to fail")
+print("Missing library error:", missing.error)
