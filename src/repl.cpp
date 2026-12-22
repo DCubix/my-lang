@@ -20,6 +20,12 @@
 #include <termios.h>
 #include <unistd.h>
 #elif defined(KODA_OS_WINDOWS)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <conio.h>
 #include <io.h>
 #include <windows.h>

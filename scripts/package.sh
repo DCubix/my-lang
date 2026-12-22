@@ -62,7 +62,7 @@ extract_targetfile()
     xmake show -t "$target" 2>/dev/null \
         | sed -n 's/^[[:space:]]*targetfile:[[:space:]]*//p' \
         | head -n 1 \
-        | sed 's/\x1b\[[0-9;]*m//g'
+        | sed $'s/\033\\[[0-9;]*m//g'
 }
 
 extract_section_paths()
@@ -70,7 +70,7 @@ extract_section_paths()
     local target="$1"
     local section="$2"
     xmake show -t "$target" 2>/dev/null \
-        | sed 's/\x1b\[[0-9;]*m//g' \
+        | sed $'s/\033\\[[0-9;]*m//g' \
         | awk -v sec="${section}:" '
             $1 == sec { in_sec = 1; next }
             in_sec && $0 ~ /^[[:space:]]+-> / {

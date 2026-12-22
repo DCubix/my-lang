@@ -33,6 +33,9 @@ target("koda_core")
     if is_plat("linux") then
         add_syslinks("dl")
     end
+    if is_plat("windows") then
+        add_defines("NOMINMAX", "WIN32_LEAN_AND_MEAN", "_CRT_SECURE_NO_WARNINGS", {public = true})
+    end
     on_load(function (target)
         local ver = get_config("koda_version") or "0.1.0"
         target:add("defines", 'KODA_VERSION="' .. ver .. '"', {public = true})

@@ -101,7 +101,7 @@ jobs:
         shell: bash
         run: |
           VERSION="${{ steps.version_unix.outputs.version }}"
-          ./scripts/package.sh \
+          bash ./scripts/package.sh \
             --os "${{ matrix.os }}" \
             --arch "${{ matrix.arch }}" \
             --version "${VERSION}" \
