@@ -9,8 +9,8 @@ Built-in functions are registered in the global namespace and are available in e
 | `print(args...)` | Formats all arguments separated by spaces and writes a trailing newline to the VM output sink (`stdout` by default). Returns `nil`. |
 | `input(prompt?)` | Optionally prints `prompt` (without a newline), flushes `stdout`, and reads a line from `stdin`. Returns the line string, or `nil` on EOF. |
 | `clock()` | Returns monotonic elapsed time in seconds (`f64`) from `std::chrono::steady_clock`. |
-| `len(value)` | Returns the length of a `string` (byte count), `list` (element count), or `map` (entry count). |
-| `type(value)` | Returns the runtime type name as a string (`"nil"`, `"bool"`, `"number"`, `"string"`, `"list"`, `"map"`, `"function"`, `"struct"`, a struct's name, or a `UserData` tag). |
+| `len(value)` | Returns the length of a `string` (byte count), `list` (element count), `map` (entry count), or `buffer` (byte count). |
+| `type(value)` | Returns the runtime type name as a string (`"nil"`, `"bool"`, `"number"`, `"string"`, `"list"`, `"map"`, `"buffer"`, `"function"`, `"struct"`, a struct's name, or a `UserData` tag). |
 | `str(value)` | Formats any value into a string (same representation as `print`). |
 | `bool(value)` | Converts any value to `true` or `false` using Koda's truthiness rules. |
 | `num(value)` | Converts a number, bool (`1`/`0`), or trimmed string (decimal, `0x`, `0o`, `0b`) to a number, or returns `nil` if unparseable. |

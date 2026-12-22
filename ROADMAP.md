@@ -282,7 +282,26 @@ fn inc(c) {
 ### Microtask 14.4: C Binding Generator (Done)
 - [x] **Generate Koda FFI wrapper modules from C headers (`.h`):** Parse C declarations via `libclang` (`tools/bindgen.py`) and emit `.koda` modules containing `ffi.open`, `ffi.lookup`, `ffi.bind`, `enum` constants, and numeric/string `#define` constants — *Why:* Eliminates tedious and error-prone manual signature declarations when binding larger C libraries.
 
-- **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or a custom `.so` directly from `.koda` scripts.
+### Microtask 14.5: Core `Buffer` Type (`ObjectType::Buffer`) (Done)
+- [x] **Add first-class `Buffer` object (`SP<Vec<u8>> m_owner`, `u8* m_data`, `usize m_size`):** Support owned byte allocations, RC-safe sub-slices (sharing `m_owner`), and non-owning borrowed views (`m_owner == nullptr`) — *Why:* A single contiguous byte-slice primitive unifies binary I/O, sub-views, and zero-copy C interop without duplicating buffer types.
+- [x] **Wire `Buffer` into VM operations & builtins:** Support `buf[i]` / `buf[i] = byte` (with bounds and `0..255` checks), `len(buf)`, `type(buf) == "buffer"`, equality/formatting, and truthiness (`size > 0`) — *Why:* Makes buffers feel native to Koda alongside `List` and `String`.
+
+### Microtask 14.6: `buffer` Stdlib Module & Binary `io` Upgrade
+- [ ] **Add stdlib `buffer` module:** Expose `alloc`, `from_string`, `to_string`, `slice`, `copy`, `fill`, and typed readers/writers (`read_i8..u64`, `read_f32/f64`, `read_ptr`, `read_cstr`, and matching `write_*`) with bounds checking — *Why:* Gives scripts safe, structured binary packing/unpacking for both file formats and C structs.
+- [ ] **Upgrade `io.read_bytes` and `io.write_bytes` to use `Buffer`:** Return and accept `Buffer` directly instead of `List` of `f64` — *Why:* Eliminates per-byte `Value` boxing overhead (~24× less memory) and connects binary file I/O directly to `buffer` and `ffi`.
+
+### Microtask 14.7: Simplify `ffi` Around `Buffer` (Zero-Copy Structs, Arrays & Views)
+- [ ] **Replace C++ Map/Struct marshalling with `Buffer`-backed C structs:** Simplify `ffi.cpp` to `ffi.struct_layout([types])`, `ffi.offsets(layout)`, `ffi.array_type(elem, count)`, and `ffi.sizeof(type)`, passing/returning `Buffer`s zero-copy for by-value structs and accepting `Buffer` directly for `"ptr"` params — *Why:* Cuts recursive marshalling complexity from `ffi.cpp`, supports out-params and fixed-size arrays inside structs (`Material`, `VrStereoConfig`, `AutomationEvent`, `ModelAnimation`), and lets one `Buffer` work for both by-value and pointer C calls.
+- [ ] **Add `ffi.view(ptr, byteLen)` and `ffi.addr(buf)`:** Wrap C-returned `FfiPointer`s in bounds-checked non-owning `Buffer` views and obtain raw pointers from `Buffer`s when populating pointer fields — *Why:* Enables reading/writing C-owned arrays (e.g. `LoadWaveSamples`, `LoadImageColors`) and nested pointers without copying.
+
+### Microtask 14.8: Update `bindgen.py` for Buffer-Backed Structs & Arrays
+- [ ] **Emit `Buffer`-backed struct helpers & array types in `tools/bindgen.py`:** Generate `ffi.struct_layout`, `ffi.array_type`, load-time `ffi.offsets(...)` lookups, and ergonomic Koda constructors/getters/setters (using `buffer.slice` for nested structs/arrays), then regenerate `bindings/raylib/raylib.koda` — *Why:* Keeps call sites ergonomic and portable across OS/architectures while unlocking all previously skipped Raylib struct types.
+
+### Microtask 14.9: Variadic Functions & C Callbacks
+- [ ] **Add variadic bindings (`ffi.bind_variadic` via `ffi_prep_cif_var`):** Support calling C variadic functions like `TraceLog` and `TextFormat` — *Why:* Covers C APIs that take variable argument lists without crashing on platform ABI mismatches.
+- [ ] **Add C callbacks (`ffi.callback` via `ffi_closure_alloc`):** Wrap Koda callables in RC-managed `ffi_closure` handles that invoke `VM::CallValue` and expose an `FfiPointer` — *Why:* Unlocks C callback APIs like `SetAudioStreamCallback` and `SetTraceLogCallback`.
+
+- **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or full Raylib bindings (including out-params, struct arrays, variadics, and callbacks) directly from `.koda` scripts.
 
 ---
 

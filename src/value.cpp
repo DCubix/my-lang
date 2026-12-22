@@ -8,6 +8,7 @@
 #include "koda/struct.hpp"
 #include "koda/module.hpp"
 #include "koda/userdata.hpp"
+#include "koda/buffer.hpp"
 
 #include "aliasing.hpp"
 
@@ -37,6 +38,8 @@ bool IsTruthy(const Value& v)
                     return !obj->As<List>().GetElements().empty();
                 if (obj->IsMap())
                     return !obj->As<Map>().GetEntries().empty();
+                if (obj->IsBuffer())
+                    return obj->As<Buffer>().GetSize() > 0;
                 return true;
             },
         },
@@ -110,6 +113,8 @@ StrView ValueTypeName(const Value& v)
                         return "module";
                     case ObjectType::UserData:
                         return obj->As<UserData>().GetTypeName();
+                    case ObjectType::Buffer:
+                        return "buffer";
                     default:
                         return "object";
                 }
@@ -225,6 +230,11 @@ Str FormatValue(const Value& v)
                             fmt::ptr(ud.GetRawPtr().get())
                         );
                     }
+                    case ObjectType::Buffer:
+                    {
+                        const auto& b = obj->As<Buffer>();
+                        return fmt::format("<buffer {} bytes>", b.GetSize());
+                    }
                     default:
                         return fmt::format("object@{}", fmt::ptr(obj.get()));
                 }
@@ -285,6 +295,12 @@ const std::unordered_map<Value, Value, ValueHash, ValueKeyEqual>& AsMap(
 {
     assert(IsMap(v));
     return static_cast<const Map&>(*AsObject(v)).GetEntries();
+}
+
+const Buffer& AsBuffer(const Value& v)
+{
+    assert(IsBuffer(v));
+    return static_cast<const Buffer&>(*AsObject(v));
 }
 
 bool ValueComparator(const Value& a, const Value& b)

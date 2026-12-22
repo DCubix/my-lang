@@ -3,6 +3,7 @@
 #include "koda/native_context.hpp"
 #include "koda/value.hpp"
 #include "koda/collection.hpp"
+#include "koda/buffer.hpp"
 
 #include <utility>
 #include <chrono>
@@ -61,8 +62,10 @@ FunctionResult builtin::Len(NativeContext& ctx)
         return static_cast<f64>(AsList(v).size());
     if (IsMap(v))
         return static_cast<f64>(AsMap(v).size());
+    if (IsBuffer(v))
+        return static_cast<f64>(AsBuffer(v).GetSize());
     return std::unexpected(Str{
-        "len() expects a string, list, or map",
+        "len() expects a string, list, map, or buffer",
     });
 }
 

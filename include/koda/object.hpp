@@ -22,6 +22,7 @@ enum class ObjectType : u8
     StructInstance,
     Module,
     UserData,
+    Buffer,
 };
 
 class Object
@@ -60,6 +61,7 @@ public:
     }
     bool IsModule() const { return m_type == ObjectType::Module; }
     bool IsUserData() const { return m_type == ObjectType::UserData; }
+    bool IsBuffer() const { return m_type == ObjectType::Buffer; }
 
 private:
     ObjectType m_type;

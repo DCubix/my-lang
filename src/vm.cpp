@@ -15,6 +15,7 @@
 #include "koda/native_binder.hpp"
 #include "koda/stdlib.hpp"
 #include "koda/ffi.hpp"
+#include "koda/buffer.hpp"
 
 #include "fmt/format.h"
 #include "fmt/ranges.h"
@@ -752,6 +753,23 @@ RunResult VM::RunInner(usize baseFrameCount)
                                             : Value{ std::monostate{} }
                     );
                 }
+                else if (IsBuffer(target))
+                {
+                    if (!IsInteger(index))
+                        return RuntimeError(
+                            opOffset, "Buffer indices must be integers"
+                        );
+
+                    const auto& buff = AsBuffer(target);
+                    f64 num = AsNumber(index);
+                    auto idx = ResolveIndex(num, buff.GetSize());
+                    if (!idx)
+                        return RuntimeError(
+                            opOffset, "Buffer index out of bounds"
+                        );
+
+                    Push(static_cast<f64>(buff.GetData()[*idx]));
+                }
                 else
                 {
                     return RuntimeError(opOffset, "Object is not indexable");
@@ -791,6 +809,35 @@ RunResult VM::RunInner(usize baseFrameCount)
                     entries[std::move(index)] = value;
                     Push(std::move(value));
                 }
+                else if (IsBuffer(target))
+                {
+                    if (!IsInteger(index))
+                        return RuntimeError(
+                            opOffset, "Buffer indices must be integers"
+                        );
+
+                    auto& buff = AsObject(target)->As<Buffer>();
+                    f64 num = AsNumber(index);
+                    auto idx = ResolveIndex(num, buff.GetSize());
+                    if (!idx)
+                        return RuntimeError(
+                            opOffset, "Buffer index out of bounds"
+                        );
+
+                    if (!IsInteger(value))
+                        return RuntimeError(
+                            opOffset, "Value must be an integer"
+                        );
+
+                    auto val = AsInteger(value);
+                    if (val < 0 || val > 255)
+                        return RuntimeError(
+                            opOffset, "Buffer value out of bounds (0-255)"
+                        );
+
+                    buff.GetData()[*idx] = static_cast<u8>(val);
+                    Push(value);
+                }
                 else
                 {
                     return RuntimeError(opOffset, "Object is not indexable");
@@ -823,6 +870,8 @@ RunResult VM::RunInner(usize baseFrameCount)
                     Push(static_cast<f64>(AsList(collection).size()));
                 else if (IsString(collection))
                     Push(static_cast<f64>(AsString(collection).size()));
+                else if (IsBuffer(collection))
+                    Push(static_cast<f64>(AsBuffer(collection).GetSize()));
                 else if (IsMap(collection))
                 {
                     const auto& map = AsMap(collection);
@@ -1149,6 +1198,13 @@ RunResult VM::RunInner(usize baseFrameCount)
                     Push(std::move(target));
                     Push(static_cast<f64>(size));
                 }
+                else if (IsBuffer(target))
+                {
+                    auto size = AsBuffer(target).GetSize();
+                    Push(std::monostate{});
+                    Push(std::move(target));
+                    Push(static_cast<f64>(size));
+                }
                 else if (IsMap(target))
                 {
                     const auto& map = AsMap(target);
@@ -1185,7 +1241,11 @@ RunResult VM::RunInner(usize baseFrameCount)
                     Push(idxVal);
                     if (IsList(valsOrTarget))
                         Push(AsList(valsOrTarget)[idx]);
-                    else
+                    else if (IsBuffer(valsOrTarget))
+                        Push(static_cast<f64>(
+                            AsBuffer(valsOrTarget).GetData()[idx]
+                        ));
+                    else if (IsString(valsOrTarget))
                         Push(MakeObject<String>(
                             Str(1, AsString(valsOrTarget)[idx])
                         ));

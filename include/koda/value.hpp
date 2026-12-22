@@ -87,12 +87,19 @@ inline bool IsUserData(const Value& v)
 {
     return IsObjectType(v, ObjectType::UserData);
 }
+inline bool IsBuffer(const Value& v)
+{
+    return IsObjectType(v, ObjectType::Buffer);
+}
 
 const Str& AsString(const Value& v);
 const Vec<Value>& AsList(const Value& v);
 const std::unordered_map<Value, Value, ValueHash, ValueKeyEqual>& AsMap(
     const Value& v
 );
+
+class Buffer;
+const Buffer& AsBuffer(const Value& v);
 
 bool ValueEqual(const Value& a, const Value& b);
 StrView ValueTypeName(const Value& v);
