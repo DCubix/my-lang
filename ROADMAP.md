@@ -311,10 +311,15 @@ fn inc(c) {
 - [x] **Set up automated test suite (`tests/` + `xmake test`):** Unit tests for `Lexer`, `Compiler`, `Chunk`, and `VM`, plus end-to-end `.koda` fixture scripts covering Phases 1–8 — *Why:* Automated tests catch subtle regressions immediately as the language grows, and are expanded after every verified microtask.
 
 ### Microtask 15.2: CLI & REPL Polish
-- [ ] **Multi-line REPL input:** Track unclosed `{`, `(`, `[` across REPL lines before compiling — *Why:* Lets users write multi-line functions, loops, and structs directly in the REPL.
+- [x] **Multi-line REPL input:** Track unclosed `{`, `(`, `[` across REPL lines before compiling — *Why:* Lets users write multi-line functions, loops, and structs directly in the REPL.
+- [x] **Interactive REPL line editor, history, syntax highlighting & splash screen:** Add cross-platform raw-mode editing (Up/Down persistent history, Left/Right/Ctrl cursor editing), live syntax-highlighted input, colorized values/diagnostics, meta-commands (`:help`, `:history`, `:clear`, `:reset`, `:quit`), and an ASCII Koda splash banner — *Why:* Makes interactive experimentation fast, readable, and welcoming without external terminal dependencies.
 - [ ] **Diagnostic & inspection polish:** Refine error spans, `--disasm`, and `--trace` output — *Why:* Keeps the compiler and VM great tools for learning and debugging.
 
-### Microtask 15.3: VM Performance Explorations (Optional)
+### Microtask 15.3: CI/CD, Distribution & Installer
+- [x] **GitHub Actions CI & Release pipeline (`.github/workflows/ci.yml`):** Build, test, and package both the `koda` CLI binary and self-contained `koda_core` embedding SDK (`koda-sdk-*`) across Linux, macOS, and Windows with tagged GitHub Releases and SHA-256 checksums — *Why:* Gives users and C++ embedders reproducible prebuilt artifacts on every release.
+- [x] **Install & update script (`scripts/install.sh`):** Download prebuilt `koda` (and optional `--sdk`) from GitHub Releases with checksum verification, `--update`, `--check`, `--prefix`, `--version`, and `--uninstall` support — *Why:* Lets users install and stay up to date with one command without needing to build from source.
+
+### Microtask 15.4: VM Performance Explorations (Optional)
 - [ ] **Benchmark & profile baseline scripts:** Measure execution time on recursive and loop-heavy benchmarks before changing anything — *Why:* Guessing bottlenecks leads to wasted complexity; profiling reveals where time actually goes.
 - [ ] **Explore NaN-boxing `Value` or constant folding:** Shrink `Value` from `std::variant` to 64 bits and/or fold constant expressions at compile time — *Why:* Demonstrates classic interpreter optimization techniques and their C++ trade-offs.
 

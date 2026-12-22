@@ -1,13 +1,47 @@
 # Getting Started
 
-Koda is built with **C++23** and [Xmake](https://xmake.io/), which automatically fetches its only two dependencies (`fmt` and `argparse`).
+## Installing Prebuilt Binaries (Linux & macOS)
 
-## Prerequisites
+Install the latest GitHub release into `~/.local/bin/koda` with [`scripts/install.sh`](https://github.com/DCubix/my-lang/blob/main/scripts/install.sh):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DCubix/my-lang/main/scripts/install.sh | bash
+```
+
+Pass `--sdk` to also install the `koda_core` static embedding library, headers, `pkg-config` file, and CMake config:
+
+```bash
+./scripts/install.sh --sdk
+```
+
+### Checking for Updates & Updating
+
+```bash
+# Check whether a newer GitHub release is available (does not modify files)
+./scripts/install.sh --check
+
+# Update in place (automatically updates the SDK too if previously installed)
+./scripts/install.sh --update
+
+# Install a specific release or custom prefix
+./scripts/install.sh --version v0.1.0 --prefix /usr/local
+
+# Uninstall
+./scripts/install.sh --uninstall
+```
+
+On Windows, download `koda-windows-x86_64.zip` (or `koda-sdk-windows-x86_64.zip` for embedding) from the GitHub Releases page.
+
+## Building from Source
+
+Koda is built with **C++23** and [Xmake](https://xmake.io/), which automatically fetches its dependencies (`fmt`, `argparse`, and `libffi`).
+
+### Prerequisites
 
 - A C++23-capable compiler (GCC 13+, Clang 17+, or MSVC 19.38+)
 - [Xmake](https://xmake.io/)
 
-## Building & Testing
+### Building & Testing
 
 ```bash
 # Build koda_core (static library) and koda (CLI/REPL)
@@ -58,14 +92,23 @@ Run `koda` with no file or `-e` flag to launch the interactive REPL:
 xmake run koda
 ```
 
+The interactive REPL includes:
+
+- **ASCII Koda splash screen** with version and quick shortcut hints (disable with `--no-banner`).
+- **Persistent command history** saved to `~/.koda_history` (`Up`/`Down` arrows).
+- **Line editing & syntax highlighting:** `Left`/`Right`, `Ctrl+Left`/`Ctrl+Right`, `Home`/`End`, `Ctrl+A`/`Ctrl+E`, `Ctrl+K`/`Ctrl+U`/`Ctrl+W`, `Ctrl+L`, `Ctrl+C`, and `Ctrl+D`.
+- **Colorized output & diagnostics** (disable with `--no-color` or `NO_COLOR=1`).
+- **Multi-line input:** automatically continues with `  ... ` while `{`, `(`, or `[` remain unclosed.
+- **Meta-commands:** `:help`, `:history`, `:clear`, `:reset`, and `:quit` / `:exit` (or `exit`).
+
 ```text
-koda> let x = 21
-koda> x * 2
+koda> fn add(a, b) {
+  ...     return a + b
+  ... }
+koda> add(20, 22)
 42
 koda> exit
 ```
-
-Type `exit` or send EOF (`Ctrl+D`) to quit.
 
 ## CLI Reference
 
@@ -74,6 +117,9 @@ Type `exit` or send EOF (`Ctrl+D`) to quit.
 | `--eval <code>` | `-e` | Evaluate an inline Koda code snippet and exit. |
 | `--disasm` | `-d` | Disassemble and print compiled bytecode before execution. |
 | `--trace` | `-t` | Trace every VM instruction and stack state during execution. |
+| `--no-banner` | — | Suppress the REPL ASCII splash screen. |
+| `--no-color` | — | Disable ANSI colors in the REPL. |
+| `--version` | `-v` | Print the Koda version and exit. |
 | `<file>` | — | Path to a `.koda` script file to execute. |
 
 Example: inspect the bytecode and execution trace of a quick expression:

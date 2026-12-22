@@ -35,6 +35,21 @@ for (let p in [Vec2(3, 4), Vec2(5, 12)]) {
 }
 ```
 
+## Install & Update
+
+Install the latest prebuilt release on Linux/macOS (add `--sdk` for the `koda_core` embedding library):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DCubix/my-lang/main/scripts/install.sh | bash
+```
+
+Check for or apply updates later:
+
+```bash
+./scripts/install.sh --check
+./scripts/install.sh --update
+```
+
 ## Build & Run
 
 Requires a C++23 compiler and [Xmake](https://xmake.io/):
@@ -50,7 +65,7 @@ xmake test
 xmake run -w . koda examples/01_expressions_and_operators.koda
 xmake run koda -e 'print("Just code it!")'
 
-# Launch the interactive REPL
+# Launch the interactive REPL (ASCII splash, colors, Up/Down history, multi-line)
 xmake run koda
 ```
 

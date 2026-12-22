@@ -55,6 +55,44 @@ You can build and run the full bundled embedding example with:
 xmake run koda_embed_example
 ```
 
+## Using the Prebuilt Embedding SDK
+
+Every GitHub Release (and CI run) publishes a self-contained `koda-sdk-<os>-<arch>` archive containing `libkoda_core.a` (or `koda_core.lib` on Windows), public headers, bundled `fmt` / `libffi` static libs, `pkg-config` metadata, and a CMake package config.
+
+On Linux and macOS you can install both the CLI and SDK together:
+
+```bash
+./scripts/install.sh --sdk
+```
+
+Or link directly against an unpacked `koda-sdk` archive:
+
+=== "g++ / clang++"
+
+    ```bash
+    # Omit -ldl on macOS
+    g++ -std=c++23 -I./include examples/12_embedding_host.cpp \
+        -L./lib -lkoda_core -lfmt -lffi -ldl -o host
+    ./host
+    ```
+
+=== "pkg-config"
+
+    ```bash
+    export PKG_CONFIG_PATH="$PWD/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+    g++ -std=c++23 examples/12_embedding_host.cpp \
+        $(pkg-config --cflags --libs koda_core) -o host
+    ```
+
+=== "CMake"
+
+    ```cmake
+    list(APPEND CMAKE_PREFIX_PATH "/path/to/koda-sdk/cmake")
+    find_package(Koda REQUIRED)
+    add_executable(host main.cpp)
+    target_link_libraries(host PRIVATE Koda::koda_core)
+    ```
+
 ## `koda::Engine` API
 
 ### Evaluating Scripts
