@@ -248,7 +248,7 @@ fn inc(c) {
 - [x] **Support named struct literals (`Point { x: 1, y: 2 }`):** Allow initializing struct fields by name with defaults (`nil`) for omitted fields — *Why:* Positional construction (`Point(1, 2)`) becomes error-prone once structs have more than a few fields.
 
 ### Microtask 12.4: Loops, Default Parameters & Destructuring
-- [ ] **Index/key-value iteration (`for (let i, x in list)` / `for (let k, v in map)`):** Allow a second loop variable in `ForStatement()` to receive the current index or map value alongside the key — *Why:* Avoids manual counter variables and redundant `map[k]` lookups inside loops.
+- [x] **Index/key-value iteration (`for (let i, x in list)` / `for (let k, v in map)`):** Allow a second loop variable in `ForStatement()` to receive the current index or map value alongside the key — *Why:* Avoids manual counter variables and redundant `map[k]` lookups inside loops.
 - [ ] **Default parameter values (`fn log(msg, level = "info")`):** Track minimum required arity on `Function` and fill omitted trailing arguments with compiled defaults — *Why:* Reduces wrapper functions and makes library APIs more ergonomic.
 - [ ] **Destructuring bindings (`let [a, b] = pair`, `let { x, y } = pt`):** Desugar list/struct patterns in `let`/`const` declarations into index/property loads — *Why:* Pairs naturally with `[value, err]` error returns and multi-value helpers.
 

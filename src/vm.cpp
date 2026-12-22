@@ -1113,6 +1113,71 @@ RunResult VM::RunInner(usize baseFrameCount)
                 Push(std::move(inst));
             }
             break;
+            case Op::IterPreparePair:
+            {
+                auto target = Pop();
+                if (IsList(target))
+                {
+                    auto size = AsList(target).size();
+                    Push(std::monostate{});
+                    Push(std::move(target));
+                    Push(static_cast<f64>(size));
+                }
+                else if (IsString(target))
+                {
+                    auto size = AsString(target).size();
+                    Push(std::monostate{});
+                    Push(std::move(target));
+                    Push(static_cast<f64>(size));
+                }
+                else if (IsMap(target))
+                {
+                    const auto& map = AsMap(target);
+                    usize keyCount = map.size();
+
+                    // snapshot keys List
+                    Vec<Value> keys, values;
+                    keys.reserve(keyCount);
+                    values.reserve(keyCount);
+                    for (auto& [key, value] : map)
+                    {
+                        keys.push_back(key);
+                        values.push_back(value);
+                    }
+
+                    Push(MakeObject<List>(std::move(keys)));
+                    Push(MakeObject<List>(std::move(values)));
+                    Push(static_cast<f64>(keyCount));
+                }
+                else
+                    return RuntimeError(opOffset, "Object is not iterable");
+            }
+            break;
+            case Op::IterGetPair:
+            {
+                auto idxVal = Pop();
+
+                usize idx = static_cast<usize>(AsNumber(idxVal));
+                auto valsOrTarget = Pop();
+                auto keysOrNil = Pop();
+
+                if (IsNil(keysOrNil))
+                {
+                    Push(idxVal);
+                    if (IsList(valsOrTarget))
+                        Push(AsList(valsOrTarget)[idx]);
+                    else
+                        Push(MakeObject<String>(
+                            Str(1, AsString(valsOrTarget)[idx])
+                        ));
+                }
+                else
+                {
+                    Push(AsList(keysOrNil)[idx]);
+                    Push(AsList(valsOrTarget)[idx]);
+                }
+            }
+            break;
             // Stack and I/O
             case Op::Pop:
                 Pop();

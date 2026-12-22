@@ -130,6 +130,18 @@ for (let key in ages) {
 }
 ```
 
+You can also bind **two** loop variables to receive `(index, element)` for lists/strings or `(key, value)` for maps:
+
+```koda
+for (let i, item in ["alpha", "beta", "gamma"]) {
+    print("{i}: {item}")
+}
+
+for (let key, age in ages) {
+    print("{key} is {age}")
+}
+```
+
 ## `break` and `continue`
 
 - `break` exits the innermost enclosing `for` loop and cleans up any locals declared in the loop body.

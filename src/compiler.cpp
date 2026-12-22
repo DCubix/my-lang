@@ -1760,6 +1760,21 @@ void Compiler::ForInLoop()
     auto nameTok = Previous();
     auto span = nameTok.span;
 
+    Opt<Token> valueTok;
+    if (Match(TokenType::Comma))
+    {
+        Consume(TokenType::Identifier, "Expected second loop variable");
+        if (m_panicMode)
+            return;
+
+        valueTok = Previous();
+        if (nameTok.lexeme == valueTok->lexeme)
+        {
+            Error("Duplicate loop variable");
+            return;
+        }
+    }
+
     // for (... in ...)
     if (!Match(TokenType::KwIn))
     {
@@ -1780,11 +1795,20 @@ void Compiler::ForInLoop()
     u16 counterSlot{ 0 };
     u16 endSlot{ 0 };
     Opt<u16> collSlot{};
-    Opt<u16> varSlot{};
+    Opt<u16> var1Slot{};
+    Opt<u16> var2Slot{};
+    Opt<u16> keysSlot{};
 
     // range
     if (Match(TokenType::DotDot))
     {
+        if (valueTok)
+        {
+            Error("Unexpected second loop variable in a range loop");
+            EndScope();
+            return;
+        }
+
         CurrentStackDepth()++;
         Expression();
         CurrentStackDepth()--;
@@ -1807,21 +1831,52 @@ void Compiler::ForInLoop()
     else
     {
         // collection
-        EmitOp(Op::IterPrepare, span);
+        if (!valueTok)
+        {
+            EmitOp(Op::IterPrepare, span);
 
-        collSlot = BindAnonLocal(true); // iterable
-        endSlot = BindAnonLocal(true);  // len
+            collSlot = BindAnonLocal(true); // iterable
+            endSlot = BindAnonLocal(true);  // len
 
-        EmitConstant(0.0, span);
-        counterSlot = BindAnonLocal(false); // idx = 0
+            EmitConstant(0.0, span);
+            counterSlot = BindAnonLocal(false); // idx = 0
 
-        EmitOp(Op::Nil, span);
-        DeclareLocal(nameTok, isConst);
-        if (!m_panicMode)
-            LastLocal().initialized = true;
+            EmitOp(Op::Nil, span);
+            DeclareLocal(nameTok, isConst);
+            if (!m_panicMode)
+                LastLocal().initialized = true;
 
-        varSlot = GetLocalSlot();
-        CurrentStackDepth()++;
+            var1Slot = GetLocalSlot();
+            CurrentStackDepth()++;
+        }
+        else
+        {
+            // double variable: k, v / i, elem
+            EmitOp(Op::IterPreparePair, span);
+
+            keysSlot = BindAnonLocal(true); // keysOrNil
+            collSlot = BindAnonLocal(true); // valsOrTarget
+            endSlot = BindAnonLocal(true);  // len
+
+            EmitConstant(0.0, span);
+            counterSlot = BindAnonLocal(false); // idx = 0
+
+            // var1
+            EmitOp(Op::Nil, span);
+            DeclareLocal(nameTok, isConst);
+            if (!m_panicMode)
+                LastLocal().initialized = true;
+            var1Slot = GetLocalSlot();
+            CurrentStackDepth()++;
+
+            // var2
+            EmitOp(Op::Nil, span);
+            DeclareLocal(*valueTok, isConst);
+            if (!m_panicMode)
+                LastLocal().initialized = true;
+            var2Slot = GetLocalSlot();
+            CurrentStackDepth()++;
+        }
     }
 
     Consume(TokenType::RParen, "Expected ')' after 'for' loop");
@@ -1844,7 +1899,30 @@ void Compiler::ForInLoop()
     EmitOp(Op::Lt, span);
     usize exitJump = EmitJump(Op::JumpIfFalse, span);
 
-    if (collSlot && varSlot)
+    if (keysSlot && collSlot && var1Slot && var2Slot)
+    {
+        EmitOp(Op::GetLocal, span);
+        CurrentChunk().WriteU16(*keysSlot, span);
+
+        EmitOp(Op::GetLocal, span);
+        CurrentChunk().WriteU16(*collSlot, span);
+
+        EmitOp(Op::GetLocal, span);
+        CurrentChunk().WriteU16(counterSlot, span);
+
+        EmitOp(Op::IterGetPair, span);
+
+        EmitOp(Op::SetLocal, span);
+        CurrentChunk().WriteU16(*var2Slot, span);
+
+        EmitOp(Op::Pop, span);
+
+        EmitOp(Op::SetLocal, span);
+        CurrentChunk().WriteU16(*var1Slot, span);
+
+        EmitOp(Op::Pop, span);
+    }
+    else if (collSlot && var1Slot)
     {
         EmitOp(Op::GetLocal, span);
         CurrentChunk().WriteU16(*collSlot, span);
@@ -1854,7 +1932,7 @@ void Compiler::ForInLoop()
 
         EmitOp(Op::GetIndex, span);
         EmitOp(Op::SetLocal, span);
-        CurrentChunk().WriteU16(*varSlot, span);
+        CurrentChunk().WriteU16(*var1Slot, span);
         EmitOp(Op::Pop, span);
     }
 

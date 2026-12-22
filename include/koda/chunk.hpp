@@ -88,6 +88,8 @@ enum class Op : u8
 
     // Iterators
     IterPrepare,
+    IterPreparePair,
+    IterGetPair,
 
     // Structs
     Struct,
