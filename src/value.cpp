@@ -10,7 +10,7 @@
 #include "koda/userdata.hpp"
 #include "koda/buffer.hpp"
 
-#include "aliasing.hpp"
+#include "koda/aliasing.hpp"
 
 namespace koda
 {

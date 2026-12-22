@@ -25,7 +25,7 @@ Output / Diagnostics (DiagnosticEngine)
 
 ## Core Primitives
 
-- **Type Aliases (`include/aliasing.hpp`):** Fixed-width numeric types (`u8`, `u16`, `i32`, `i64`, `f64`, `usize`, `isize`) and standard container aliases (`Vec<T>`, `Arr<T, N>`, `Opt<T>`, `Str`, `StrView`, `SP<T>`).
+- **Type Aliases (`include/koda/aliasing.hpp`):** Fixed-width numeric types (`u8`, `u16`, `i32`, `i64`, `f64`, `usize`, `isize`) and standard container aliases (`Vec<T>`, `Arr<T, N>`, `Opt<T>`, `Str`, `StrView`, `SP<T>`).
 - **Tagged `Value` (`include/koda/value.hpp`):** `std::variant<std::monostate, bool, f64, ObjectPtr>` representing `nil`, booleans, IEEE-754 numbers, and heap objects with explicit type safety.
 - **Reference-Counted Heap Objects (`include/koda/object.hpp`):** All heap-allocated types (`String`, `List`, `Map`, `Function`, `Closure`, `Upvalue`, `NativeFn`, `StructType`, `StructInstance`, `Module`, `UserData`) inherit from `Object` and are managed via `ObjectPtr` (`std::shared_ptr<Object>`).
 

@@ -8,7 +8,7 @@
 
 #include <fmt/core.h>
 
-#include "aliasing.hpp"
+#include "koda/aliasing.hpp"
 #include "koda/compiler.hpp"
 #include "koda/diagnostic.hpp"
 #include "koda/lexer.hpp"

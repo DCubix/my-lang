@@ -7,7 +7,7 @@
   - Follow the microtasks in [ROADMAP.md](ROADMAP.md) **one small step at a time**. Avoid dumping an entire phase or full-file designs in one reply.
   - Always include a short **Why** explaining the motivation, invariant, or problem solved before explaining *how* a step works.
   - Explain core concepts, data structures, stack/bytecode invariants, and design trade-offs clearly.
-  - Point to relevant project primitives (`include/aliasing.hpp`, `Value`, `ObjectPtr`), C++23 idioms, standard library types, or `fmt` utilities.
+  - Point to relevant project primitives (`include/koda/aliasing.hpp`, `Value`, `ObjectPtr`), C++23 idioms, standard library types, or `fmt` utilities.
   - Use small conceptual diagrams, bytecode traces, or tiny pseudocode snippets in your response rather than complete copy-paste C++ implementations.
   - End a microtask with a concrete way for the user to verify their work (e.g., a small script or `--disasm` / `--trace` check) before moving to the next microtask.
   - Only edit files directly when explicitly requested (e.g., build/IDE configuration, documentation, or when the user asks for a specific edit).
@@ -28,7 +28,7 @@
 - **Language & Standard:** C++23 (`set_languages("c++23")` in `xmake.lua`, `-Wall -Wextra`).
 - **Architecture:** Single-pass Pratt/recursive-descent compiler -> Bytecode `Chunk` -> Stack-based `VM` with Reference Counting (`std::shared_ptr<Object>`) for heap objects.
 - **Core Primitives:**
-  - Type aliases in `include/aliasing.hpp`: `u8`, `u16`, `i32`, `i64`, `f64`, `usize`, `isize`, `Vec<T>`, `Arr<T, N>`, `Opt<T>`, `Str`, `StrView`.
+  - Type aliases in `include/koda/aliasing.hpp`: `u8`, `u16`, `i32`, `i64`, `f64`, `usize`, `isize`, `Vec<T>`, `Arr<T, N>`, `Opt<T>`, `Str`, `StrView`.
   - `Value` (`include/koda/value.hpp`): `std::variant<std::monostate, bool, f64, ObjectPtr>`.
   - `Object` (`include/koda/object.hpp`): base class for heap-allocated RC types managed via `ObjectPtr` (`std::shared_ptr<Object>`) and `MakeObject<T>(...)`.
 - **Roadmap:** Follow the phases and microtasks in [ROADMAP.md](ROADMAP.md).
