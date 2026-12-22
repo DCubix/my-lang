@@ -230,6 +230,8 @@ ffi.close(libm)
 | `ffi.open(path)` | Loads a shared library (`.so` / `.dylib` / `.dll`) and returns an `FfiLibrary` handle. |
 | `ffi.lookup(lib, name)` | Resolves an exported symbol by name from `lib` and returns an `FfiSymbol` handle that keeps the library alive. |
 | `ffi.bind(sym, retType, argTypes)` | Binds an `FfiSymbol` to a callable Koda function with return type `retType` and parameter type list `argTypes` (each a type string or `FfiStruct` layout). The returned function keeps the underlying library loaded for its lifetime. |
+| `ffi.bind_variadic(sym, retType, fixedArgTypes)` | Binds a variadic C function (via `ffi_prep_cif_var`) with required `fixedArgTypes`; trailing arguments are automatically marshalled following C default promotions (`bool`/`i32`/`i64`/`f64`/`cstr`/`ptr`). |
+| `ffi.callback(retType, argTypes, fn)` | Allocates an RAII `FfiCallback` trampoline (`ffi_closure`) wrapping a Koda callable `fn` so it can be passed wherever `"ptr"` is expected. Keep the handle alive while C holds the pointer; callbacks must run on the VM's thread. |
 | `ffi.struct_layout(types)` | Defines a C ABI struct layout (`FfiStruct`) from an ordered list of field types (primitives, nested `struct_layout`s, or `array_type`s). By-value struct arguments accept a `buffer` zero-copy, and struct returns produce a `buffer`. |
 | `ffi.array_type(elemType, count)` | Defines a fixed-size C array layout (`T[count]`) usable inside `ffi.struct_layout` and `ffi.sizeof`. |
 | `ffi.offsets(layout)` | Returns a list of exact platform ABI byte offsets for each field/element in `layout`. |
@@ -251,7 +253,7 @@ ffi.close(libm)
 | `"u8"`, `"u16"`, `"u32"`, `"u64"` | Unsigned integers | Integer `f64` ↔ C unsigned integer. |
 | `"f32"`, `"f64"` | `float`, `double` | Number `f64` ↔ C floating-point. |
 | `"cstr"`, `"string"`, `"char*"` | `const char*` | `string` or `nil` ↔ NUL-terminated C string or `NULL`. |
-| `"ptr"` | `void*` | `buffer`, `FfiPointer`, or `nil` ↔ raw pointer or `NULL`. |
+| `"ptr"` | `void*` | `buffer`, `FfiPointer`, `FfiCallback`, or `nil` ↔ raw pointer or `NULL`. |
 
 ### C Binding Generator (`tools/bindgen.py`)
 

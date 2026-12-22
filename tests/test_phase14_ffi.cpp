@@ -382,3 +382,74 @@ TEST_CASE("phase14: ffi Buffer out-param, view, addr, read_ptr, write_ptr, cstr"
         )
     );
 }
+
+TEST_CASE("phase14: ffi variadic function (libc snprintf)")
+{
+    Str code = fmt::format(
+        "import \"ffi\"\n"
+        "import \"buffer\"\n"
+        "let libc = ffi.open(\"{0}\")\n"
+        "let snprintf_fn = ffi.bind_variadic(ffi.lookup(libc, \"snprintf\"), \"i32\", [\"ptr\", \"u64\", \"cstr\"])\n"
+        "let out = buffer.alloc(64)\n"
+        "let n = snprintf_fn(out, 64, \"%s=%d (%.2f)\", \"score\", 42, 3.25)\n"
+        "print(n)\n"
+        "print(buffer.read_cstr(out, 0))\n"
+        "// Fewer than fixed args must fail cleanly\n"
+        "print((catch snprintf_fn(out, 64)).ok)\n",
+        kLibC
+    );
+
+    auto out = test::RunSource(code);
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str(
+            "15\n"
+            "score=42 (3.25)\n"
+            "false\n"
+        )
+    );
+}
+
+TEST_CASE("phase14: ffi C callback (libc qsort)")
+{
+    Str code = fmt::format(
+        "import \"ffi\"\n"
+        "import \"buffer\"\n"
+        "let libc = ffi.open(\"{0}\")\n"
+        "let qsort_fn = ffi.bind(ffi.lookup(libc, \"qsort\"), \"void\", [\"ptr\", \"u64\", \"u64\", \"ptr\"])\n"
+        "let arr = buffer.alloc(20)\n"
+        "let vals = [40, -5, 12, 0, 7]\n"
+        "for (let i, v in vals) {{\n"
+        "    buffer.write_i32(arr, i * 4, v)\n"
+        "}}\n"
+        "let cmp = ffi.callback(\"i32\", [\"ptr\", \"ptr\"], fn(a, b) {{\n"
+        "    let va = buffer.read_i32(ffi.view(a, 4), 0)\n"
+        "    let vb = buffer.read_i32(ffi.view(b, 4), 0)\n"
+        "    return va - vb\n"
+        "}})\n"
+        "qsort_fn(arr, 5, 4, cmp)\n"
+        "let sorted = []\n"
+        "for (let i in 0..5) {{\n"
+        "    push(sorted, buffer.read_i32(arr, i * 4))\n"
+        "}}\n"
+        "print(sorted)\n"
+        "// Error guards\n"
+        "print((catch ffi.callback(\"i32\", [\"i32\"], 123)).ok)\n"
+        "print((catch ffi.callback(\"cstr\", [], fn() {{ return \"x\" }})).ok)\n"
+        "print((catch ffi.callback(\"void\", [\"void\"], fn() {{}})).ok)\n",
+        kLibC
+    );
+
+    auto out = test::RunSource(code);
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str(
+            "[-5, 0, 7, 12, 40]\n"
+            "false\n"
+            "false\n"
+            "false\n"
+        )
+    );
+}

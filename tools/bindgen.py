@@ -71,8 +71,9 @@ class BoundStruct:
 class BoundFunc:
     c_name: str
     koda_name: str
-    ret_expr: str  # Koda expression: '"f64"' or 'Vector2'
+    ret_expr: str  # Koda expression: '"f64"' or 'Vector2_LAYOUT'
     arg_exprs: list[str]
+    is_variadic: bool = False
 
 
 @dataclass
@@ -598,9 +599,7 @@ def parse_header(
                 continue
             seen_funcs.add(name)
 
-            if cursor.type.is_function_variadic():
-                skipped.append(SkippedItem(name, "variadic function"))
-                continue
+            is_variadic = cursor.type.is_function_variadic()
 
             ret_mapped = map_type(
                 cursor.result_type,
@@ -640,6 +639,7 @@ def parse_header(
                     koda_name=make_koda_name(name, prefix, strip_prefix),
                     ret_expr=format_type_expr(ret_mapped),
                     arg_exprs=arg_exprs,
+                    is_variadic=is_variadic,
                 )
             )
 
@@ -790,8 +790,9 @@ def emit_koda(
         lines.append("// Functions")
         for f in funcs:
             args_list = ", ".join(f.arg_exprs)
+            bind_fn = "ffi.bind_variadic" if f.is_variadic else "ffi.bind"
             lines.append(
-                f"const {f.koda_name} = ffi.bind("
+                f"const {f.koda_name} = {bind_fn}("
                 f"ffi.lookup(_lib, {koda_string_literal(f.c_name)}), "
                 f"{f.ret_expr}, [{args_list}])"
             )

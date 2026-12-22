@@ -1178,6 +1178,7 @@ const TakeScreenshot = ffi.bind(ffi.lookup(_lib, "TakeScreenshot"), "void", ["cs
 const SetConfigFlags = ffi.bind(ffi.lookup(_lib, "SetConfigFlags"), "void", ["u32"])
 const OpenURL = ffi.bind(ffi.lookup(_lib, "OpenURL"), "void", ["cstr"])
 const SetTraceLogLevel = ffi.bind(ffi.lookup(_lib, "SetTraceLogLevel"), "void", ["i32"])
+const TraceLog = ffi.bind_variadic(ffi.lookup(_lib, "TraceLog"), "void", ["i32", "cstr"])
 const SetTraceLogCallback = ffi.bind(ffi.lookup(_lib, "SetTraceLogCallback"), "void", ["ptr"])
 const MemAlloc = ffi.bind(ffi.lookup(_lib, "MemAlloc"), "ptr", ["u32"])
 const MemRealloc = ffi.bind(ffi.lookup(_lib, "MemRealloc"), "ptr", ["ptr", "u32"])
@@ -1529,6 +1530,7 @@ const UnloadTextLines = ffi.bind(ffi.lookup(_lib, "UnloadTextLines"), "void", ["
 const TextCopy = ffi.bind(ffi.lookup(_lib, "TextCopy"), "i32", ["ptr", "cstr"])
 const TextIsEqual = ffi.bind(ffi.lookup(_lib, "TextIsEqual"), "bool", ["cstr", "cstr"])
 const TextLength = ffi.bind(ffi.lookup(_lib, "TextLength"), "u32", ["cstr"])
+const TextFormat = ffi.bind_variadic(ffi.lookup(_lib, "TextFormat"), "cstr", ["cstr"])
 const TextSubtext = ffi.bind(ffi.lookup(_lib, "TextSubtext"), "cstr", ["cstr", "i32", "i32"])
 const TextRemoveSpaces = ffi.bind(ffi.lookup(_lib, "TextRemoveSpaces"), "cstr", ["cstr"])
 const GetTextBetween = ffi.bind(ffi.lookup(_lib, "GetTextBetween"), "ptr", ["cstr", "cstr", "cstr"])
@@ -1688,7 +1690,3 @@ const AttachAudioStreamProcessor = ffi.bind(ffi.lookup(_lib, "AttachAudioStreamP
 const DetachAudioStreamProcessor = ffi.bind(ffi.lookup(_lib, "DetachAudioStreamProcessor"), "void", [AudioStream_LAYOUT, "ptr"])
 const AttachAudioMixedProcessor = ffi.bind(ffi.lookup(_lib, "AttachAudioMixedProcessor"), "void", ["ptr"])
 const DetachAudioMixedProcessor = ffi.bind(ffi.lookup(_lib, "DetachAudioMixedProcessor"), "void", ["ptr"])
-
-// Skipped declarations:
-// - TraceLog: variadic function
-// - TextFormat: variadic function

@@ -297,9 +297,9 @@ fn inc(c) {
 ### Microtask 14.8: Update `bindgen.py` for Buffer-Backed Structs & Arrays (Done)
 - [x] **Emit `Buffer`-backed struct helpers & array types in `tools/bindgen.py`:** Generate `ffi.struct_layout`, `ffi.array_type`, load-time `ffi.offsets(...)` lookups, and ergonomic Koda constructors/getters/setters (using `buffer.slice` for nested structs/arrays), then regenerate `bindings/raylib/raylib.koda` — *Why:* Keeps call sites ergonomic and portable across OS/architectures while unlocking all previously skipped Raylib struct types.
 
-### Microtask 14.9: Variadic Functions & C Callbacks
-- [ ] **Add variadic bindings (`ffi.bind_variadic` via `ffi_prep_cif_var`):** Support calling C variadic functions like `TraceLog` and `TextFormat` — *Why:* Covers C APIs that take variable argument lists without crashing on platform ABI mismatches.
-- [ ] **Add C callbacks (`ffi.callback` via `ffi_closure_alloc`):** Wrap Koda callables in RC-managed `ffi_closure` handles that invoke `VM::CallValue` and expose an `FfiPointer` — *Why:* Unlocks C callback APIs like `SetAudioStreamCallback` and `SetTraceLogCallback`.
+### Microtask 14.9: Variadic Functions & C Callbacks (Done)
+- [x] **Add variadic bindings (`ffi.bind_variadic` via `ffi_prep_cif_var`):** Support calling C variadic functions like `TraceLog` and `TextFormat` — *Why:* Covers C APIs that take variable argument lists without crashing on platform ABI mismatches.
+- [x] **Add C callbacks (`ffi.callback` via `ffi_closure_alloc`):** Wrap Koda callables in RC-managed `ffi_closure` handles that invoke `VM::CallValue` and expose an `FfiPointer` — *Why:* Unlocks C callback APIs like `SetAudioStreamCallback` and `SetTraceLogCallback`.
 
 - **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or full Raylib bindings (including out-params, struct arrays, variadics, and callbacks) directly from `.koda` scripts.
 

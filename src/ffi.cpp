@@ -2,8 +2,11 @@
 #include "koda/buffer.hpp"
 #include "koda/native_binder.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <deque>
+#include <limits>
+#include <span>
 
 #if defined(KODA_OS_LINUX) || defined(KODA_OS_MACOS)
 #include <dlfcn.h>
@@ -114,6 +117,48 @@ struct BoundFunction
     ffi_cif cif{};
 };
 
+struct CallbackHandle
+{
+    VM* vm{ nullptr };
+    Value callable{};
+    TypeDesc retType{};
+    Vec<TypeDesc> argTypes{};
+    Vec<ffi_type*> argFFITypes{};
+    ffi_cif cif{};
+    ffi_closure* closure{ nullptr };
+    void* codePtr{ nullptr };
+
+    CallbackHandle() = default;
+    ~CallbackHandle() noexcept
+    {
+        if (closure)
+            ffi_closure_free(closure);
+    }
+
+    CallbackHandle(const CallbackHandle&) = delete;
+    CallbackHandle& operator=(const CallbackHandle&) = delete;
+    CallbackHandle(CallbackHandle&&) noexcept = delete;
+    CallbackHandle& operator=(CallbackHandle&&) noexcept = delete;
+};
+
+union CallSlot
+{
+    ffi_arg rawU;  // unsigned return slot for small integer/bool returns
+    ffi_sarg rawS; // signed return slot for small integer returns
+    i8 i8v;
+    u8 u8v;
+    i16 i16v;
+    u16 u16v;
+    i32 i32v;
+    u32 u32v;
+    i64 i64v;
+    u64 u64v;
+    f32 f32v;
+    f64 f64v;
+    void* ptr;
+    const char* cstr;
+};
+
 static const std::unordered_map<Str, CType> kCTypeMap = {
     { "void", CType::Void },   { "bool", CType::Bool },
     { "i8", CType::I8 },       { "u8", CType::U8 },
@@ -173,209 +218,158 @@ static std::expected<TypeDesc, Str> ParseTypeDesc(const Value& v)
     }
 }
 
-static FunctionResult InvokeBound(BoundFunction& bound, NativeContext& ctx)
+static std::expected<void*, Str> ExtractPointer(const Value& v)
 {
-    union Slot
+    if (IsBuffer(v))
+        return AsObject(v)->As<Buffer>().GetData();
+
+    if (IsUserData(v))
     {
-        ffi_arg rawU;  // unsigned return slot for small integer/bool returns
-        ffi_sarg rawS; // signed return slot for small integer returns
-        i8 i8v;
-        u8 u8v;
-        i16 i16v;
-        u16 u16v;
-        i32 i32v;
-        u32 u32v;
-        i64 i64v;
-        u64 u64v;
-        f32 f32v;
-        f64 f64v;
-        void* ptr;
-        const char* cstr;
-    };
-
-    const usize n = bound.argTypes.size();
-    Vec<Slot> argSlots(n);
-    Vec<void*> argPtrs(n);
-    std::deque<Str> ownedStrings;
-
-    for (usize i = 0; i < n; ++i)
-    {
-        const auto& argType = bound.argTypes[i];
-        const Value& argVal = ctx.GetArg(i);
-
-        if (argType.kind == CType::Struct)
-        {
-            if (!IsBuffer(argVal))
-                return std::unexpected{ fmt::format(
-                    "Argument {}: expected buffer for struct, got '{}'", i,
-                    ValueTypeName(argVal)
-                ) };
-
-            auto& buf = AsObject(argVal)->As<Buffer>();
-            const usize required = argType.layout->ffiType.size;
-            if (buf.GetSize() < required)
-                return std::unexpected{ fmt::format(
-                    "Argument {}: buffer too small for struct (need {} bytes, "
-                    "got {})",
-                    i, required, buf.GetSize()
-                ) };
-
-            argPtrs[i] = buf.GetData();
-            continue;
-        }
-
-        switch (argType.kind)
-        {
-            case CType::Bool:
-                if (!IsBool(argVal))
-                    return std::unexpected{ fmt::format(
-                        "Argument {}: expected bool, got '{}'", i,
-                        ValueTypeName(argVal)
-                    ) };
-                argSlots[i].u8v = AsBool(argVal) ? 1 : 0;
-                break;
-            case CType::I8:
-            case CType::U8:
-            case CType::I16:
-            case CType::U16:
-            case CType::I32:
-            case CType::U32:
-            case CType::I64:
-            case CType::U64:
-                if (!IsInteger(argVal))
-                    return std::unexpected{ fmt::format(
-                        "Argument {}: expected integer, got '{}'", i,
-                        ValueTypeName(argVal)
-                    ) };
-                switch (argType.kind)
-                {
-                    case CType::I8:
-                        argSlots[i].i8v = static_cast<i8>(AsNumber(argVal));
-                        break;
-                    case CType::U8:
-                        argSlots[i].u8v = static_cast<u8>(AsNumber(argVal));
-                        break;
-                    case CType::I16:
-                        argSlots[i].i16v = static_cast<i16>(AsNumber(argVal));
-                        break;
-                    case CType::U16:
-                        argSlots[i].u16v = static_cast<u16>(AsNumber(argVal));
-                        break;
-                    case CType::I32:
-                        argSlots[i].i32v = static_cast<i32>(AsNumber(argVal));
-                        break;
-                    case CType::U32:
-                        argSlots[i].u32v = static_cast<u32>(AsNumber(argVal));
-                        break;
-                    case CType::I64:
-                        argSlots[i].i64v = static_cast<i64>(AsNumber(argVal));
-                        break;
-                    case CType::U64:
-                        argSlots[i].u64v = static_cast<u64>(AsNumber(argVal));
-                        break;
-                    default:
-                        break;
-                }
-                break;
-            case CType::F32:
-                if (!IsNumber(argVal))
-                    return std::unexpected{ fmt::format(
-                        "Argument {}: expected number, got '{}'", i,
-                        ValueTypeName(argVal)
-                    ) };
-                argSlots[i].f32v = static_cast<f32>(AsNumber(argVal));
-                break;
-            case CType::F64:
-                if (!IsNumber(argVal))
-                    return std::unexpected{ fmt::format(
-                        "Argument {}: expected number, got '{}'", i,
-                        ValueTypeName(argVal)
-                    ) };
-                argSlots[i].f64v = AsNumber(argVal);
-                break;
-            case CType::CStr:
-                if (IsString(argVal))
-                {
-                    ownedStrings.push_back(AsString(argVal));
-                    argSlots[i].cstr = ownedStrings.back().c_str();
-                }
-                else if (IsNil(argVal))
-                {
-                    argSlots[i].cstr = nullptr;
-                }
-                else
-                {
-                    return std::unexpected{ fmt::format(
-                        "Argument {}: expected string or nil, got '{}'", i,
-                        ValueTypeName(argVal)
-                    ) };
-                }
-                break;
-            case CType::Ptr:
-                if (IsBuffer(argVal))
-                {
-                    argSlots[i].ptr = AsObject(argVal)->As<Buffer>().GetData();
-                }
-                else if (IsUserData(argVal))
-                {
-                    auto* ph =
-                        AsObject(argVal)->As<UserData>().As<PointerHandle>();
-                    if (!ph)
-                        return std::unexpected{ fmt::format(
-                            "Argument {}: expected buffer, FfiPointer, or nil",
-                            i
-                        ) };
-                    argSlots[i].ptr = ph->ptr;
-                }
-                else if (IsNil(argVal))
-                {
-                    argSlots[i].ptr = nullptr;
-                }
-                else
-                {
-                    return std::unexpected{ fmt::format(
-                        "Argument {}: expected buffer, FfiPointer, or nil, got "
-                        "'{}'",
-                        i, ValueTypeName(argVal)
-                    ) };
-                }
-                break;
-            default:
-                return std::unexpected{
-                    fmt::format("Argument {}: unsupported FFI argument type", i)
-                };
-        }
-        argPtrs[i] = &argSlots[i];
+        auto& ud = AsObject(v)->As<UserData>();
+        if (auto* ph = ud.As<PointerHandle>())
+            return ph->ptr;
+        if (auto* cb = ud.As<CallbackHandle>())
+            return cb->codePtr;
+        return std::unexpected{
+            "expected buffer, FfiPointer, FfiCallback, or nil"
+        };
     }
 
-    void** argsPtr = argPtrs.empty() ? nullptr : argPtrs.data();
+    if (IsNil(v))
+        return nullptr;
 
-    if (bound.retType.kind == CType::Struct)
+    return std::unexpected{ fmt::format(
+        "expected buffer, FfiPointer, FfiCallback, or nil, got '{}'",
+        ValueTypeName(v)
+    ) };
+}
+
+static std::expected<void*, Str> MarshalArg(
+    const TypeDesc& argType, const Value& argVal, CallSlot& slot,
+    std::deque<Str>& ownedStrings
+)
+{
+    if (argType.kind == CType::Struct)
     {
-        const usize size = bound.retType.layout->ffiType.size;
-        auto retBuf = Buffer::Alloc(size);
-        if (size < sizeof(ffi_arg))
-        {
-            ffi_arg tmp{ 0 };
-            ffi_call(&bound.cif, FFI_FN(bound.address), &tmp, argsPtr);
-            if (size > 0)
-                std::memcpy(retBuf->GetData(), &tmp, size);
-        }
-        else
-        {
-            ffi_call(
-                &bound.cif, FFI_FN(bound.address), retBuf->GetData(), argsPtr
-            );
-        }
-        return Value{ retBuf };
+        if (!IsBuffer(argVal))
+            return std::unexpected{ fmt::format(
+                "expected buffer for struct, got '{}'", ValueTypeName(argVal)
+            ) };
+
+        auto& buf = AsObject(argVal)->As<Buffer>();
+        const usize required = argType.layout->ffiType.size;
+        if (buf.GetSize() < required)
+            return std::unexpected{ fmt::format(
+                "buffer too small for struct (need {} bytes, got {})", required,
+                buf.GetSize()
+            ) };
+
+        return buf.GetData();
     }
 
-    Slot retSlot{};
-    void* retPtr = (bound.retType.kind == CType::Void) ? nullptr : &retSlot;
+    switch (argType.kind)
+    {
+        case CType::Bool:
+            if (!IsBool(argVal))
+                return std::unexpected{ fmt::format(
+                    "expected bool, got '{}'", ValueTypeName(argVal)
+                ) };
+            slot.u8v = AsBool(argVal) ? 1 : 0;
+            return &slot;
+        case CType::I8:
+        case CType::U8:
+        case CType::I16:
+        case CType::U16:
+        case CType::I32:
+        case CType::U32:
+        case CType::I64:
+        case CType::U64:
+            if (IsBool(argVal) && argType.kind == CType::I32)
+            {
+                slot.i32v = AsBool(argVal) ? 1 : 0;
+                return &slot;
+            }
+            if (!IsInteger(argVal))
+                return std::unexpected{ fmt::format(
+                    "expected integer, got '{}'", ValueTypeName(argVal)
+                ) };
+            switch (argType.kind)
+            {
+                case CType::I8:
+                    slot.i8v = static_cast<i8>(AsNumber(argVal));
+                    break;
+                case CType::U8:
+                    slot.u8v = static_cast<u8>(AsNumber(argVal));
+                    break;
+                case CType::I16:
+                    slot.i16v = static_cast<i16>(AsNumber(argVal));
+                    break;
+                case CType::U16:
+                    slot.u16v = static_cast<u16>(AsNumber(argVal));
+                    break;
+                case CType::I32:
+                    slot.i32v = static_cast<i32>(AsNumber(argVal));
+                    break;
+                case CType::U32:
+                    slot.u32v = static_cast<u32>(AsNumber(argVal));
+                    break;
+                case CType::I64:
+                    slot.i64v = static_cast<i64>(AsNumber(argVal));
+                    break;
+                case CType::U64:
+                    slot.u64v = static_cast<u64>(AsNumber(argVal));
+                    break;
+                default:
+                    break;
+            }
+            return &slot;
+        case CType::F32:
+            if (!IsNumber(argVal))
+                return std::unexpected{ fmt::format(
+                    "expected number, got '{}'", ValueTypeName(argVal)
+                ) };
+            slot.f32v = static_cast<f32>(AsNumber(argVal));
+            return &slot;
+        case CType::F64:
+            if (!IsNumber(argVal))
+                return std::unexpected{ fmt::format(
+                    "expected number, got '{}'", ValueTypeName(argVal)
+                ) };
+            slot.f64v = AsNumber(argVal);
+            return &slot;
+        case CType::CStr:
+            if (IsString(argVal))
+            {
+                ownedStrings.push_back(AsString(argVal));
+                slot.cstr = ownedStrings.back().c_str();
+                return &slot;
+            }
+            if (IsNil(argVal))
+            {
+                slot.cstr = nullptr;
+                return &slot;
+            }
+            return std::unexpected{ fmt::format(
+                "expected string or nil, got '{}'", ValueTypeName(argVal)
+            ) };
+        case CType::Ptr:
+        {
+            auto ptr = ExtractPointer(argVal);
+            if (!ptr)
+                return std::unexpected{ ptr.error() };
+            slot.ptr = *ptr;
+            return &slot;
+        }
+        default:
+            return std::unexpected{ "unsupported FFI argument type" };
+    }
+}
 
-    ffi_call(&bound.cif, FFI_FN(bound.address), retPtr, argsPtr);
-
-    switch (bound.retType.kind)
+static FunctionResult UnmarshalReturn(
+    const TypeDesc& retType, const CallSlot& retSlot
+)
+{
+    switch (retType.kind)
     {
         case CType::Void:
             return std::monostate{};
@@ -413,6 +407,325 @@ static FunctionResult InvokeBound(BoundFunction& bound, NativeContext& ctx)
         default:
             return std::unexpected{ "Unsupported return type" };
     }
+}
+
+static FunctionResult InvokeWithCif(
+    void* address, ffi_cif& cif, const TypeDesc& retType,
+    std::span<const TypeDesc> argTypes, NativeContext& ctx
+)
+{
+    const usize n = argTypes.size();
+    Vec<CallSlot> argSlots(n);
+    Vec<void*> argPtrs(n);
+    std::deque<Str> ownedStrings;
+
+    for (usize i = 0; i < n; ++i)
+    {
+        auto ptr =
+            MarshalArg(argTypes[i], ctx.GetArg(i), argSlots[i], ownedStrings);
+        if (!ptr)
+            return std::unexpected{
+                fmt::format("Argument {}: {}", i, ptr.error())
+            };
+        argPtrs[i] = *ptr;
+    }
+
+    void** argsPtr = argPtrs.empty() ? nullptr : argPtrs.data();
+
+    if (retType.kind == CType::Struct)
+    {
+        const usize size = retType.layout->ffiType.size;
+        auto retBuf = Buffer::Alloc(size);
+        if (size < sizeof(ffi_arg))
+        {
+            ffi_arg tmp{ 0 };
+            ffi_call(&cif, FFI_FN(address), &tmp, argsPtr);
+            if (size > 0)
+                std::memcpy(retBuf->GetData(), &tmp, size);
+        }
+        else
+        {
+            ffi_call(&cif, FFI_FN(address), retBuf->GetData(), argsPtr);
+        }
+        return Value{ retBuf };
+    }
+
+    CallSlot retSlot{};
+    void* retPtr = (retType.kind == CType::Void) ? nullptr : &retSlot;
+
+    ffi_call(&cif, FFI_FN(address), retPtr, argsPtr);
+    return UnmarshalReturn(retType, retSlot);
+}
+
+static FunctionResult InvokeBound(BoundFunction& bound, NativeContext& ctx)
+{
+    return InvokeWithCif(
+        bound.address, bound.cif, bound.retType, bound.argTypes, ctx
+    );
+}
+
+static std::expected<TypeDesc, Str> InferVariadicType(const Value& v)
+{
+    if (IsBool(v))
+        return TypeDesc{ CType::I32, nullptr };
+    if (IsInteger(v))
+    {
+        f64 n = AsNumber(v);
+        if (n >= static_cast<f64>(std::numeric_limits<i32>::min()) &&
+            n <= static_cast<f64>(std::numeric_limits<i32>::max()))
+            return TypeDesc{ CType::I32, nullptr };
+        return TypeDesc{ CType::I64, nullptr };
+    }
+    if (IsNumber(v))
+        return TypeDesc{ CType::F64, nullptr };
+    if (IsString(v))
+        return TypeDesc{ CType::CStr, nullptr };
+    if (IsBuffer(v) || IsNil(v))
+        return TypeDesc{ CType::Ptr, nullptr };
+    if (IsUserData(v))
+    {
+        auto& ud = AsObject(v)->As<UserData>();
+        if (ud.As<PointerHandle>() || ud.As<CallbackHandle>())
+            return TypeDesc{ CType::Ptr, nullptr };
+    }
+    return std::unexpected{
+        fmt::format("Unsupported variadic argument type '{}'", ValueTypeName(v))
+    };
+}
+
+static FunctionResult InvokeVariadic(BoundFunction& bound, NativeContext& ctx)
+{
+    const usize fixedCount = bound.argTypes.size();
+    const usize totalCount = ctx.GetArgCount();
+    if (totalCount < fixedCount)
+        return std::unexpected{ fmt::format(
+            "{}() expects at least {} arguments, got {}", bound.name,
+            fixedCount, totalCount
+        ) };
+    if (totalCount > 255)
+        return std::unexpected{ "Too many arguments (max 255)" };
+
+    Vec<TypeDesc> allArgTypes = bound.argTypes;
+    Vec<ffi_type*> allFFITypes = bound.argFFITypes;
+    allArgTypes.reserve(totalCount);
+    allFFITypes.reserve(totalCount);
+
+    for (usize i = fixedCount; i < totalCount; ++i)
+    {
+        auto td = InferVariadicType(ctx.GetArg(i));
+        if (!td)
+            return std::unexpected{
+                fmt::format("Argument {}: {}", i, td.error())
+            };
+        allArgTypes.push_back(*td);
+        allFFITypes.push_back(td->GetFFIType());
+    }
+
+    ffi_cif varCif{};
+    ffi_type** argFFIPtr = allFFITypes.empty() ? nullptr : allFFITypes.data();
+    ffi_status status = ffi_prep_cif_var(
+        &varCif, FFI_DEFAULT_ABI, static_cast<unsigned int>(fixedCount),
+        static_cast<unsigned int>(totalCount), bound.retType.GetFFIType(),
+        argFFIPtr
+    );
+    if (status != FFI_OK)
+        return std::unexpected{
+            fmt::format("Failed to prepare variadic CIF for '{}'", bound.name)
+        };
+
+    return InvokeWithCif(
+        bound.address, varCif, bound.retType, allArgTypes, ctx
+    );
+}
+
+static Value UnmarshalCallbackArg(const TypeDesc& td, void* rawArg)
+{
+    auto readScalar = [rawArg]<typename T>()
+    {
+        T val{};
+        std::memcpy(&val, rawArg, sizeof(T));
+        return val;
+    };
+
+    switch (td.kind)
+    {
+        case CType::Bool:
+            return Value { readScalar.template operator()<u8>() != 0 };
+        case CType::I8:
+            return Value {
+                static_cast<f64>(readScalar.template operator()<i8>())
+            };
+        case CType::U8:
+            return Value {
+                static_cast<f64>(readScalar.template operator()<u8>())
+            };
+        case CType::I16:
+            return Value {
+                static_cast<f64>(readScalar.template operator()<i16>())
+            };
+        case CType::U16:
+            return Value {
+                static_cast<f64>(readScalar.template operator()<u16>())
+            };
+        case CType::I32:
+            return Value {
+                static_cast<f64>(readScalar.template operator()<i32>())
+            };
+        case CType::U32:
+            return Value {
+                static_cast<f64>(readScalar.template operator()<u32>())
+            };
+        case CType::I64:
+            return Value {
+                static_cast<f64>(readScalar.template operator()<i64>())
+            };
+        case CType::U64:
+            return Value {
+                static_cast<f64>(readScalar.template operator()<u64>())
+            };
+        case CType::F32:
+            return Value {
+                static_cast<f64>(readScalar.template operator()<f32>())
+            };
+        case CType::F64:
+            return Value { readScalar.template operator()<f64>() };
+        case CType::CStr:
+        {
+            const char* cstr = readScalar.template operator()<const char*>();
+            return cstr ? Value{ MakeObject<String>(Str{ cstr }) } : Value{};
+        }
+        case CType::Ptr:
+        {
+            void* ptr = readScalar.template operator()<void*>();
+            return ptr ? Value{ UserData::Make<PointerHandle>(
+                             "FfiPointer", ptr
+                         ) }
+                       : Value{};
+        }
+        case CType::Struct:
+            return Value{
+                Buffer::View(static_cast<u8*>(rawArg), td.layout->ffiType.size)
+            };
+        default:
+            return Value{};
+    }
+}
+
+static void WriteCallbackReturn(
+    const TypeDesc& retType, const Value& val, void* retPtr
+)
+{
+    if (!retPtr || retType.kind == CType::Void)
+        return;
+
+    auto writeVal = [retPtr](auto v) { std::memcpy(retPtr, &v, sizeof(v)); };
+
+    switch (retType.kind)
+    {
+        case CType::Bool:
+            writeVal(static_cast<ffi_arg>(IsTruthy(val) ? 1 : 0));
+            return;
+        case CType::I8:
+            writeVal(static_cast<ffi_sarg>(
+                IsNumber(val) ? static_cast<i8>(AsNumber(val)) : 0
+            ));
+            return;
+        case CType::I16:
+            writeVal(static_cast<ffi_sarg>(
+                IsNumber(val) ? static_cast<i16>(AsNumber(val)) : 0
+            ));
+            return;
+        case CType::I32:
+            writeVal(static_cast<ffi_sarg>(
+                IsNumber(val) ? static_cast<i32>(AsNumber(val)) : 0
+            ));
+            return;
+        case CType::U8:
+            writeVal(static_cast<ffi_arg>(
+                IsNumber(val) ? static_cast<u8>(AsNumber(val)) : 0
+            ));
+            return;
+        case CType::U16:
+            writeVal(static_cast<ffi_arg>(
+                IsNumber(val) ? static_cast<u16>(AsNumber(val)) : 0
+            ));
+            return;
+        case CType::U32:
+            writeVal(static_cast<ffi_arg>(
+                IsNumber(val) ? static_cast<u32>(AsNumber(val)) : 0
+            ));
+            return;
+        case CType::I64:
+            writeVal(
+                IsNumber(val) ? static_cast<i64>(AsNumber(val)) : i64{ 0 }
+            );
+            return;
+        case CType::U64:
+            writeVal(
+                IsNumber(val) ? static_cast<u64>(AsNumber(val)) : u64{ 0 }
+            );
+            return;
+        case CType::F32:
+            writeVal(IsNumber(val) ? static_cast<f32>(AsNumber(val)) : 0.0f);
+            return;
+        case CType::F64:
+            writeVal(IsNumber(val) ? AsNumber(val) : 0.0);
+            return;
+        case CType::Ptr:
+        {
+            auto ptr = ExtractPointer(val);
+            writeVal(ptr ? *ptr : nullptr);
+            return;
+        }
+        case CType::Struct:
+        {
+            const usize size = retType.layout->ffiType.size;
+            if (IsBuffer(val))
+            {
+                const auto& buf = AsBuffer(val);
+                const usize toCopy = std::min(size, buf.GetSize());
+                if (toCopy > 0)
+                    std::memcpy(retPtr, buf.GetData(), toCopy);
+                if (toCopy < size)
+                    std::memset(
+                        static_cast<u8*>(retPtr) + toCopy, 0, size - toCopy
+                    );
+            }
+            else if (size > 0)
+            {
+                std::memset(retPtr, 0, size);
+            }
+            return;
+        }
+        default:
+            return;
+    }
+}
+
+static void CallbackTrampoline(
+    [[maybe_unused]] ffi_cif* cif, void* ret, void** args, void* userData
+)
+{
+    auto* cb = static_cast<CallbackHandle*>(userData);
+    Vec<Value> kodaArgs;
+    kodaArgs.reserve(cb->argTypes.size());
+    for (usize i = 0; i < cb->argTypes.size(); ++i)
+        kodaArgs.push_back(UnmarshalCallbackArg(cb->argTypes[i], args[i]));
+
+    auto res = cb->vm->CallValue(cb->callable, kodaArgs);
+    if (!res)
+    {
+        if (ret && cb->retType.kind != CType::Void)
+        {
+            const usize sz = std::max<usize>(
+                cb->retType.GetFFIType()->size, sizeof(ffi_arg)
+            );
+            std::memset(ret, 0, sz);
+        }
+        return;
+    }
+
+    WriteCallbackReturn(cb->retType, *res, ret);
 }
 
 ffi_type* TypeDesc::GetFFIType() const
@@ -516,6 +829,127 @@ void RegisterModule(VM& vm)
                     { return InvokeBound(*bound, ctx); },
                     static_cast<u8>(bound->argTypes.size())
                 );
+            })
+        .Fn("bind_variadic",
+            [](SymbolHandle* sh, Value retTypeVal,
+               Vec<Value> fixedArgTypeVals) -> std::expected<Value, Str>
+            {
+                if (!sh->address)
+                    return std::unexpected{ "Symbol has been closed" };
+
+                if (fixedArgTypeVals.size() > 255)
+                    return std::unexpected{ "Too many arguments (max 255)" };
+
+                auto retType = ParseTypeDesc(retTypeVal);
+                if (!retType)
+                    return std::unexpected{ retType.error() };
+
+                Vec<TypeDesc> argTypes;
+                Vec<ffi_type*> argFFITypes;
+                for (const auto& argTypeVal : fixedArgTypeVals)
+                {
+                    auto argType = ParseTypeDesc(argTypeVal);
+                    if (!argType)
+                        return std::unexpected{ argType.error() };
+                    if (argType->kind == CType::Void)
+                        return std::unexpected{
+                            "Void is not a valid argument type"
+                        };
+                    argTypes.push_back(*argType);
+                    argFFITypes.push_back(argType->GetFFIType());
+                }
+
+                auto bound = std::make_shared<BoundFunction>();
+                bound->address = sh->address;
+                bound->name = sh->name;
+                bound->lib = sh->lib;
+                bound->retType = *retType;
+                bound->argTypes = std::move(argTypes);
+                bound->argFFITypes = std::move(argFFITypes);
+
+                return MakeObject<NativeFunction>(
+                    bound->name, [bound](NativeContext& ctx) -> FunctionResult
+                    { return InvokeVariadic(*bound, ctx); }, std::nullopt
+                );
+            })
+        .Fn("callback",
+            [&vm](Value retTypeVal, Vec<Value> argTypeVals, Value callable)
+                -> std::expected<SP<UserData>, Str>
+            {
+                if (!IsFunction(callable) && !IsClosure(callable) &&
+                    !IsNative(callable))
+                    return std::unexpected{ fmt::format(
+                        "Expected callable function, got '{}'",
+                        ValueTypeName(callable)
+                    ) };
+
+                if (argTypeVals.size() > 255)
+                    return std::unexpected{
+                        "Too many callback arguments (max 255)"
+                    };
+
+                auto retType = ParseTypeDesc(retTypeVal);
+                if (!retType)
+                    return std::unexpected{ retType.error() };
+
+                if (retType->kind == CType::CStr)
+                    return std::unexpected{
+                        "Callback cannot return 'cstr' (use 'ptr' with a "
+                        "long-lived buffer instead)"
+                    };
+
+                Vec<TypeDesc> argTypes;
+                Vec<ffi_type*> argFFITypes;
+                for (const auto& argTypeVal : argTypeVals)
+                {
+                    auto argType = ParseTypeDesc(argTypeVal);
+                    if (!argType)
+                        return std::unexpected{ argType.error() };
+                    if (argType->kind == CType::Void)
+                        return std::unexpected{
+                            "Void is not a valid callback argument type"
+                        };
+                    argTypes.push_back(*argType);
+                    argFFITypes.push_back(argType->GetFFIType());
+                }
+
+                auto ud = UserData::Make<CallbackHandle>("FfiCallback");
+                auto* cb = ud->As<CallbackHandle>();
+                cb->vm = &vm;
+                cb->callable = std::move(callable);
+                cb->retType = *retType;
+                cb->argTypes = std::move(argTypes);
+                cb->argFFITypes = std::move(argFFITypes);
+
+                ffi_type** argFFIPtr =
+                    cb->argFFITypes.empty() ? nullptr : cb->argFFITypes.data();
+                ffi_status cifStatus = ffi_prep_cif(
+                    &cb->cif, FFI_DEFAULT_ABI,
+                    static_cast<unsigned int>(cb->argFFITypes.size()),
+                    cb->retType.GetFFIType(), argFFIPtr
+                );
+                if (cifStatus != FFI_OK)
+                    return std::unexpected{
+                        "Failed to prepare CIF for callback"
+                    };
+
+                cb->closure = static_cast<ffi_closure*>(
+                    ffi_closure_alloc(sizeof(ffi_closure), &cb->codePtr)
+                );
+                if (!cb->closure)
+                    return std::unexpected{
+                        "Failed to allocate libffi closure"
+                    };
+
+                ffi_status clStatus = ffi_prep_closure_loc(
+                    cb->closure, &cb->cif, CallbackTrampoline, cb, cb->codePtr
+                );
+                if (clStatus != FFI_OK)
+                    return std::unexpected{
+                        "Failed to prepare libffi closure"
+                    };
+
+                return ud;
             })
         .Fn("struct_layout",
             [](Vec<Value> fieldTypeVals) -> std::expected<SP<UserData>, Str>
@@ -677,29 +1111,10 @@ void RegisterModule(VM& vm)
             [](SP<Buffer> buf, i64 offset,
                Value ptrVal) -> std::expected<void, Str>
             {
-                void* ptr = nullptr;
-                if (IsBuffer(ptrVal))
-                {
-                    ptr = AsObject(ptrVal)->As<Buffer>().GetData();
-                }
-                else if (IsUserData(ptrVal))
-                {
-                    auto* ph =
-                        AsObject(ptrVal)->As<UserData>().As<PointerHandle>();
-                    if (!ph)
-                        return std::unexpected{
-                            "Expected buffer, FfiPointer, or nil"
-                        };
-                    ptr = ph->ptr;
-                }
-                else if (!IsNil(ptrVal))
-                {
-                    return std::unexpected{ fmt::format(
-                        "Expected buffer, FfiPointer, or nil, got '{}'",
-                        ValueTypeName(ptrVal)
-                    ) };
-                }
-                return buf->WriteTyped<void*>(offset, ptr);
+                auto ptr = ExtractPointer(ptrVal);
+                if (!ptr)
+                    return std::unexpected{ ptr.error() };
+                return buf->WriteTyped<void*>(offset, *ptr);
             })
         .Fn("cstr",
             [](Value ptrVal) -> std::expected<Value, Str>
@@ -717,110 +1132,6 @@ void RegisterModule(VM& vm)
                 return ph->ptr ? Value{ MakeObject<String>(Str{
                                      static_cast<const char*>(ph->ptr) }) }
                                : Value{};
-            })
-        .Fn("view",
-            [](Value ptrVal, i64 byteLen) -> std::expected<SP<Buffer>, Str>
-            {
-                if (byteLen < 0)
-                    return std::unexpected{
-                        "View byte length must be non-negative"
-                    };
-
-                void* ptr = nullptr;
-                if (IsUserData(ptrVal))
-                {
-                    auto* ph =
-                        AsObject(ptrVal)->As<UserData>().As<PointerHandle>();
-                    if (!ph)
-                        return std::unexpected{
-                            "Expected FfiPointer or nil"
-                        };
-                    ptr = ph->ptr;
-                }
-                else if (!IsNil(ptrVal))
-                {
-                    return std::unexpected{ fmt::format(
-                        "Expected FfiPointer or nil, got '{}'",
-                        ValueTypeName(ptrVal)
-                    ) };
-                }
-
-                if (!ptr && byteLen > 0)
-                    return std::unexpected{
-                        "Cannot create non-empty view from null pointer"
-                    };
-
-                return Buffer::View(
-                    static_cast<u8*>(ptr), static_cast<usize>(byteLen)
-                );
-            })
-        .Fn("addr",
-            [](SP<Buffer> buf) -> Value
-            {
-                return buf->GetData()
-                           ? Value{ UserData::Make<PointerHandle>(
-                                 "FfiPointer", buf->GetData()
-                             ) }
-                           : Value{};
-            })
-        .Fn("read_ptr",
-            [](SP<Buffer> buf, i64 offset) -> std::expected<Value, Str>
-            {
-                auto ptr = buf->ReadTyped<void*>(offset);
-                if (!ptr)
-                    return std::unexpected{ ptr.error() };
-                return *ptr ? Value{ UserData::Make<PointerHandle>(
-                                  "FfiPointer", *ptr
-                              ) }
-                            : Value{};
-            })
-        .Fn("write_ptr",
-            [](SP<Buffer> buf, i64 offset,
-               Value ptrVal) -> std::expected<void, Str>
-            {
-                void* ptr = nullptr;
-                if (IsBuffer(ptrVal))
-                {
-                    ptr = AsObject(ptrVal)->As<Buffer>().GetData();
-                }
-                else if (IsUserData(ptrVal))
-                {
-                    auto* ph =
-                        AsObject(ptrVal)->As<UserData>().As<PointerHandle>();
-                    if (!ph)
-                        return std::unexpected{
-                            "Expected buffer, FfiPointer, or nil"
-                        };
-                    ptr = ph->ptr;
-                }
-                else if (!IsNil(ptrVal))
-                {
-                    return std::unexpected{ fmt::format(
-                        "Expected buffer, FfiPointer, or nil, got '{}'",
-                        ValueTypeName(ptrVal)
-                    ) };
-                }
-                return buf->WriteTyped<void*>(offset, ptr);
-            })
-        .Fn("cstr",
-            [](Value ptrVal) -> std::expected<Value, Str>
-            {
-                if (IsNil(ptrVal))
-                    return Value{};
-                if (!IsUserData(ptrVal))
-                    return std::unexpected{ fmt::format(
-                        "Expected FfiPointer or nil, got '{}'",
-                        ValueTypeName(ptrVal)
-                    ) };
-                auto* ph =
-                    AsObject(ptrVal)->As<UserData>().As<PointerHandle>();
-                if (!ph)
-                    return std::unexpected{ "Expected FfiPointer or nil" };
-                return ph->ptr
-                           ? Value{ MakeObject<String>(
-                                 Str{ static_cast<const char*>(ph->ptr) }
-                             ) }
-                           : Value{};
             });
 }
 } // namespace koda::ffi

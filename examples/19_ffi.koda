@@ -50,6 +50,25 @@ let int_part = buffer.alloc(8)
 let frac_part = modf_fn(3.75, int_part)
 print("modf(3.75) -> int:", buffer.read_f64(int_part, 0), "frac:", frac_part)
 
+// 4. Variadic C function (libc snprintf)
+let snprintf_fn = ffi.bind_variadic(ffi.lookup(libc, "snprintf"), "i32", ["ptr", "u64", "cstr"])
+let fmt_buf = buffer.alloc(64)
+snprintf_fn(fmt_buf, 64, "Koda %s v%d (%.1f)", "FFI", 2, 1.5)
+print("snprintf ->", buffer.read_cstr(fmt_buf, 0))
+
+// 5. C callback (libc qsort with a Koda comparator closure)
+let qsort_fn = ffi.bind(ffi.lookup(libc, "qsort"), "void", ["ptr", "u64", "u64", "ptr"])
+let nums = buffer.alloc(16)
+buffer.write_i32(nums, 0, 30)
+buffer.write_i32(nums, 4, 10)
+buffer.write_i32(nums, 8, -5)
+buffer.write_i32(nums, 12, 20)
+let cmp = ffi.callback("i32", ["ptr", "ptr"], fn(a, b) {
+    return buffer.read_i32(ffi.view(a, 4), 0) - buffer.read_i32(ffi.view(b, 4), 0)
+})
+qsort_fn(nums, 4, 4, cmp)
+print("qsort ->", buffer.read_i32(nums, 0), buffer.read_i32(nums, 4), buffer.read_i32(nums, 8), buffer.read_i32(nums, 12))
+
 // 4. Lifecycle & recoverable error handling
 let busy = catch ffi.close(libm)
 assert(!busy.ok, "expected close to fail while bound functions are alive")
