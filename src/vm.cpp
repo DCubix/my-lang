@@ -1075,6 +1075,44 @@ RunResult VM::RunInner(usize baseFrameCount)
                 Push(MakeOk(std::move(val)));
             }
             break;
+            case Op::BuildStruct:
+            {
+                u16 fieldCount = ReadU16();
+                usize base = (m_stack.size() - 1) - 2 * fieldCount;
+                auto typeValue = m_stack[base];
+                if (!IsStructType(typeValue))
+                {
+                    return RuntimeError(
+                        opOffset, "Expected struct type before '{'"
+                    );
+                }
+
+                auto type =
+                    std::static_pointer_cast<StructType>(AsObject(typeValue));
+                auto inst = std::make_shared<StructInstance>(type);
+
+                for (usize i = 0; i < fieldCount; i++)
+                {
+                    auto fieldName = AsString(m_stack[base + 1 + 2 * i]);
+                    auto idx = type->FindField(fieldName);
+                    if (!idx)
+                    {
+                        return RuntimeError(
+                            opOffset, fmt::format(
+                                          "Struct '{}' has no field '{}'",
+                                          type->GetName(), fieldName
+                                      )
+                        );
+                    }
+
+                    inst->GetFields()[*idx] =
+                        std::move(m_stack[base + 2 + 2 * i]);
+                }
+
+                m_stack.resize(base);
+                Push(std::move(inst));
+            }
+            break;
             // Stack and I/O
             case Op::Pop:
                 Pop();

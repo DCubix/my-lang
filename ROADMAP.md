@@ -245,7 +245,7 @@ fn inc(c) {
 
 ### Microtask 12.3: Ternary Operator & Named Struct Literals
 - [x] **Implement ternary expressions (`cond ? a : b`):** Wire existing `TokenType::Question` and `TokenType::Colon` into the Pratt parser using the same jump-backpatching pattern as `if`/`else` — *Why:* Compact conditional expressions keep value selection concise inside arguments, return statements, and bindings.
-- [ ] **Support named struct literals (`Point { x: 1, y: 2 }`):** Allow initializing struct fields by name with defaults (`nil`) for omitted fields — *Why:* Positional construction (`Point(1, 2)`) becomes error-prone once structs have more than a few fields.
+- [x] **Support named struct literals (`Point { x: 1, y: 2 }`):** Allow initializing struct fields by name with defaults (`nil`) for omitted fields — *Why:* Positional construction (`Point(1, 2)`) becomes error-prone once structs have more than a few fields.
 
 ### Microtask 12.4: Loops, Default Parameters & Destructuring
 - [ ] **Index/key-value iteration (`for (let i, x in list)` / `for (let k, v in map)`):** Allow a second loop variable in `ForStatement()` to receive the current index or map value alongside the key — *Why:* Avoids manual counter variables and redundant `map[k]` lookups inside loops.

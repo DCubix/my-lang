@@ -95,6 +95,7 @@ enum class Op : u8
     SetProperty,
     Dup,
     Dup2,
+    BuildStruct,
 
     // Modules
     Import,

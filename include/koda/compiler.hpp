@@ -102,6 +102,7 @@ public:
     void FnExpr(bool canAssign);
     void CatchExpr(bool canAssign);
     void Ternary(bool canAssign);
+    void StructLiteral(bool canAssign);
 
 private:
     DiagnosticEngine& m_diagnostics;

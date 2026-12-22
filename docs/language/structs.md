@@ -24,6 +24,7 @@ Call the struct name like a function — no `new` keyword is needed:
 
 - **Positional construction:** Pass one argument per declared field.
 - **Default construction:** Call with zero arguments to initialize every field to `nil`.
+- **Named struct literals:** Use `Name { field: value, ... }` to initialize fields in any order, defaulting omitted fields to `nil`.
 
 ```koda
 let p1 = Point(3, 4)
@@ -31,9 +32,16 @@ let p1 = Point(3, 4)
 let origin = Point()
 origin.x = 0
 origin.y = 0
+
+let named = Point {
+    y: 20,
+    x: 10,
+}
+
+let partial = Point { x: 5 } // Point { x: 5, y: nil }
 ```
 
-Passing a partial number of arguments (neither `0` nor the exact field count) raises a runtime error.
+Passing a partial number of positional arguments (neither `0` nor the exact field count) raises a runtime error. Named literals reject duplicate fields at compile time and unknown fields at runtime.
 
 ## Accessing & Mutating Fields
 

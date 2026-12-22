@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <charconv>
 #include <limits>
+#include <unordered_set>
 #include <utility>
 #include <algorithm>
 #include <filesystem>
@@ -229,7 +230,7 @@ static const std::unordered_map<TokenType, ParseRule> kParseRules = {
     },
     {
         TokenType::LBrace,
-        { &Compiler::MapLiteral, nullptr, Precedence::None },
+        { &Compiler::MapLiteral, &Compiler::StructLiteral, Precedence::Call },
     },
     { TokenType::Dot, { nullptr, &Compiler::Dot, Precedence::Call } },
     { TokenType::KwFn, { &Compiler::FnExpr, nullptr, Precedence::None } },
@@ -2129,5 +2130,67 @@ void Compiler::Ternary([[maybe_unused]] bool canAssign)
 
     ParsePrecedence(Precedence::Ternary);
     PatchJump(endLabel);
+}
+
+void Compiler::StructLiteral([[maybe_unused]] bool canAssign)
+{
+    StackGuard sg(m_functionStack, 1);
+
+    ConsumeAll(TokenType::Newline);
+
+    std::unordered_set<Str> seenFields{};
+    while (!Check(TokenType::RBrace) && !IsAtEnd())
+    {
+        Consume(TokenType::Identifier, "Expected field name");
+        if (m_panicMode)
+            return;
+
+        auto fieldName = Str{ Previous().lexeme };
+        if (seenFields.count(fieldName))
+        {
+            Error("Duplicate field name in struct literal");
+            return;
+        }
+        seenFields.insert(fieldName);
+
+        EmitConstant(MakeObject<String>(fieldName), Previous().span);
+        sg.Push();
+
+        Consume(TokenType::Colon, "Expected ':' after field name");
+        if (m_panicMode)
+            return;
+
+        ConsumeAll(TokenType::Newline);
+
+        Expression();
+        sg.Push();
+
+        if (seenFields.size() >= std::numeric_limits<u16>::max())
+        {
+            Error("Struct literal has too many entries");
+            return;
+        }
+
+        bool hasSep{ false };
+        if (Match(TokenType::Comma))
+            hasSep = true;
+        else if (Match(TokenType::Newline))
+            hasSep = true;
+        ConsumeAll(TokenType::Newline);
+
+        if (!hasSep && !Check(TokenType::RBrace))
+        {
+            Error("Expected ',' or newline between struct entries");
+            return;
+        }
+    }
+
+    Consume(TokenType::RBrace, "Expected '}' after struct fields");
+    if (m_panicMode)
+        return;
+
+    u16 fieldCount = static_cast<u16>(seenFields.size());
+    EmitOp(Op::BuildStruct, Previous().span);
+    CurrentChunk().WriteU16(fieldCount, Previous().span);
 }
 } // namespace koda

@@ -49,3 +49,10 @@ print("rect:", rect)
 let counters = [Counter(10), Counter(20)]
 counters[1].count *= 2
 print("counters:", counters)
+
+// Named struct literals (order-independent, omitted fields default to nil)
+let namedRect = Rect {
+    size: Point { y: 40, x: 80 },
+    topLeft: Point { x: 5 },
+}
+print("namedRect:", namedRect)
