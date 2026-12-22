@@ -1,0 +1,119 @@
+// Headless verification test suite for the idiomatic Koda Raylib bindings.
+// Run with: xmake run -w . koda bindings/raylib/test_raylib.koda
+
+import "fs"
+import "buffer"
+import "./raylib" as rl
+
+// Quiet Raylib's default stdout logging during tests
+rl.set_trace_log_level(rl.log_level.none)
+
+// 1. Module privacy: `_raw` and private namespace types must not leak
+const leak_raw = catch rl._raw
+assert(!leak_raw.ok, "_raw should be private to the raylib module")
+const leak_colors_type = catch rl._Colors
+assert(!leak_colors_type.ok, "_Colors struct type should be private")
+
+// 2. Grouped constant namespaces & recovered CLITERAL(Color) presets
+assert(rl.colors.raywhite != nil, "raywhite preset should exist")
+assert(rl.color_r(rl.colors.raywhite) == 245, "raywhite.r == 245")
+assert(rl.color_g(rl.colors.raywhite) == 245, "raywhite.g == 245")
+assert(rl.color_b(rl.colors.raywhite) == 245, "raywhite.b == 245")
+assert(rl.color_a(rl.colors.raywhite) == 255, "raywhite.a == 255")
+assert(rl.color_a(rl.colors.blank) == 0, "blank.a == 0")
+assert(rl.keys.space == 32, "keys.space == 32")
+assert(rl.mouse.left == 0, "mouse.left == 0")
+assert(rl.flags.vsync_hint == 64, "flags.vsync_hint == 64")
+
+const bad_key = catch rl.keys.not_a_real_key
+assert(!bad_key.ok, "typo on grouped namespace struct should error")
+
+// 3. Default parameters & Buffer-backed constructors / setters
+const c = rl.color(10, 20, 30)
+assert(rl.color_r(c) == 10 && rl.color_g(c) == 20 && rl.color_b(c) == 30 && rl.color_a(c) == 255, "color default alpha == 255")
+rl.color_set(c, 100, 150, 200)
+assert(rl.color_r(c) == 100 && rl.color_a(c) == 255, "color_set default alpha == 255")
+
+const v = rl.vec2()
+assert(rl.vec2_x(v) == 0 && rl.vec2_y(v) == 0, "vec2 default (0, 0)")
+rl.vec2_set(v, 3.5, -2.25)
+assert(rl.vec2_x(v) == 3.5 && rl.vec2_y(v) == -2.25, "vec2_set updates fields")
+
+// 4. Headless color & collision functions
+const faded = rl.fade(rl.colors.white, 0.5)
+assert(rl.color_a(faded) == 127, "fade(white, 0.5) alpha == 127")
+
+const hex = rl.color_to_int(rl.color(0x11, 0x22, 0x33, 0xFF))
+const roundtrip = rl.color_from_int(hex)
+assert(rl.color_r(roundtrip) == 0x11 && rl.color_g(roundtrip) == 0x22 && rl.color_b(roundtrip) == 0x33, "color_to_int / color_from_int roundtrip")
+
+const r1 = rl.rect(0, 0, 100, 100)
+const r2 = rl.rect(50, 50, 100, 100)
+const r3 = rl.rect(200, 200, 10, 10)
+assert(rl.check_collision_recs(r1, r2), "overlapping rects should collide")
+assert(!rl.check_collision_recs(r1, r3), "disjoint rects should not collide")
+assert(rl.check_collision_point_rec(rl.vec2(25, 25), r1), "point inside rect")
+
+const overlap = rl.get_collision_rec(r1, r2)
+assert(rl.rect_x(overlap) == 50 && rl.rect_y(overlap) == 50, "overlap origin (50, 50)")
+assert(rl.rect_width(overlap) == 50 && rl.rect_height(overlap) == 50, "overlap size (50, 50)")
+
+// 5. Image generation, pixel mutation, scoped `with_image` cleanup & Result errors
+const pixel_val = rl.with_image(rl.gen_image_color(8, 8, rl.colors.black), fn(img) {
+    assert(rl.is_image_valid(img), "generated image should be valid")
+    assert(rl.image_width(img) == 8 && rl.image_height(img) == 8, "image dimensions 8x8")
+    rl.image_draw_pixel(img, 3, 4, rl.colors.red)
+    return rl.get_image_color(img, 3, 4)
+})
+assert(rl.color_r(pixel_val) == 230 && rl.color_g(pixel_val) == 41 && rl.color_b(pixel_val) == 55, "pixel matches colors.red")
+
+// Verify `with_image` propagates inner errors cleanly after unloading
+const failed_guard = catch rl.with_image(rl.gen_image_color(4, 4, rl.colors.white), fn(_img) {
+    assert(false, "boom inside with_image")
+})
+assert(!failed_guard.ok, "with_image should propagate inner error")
+
+// Verify Result (`ok` / `err`) on fallible image loading
+const missing_img = rl.load_image("/tmp/koda_raylib_nonexistent_12345.png")
+assert(!missing_img.ok, "loading missing image returns err Result")
+assert(contains(missing_img.error, "failed to load image"), "err Result has descriptive message")
+
+// 6. Memory-safe File I/O wrappers (C-owned char* & out-param int*)
+const tmp_txt = "/tmp/koda_raylib_test.txt"
+const save_res = rl.save_file_text(tmp_txt, "hello idiomatic raylib")
+assert(save_res.ok, "save_file_text succeeds")
+
+const load_res = rl.load_file_text(tmp_txt)
+assert(load_res.ok && load_res.value == "hello idiomatic raylib", "load_file_text returns Koda string")
+
+const bin_res = rl.load_file_bytes(tmp_txt)
+assert(bin_res.ok && type(bin_res.value) == "buffer", "load_file_bytes returns Koda buffer")
+assert(buffer.to_string(bin_res.value) == "hello idiomatic raylib", "load_file_bytes content matches")
+
+fs.remove(tmp_txt)
+
+const missing_txt = rl.load_file_text("/tmp/koda_raylib_missing_99999.txt")
+assert(!missing_txt.ok, "load_file_text returns err on missing file")
+
+// 7. Borrowed C string wrappers
+assert(rl.text_to_upper("koda") == "KODA", "text_to_upper returns Koda string")
+assert(rl.text_to_lower("RAYLIB") == "raylib", "text_to_lower returns Koda string")
+
+// 8. Random & pinned C callback (`set_trace_log_callback`)
+rl.set_random_seed(42)
+const rnd = rl.get_random_value(10, 20)
+assert(rnd >= 10 && rnd <= 20, "get_random_value in range [10, 20]")
+
+let logged = []
+rl.set_trace_log_level(rl.log_level.info)
+rl.set_trace_log_callback(fn(level, text) {
+    push(logged, [level, text])
+})
+rl.trace_log(rl.log_level.info, "koda-callback-ok")
+rl.set_trace_log_callback(nil)
+rl.set_trace_log_level(rl.log_level.none)
+
+assert(len(logged) == 1, "trace_log callback invoked once")
+assert(logged[0][0] == rl.log_level.info, "trace_log callback received log_level.info")
+
+print("All idiomatic Raylib binding tests passed! (Raylib", rl.version, ")")
