@@ -1,0 +1,32 @@
+// Example: Parsing and stringifying JSON with the built-in json module.
+// Run with: xmake run -w . koda examples/21_json.koda
+
+import "json"
+
+let src = '\{"name": "café\\nline2", "n": -42.5, "ok": true, "empty": null, "arr": [1, 2, 3]\}'
+let res = catch json.parse(src)
+if (!res.ok) {
+    print("Parse error:", res.error)
+} else {
+    let data = res.value
+    print("Parsed name:", data["name"])
+    print("Parsed number:", data["n"])
+    print("Parsed bool:", data["ok"])
+    print("Parsed null:", data["empty"])
+    print("Compact:", json.stringify(data["arr"]))
+    print("Pretty:\n" + json.stringify(data["arr"], true, 2))
+}
+
+struct Player {
+    name,
+    score,
+    active,
+}
+
+let p = Player { name: "Ada", score: 1200, active: true }
+print("Struct as JSON:\n" + json.stringify(p, true, 2))
+
+let invalid = catch json.parse("[1, 2,]")
+if (!invalid.ok) {
+    print("Expected error:", invalid.error)
+}

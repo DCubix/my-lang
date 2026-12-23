@@ -55,8 +55,4 @@ FunctionResult Remove(NativeContext& ctx);
 FunctionResult Slice(NativeContext& ctx);
 
 } // namespace builtin
-namespace utils
-{
-Opt<f64> StringToNumber(StrView sv);
-}
 } // namespace koda

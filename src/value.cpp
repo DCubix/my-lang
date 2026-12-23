@@ -9,24 +9,16 @@
 #include "koda/module.hpp"
 #include "koda/userdata.hpp"
 #include "koda/buffer.hpp"
+#include "koda/utils.hpp"
 
 #include "koda/aliasing.hpp"
 
 namespace koda
 {
-namespace
-{
-template <class... Ts>
-struct Overloaded : Ts...
-{
-    using Ts::operator()...;
-};
-} // namespace
-
 bool IsTruthy(const Value& v)
 {
     return std::visit(
-        Overloaded{
+        utils::Overloaded{
             [](std::monostate) { return false; },
             [](bool b) { return b; },
             [](f64 n) { return n != 0.0 || std::isnan(n); },
@@ -53,7 +45,7 @@ bool ValueEqual(const Value& a, const Value& b)
         return false;
 
     return std::visit(
-        Overloaded{
+        utils::Overloaded{
             [](std::monostate) { return true; },
             [&b](bool lhs) { return lhs == std::get<bool>(b); },
             [&b](f64 lhs) { return lhs == std::get<f64>(b); },
@@ -80,7 +72,7 @@ bool ValueEqual(const Value& a, const Value& b)
 StrView ValueTypeName(const Value& v)
 {
     return std::visit<StrView>(
-        Overloaded{
+        utils::Overloaded{
             [](std::monostate) { return "nil"; },
             [](bool) { return "bool"; },
             [](f64) { return "number"; },
@@ -127,7 +119,7 @@ StrView ValueTypeName(const Value& v)
 Str FormatValue(const Value& v)
 {
     return std::visit<Str>(
-        Overloaded{
+        utils::Overloaded{
             [](std::monostate) { return "nil"; },
             [](bool b) { return b ? "true" : "false"; },
             [](f64 n) { return fmt::format("{}", n == 0.0 ? 0.0 : n); },
@@ -267,7 +259,7 @@ bool ValueKeyEqual::operator()(const Value& a, const Value& b) const
 usize ValueHash::operator()(const Value& v) const
 {
     auto h = std::visit<usize>(
-        Overloaded{
+        utils::Overloaded{
             [](std::monostate) { return 0x9e3779b97f4a7c15; },
             [](bool b) { return std::hash<bool>{}(b); },
             [](f64 n) -> usize

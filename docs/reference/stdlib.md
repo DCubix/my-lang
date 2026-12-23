@@ -1,6 +1,6 @@
 # Standard Library
 
-Koda ships with seven built-in standard library modules implemented in C++23. Import any of them with `import "<name>"`.
+Koda ships with ten built-in standard library modules implemented in C++23. Import any of them with `import "<name>"`.
 
 ---
 
@@ -205,6 +205,35 @@ Contiguous, bounds-checked byte buffers for binary file I/O, structured binary p
 | `buffer.write_i8(buf, offset, val)` / `write_u8` / `write_i16` / `write_u16` / `write_i32` / `write_u32` / `write_i64` / `write_u64` / `write_f32` / `write_f64` | Writes a native-endian typed value at byte `offset` with bounds and range checking. |
 | `buffer.read_cstr(buf, offset)` | Reads a NUL-terminated C string starting at `offset` (bounded by `len(buf)`). |
 | `buffer.write_cstr(buf, offset, s)` | Writes `s` plus a trailing NUL byte at `offset` (verifying `len(s) + 1` fits). Returns `len(s)`. |
+
+---
+
+## `json`
+
+RFC 8259 JSON parsing and serialization.
+
+```koda
+import "json"
+
+let res = catch json.parse('\{"name": "koda", "values": [1, -2.5, true, null]\}')
+if (res.ok) {
+    let data = res.value
+    print(data["name"])
+    print(json.stringify(data["values"]))
+    print(json.stringify(data["values"], true, 2))
+} else {
+    print("parse error:", res.error)
+}
+```
+
+> **Note:** Because Koda supports `{expr}` interpolation in both single- and double-quoted strings, escape literal JSON braces inside Koda string literals as `\{` and `\}`.
+
+### Functions
+
+| Function | Description |
+| :--- | :--- |
+| `json.parse(text)` | Parses a JSON string into Koda values (`nil`, `bool`, `number`, `string`, `list`, `map`). Unescapes `\uXXXX` and UTF-16 surrogate pairs to UTF-8. Errors on invalid RFC 8259 syntax or excessive nesting depth (> 512). |
+| `json.stringify(value, pretty?, indent?)` | Serializes a Koda value to a JSON string. `pretty` defaults to `false`; `indent` defaults to `4` (must be non-negative). Struct instances serialize as objects using their field names, non-finite numbers (`math.nan`, `math.inf`) serialize as `null`, and unsupported object types (functions, buffers, userdata) serialize as `null`. Errors on cyclic structures or excessive nesting depth. |
 
 ---
 

@@ -1,5 +1,6 @@
 #include "koda/compiler.hpp"
 #include "koda/struct.hpp"
+#include "koda/utils.hpp"
 
 #include <cassert>
 #include <unordered_map>
@@ -535,32 +536,12 @@ Str Compiler::UnescapeString(StrView raw, bool stripStart, bool stripEnd)
 
     auto fnPush = [&](u32 cp) -> void
     {
-        if (cp <= 0x7F)
-            out.push_back(static_cast<char>(cp));
-        else if (cp <= 0x7FF)
+        if (cp >= 0xD800 && cp <= 0xDFFF)
         {
-            out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+            Error("Invalid unicode escape sequence: surrogate code point");
+            return;
         }
-        else if (cp <= 0xFFFF)
-        {
-            if (cp >= 0xD800 && cp <= 0xDFFF)
-            {
-                Error("Invalid unicode escape sequence: surrogate code point");
-                return;
-            }
-            out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-            out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-        }
-        else if (cp <= 0x10FFFF)
-        {
-            out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
-            out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
-            out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-            out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-        }
-        else
+        if (!utils::AppendUtf8(out, cp))
             Error("Invalid unicode escape sequence");
     };
 
@@ -591,18 +572,15 @@ Str Compiler::UnescapeString(StrView raw, bool stripStart, bool stripEnd)
                 return 0;
             }
 
-            u32 val{ 0 };
-            auto [ptr, ec] = std::from_chars(
-                dgStr.data(), dgStr.data() + dgStr.size(), val, 16
-            );
-            if (ec != std::errc{} || ptr != dgStr.data() + dgStr.size())
+            auto val = utils::ParseHex(dgStr);
+            if (!val)
             {
                 Error("Invalid hex escape sequence: not a hex digit");
                 return 0;
             }
 
             i += digits;
-            return val;
+            return *val;
         };
 
         switch (esc)

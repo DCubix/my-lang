@@ -1,10 +1,8 @@
 #include "koda/lexer.hpp"
+#include "koda/utils.hpp"
 
 #include <functional>
 #include <unordered_map>
-
-#include <unordered_map>
-#include <functional>
 #include <cctype>
 
 namespace koda
@@ -141,22 +139,13 @@ using CaseHandler = std::function<void(DispCtx context)>;
 using DispatchTable = std::unordered_map<char, CaseHandler>;
 
 #pragma region Helper Methods
-static bool HmIsAlphabetic(char c)
+static bool HmIsIdentStart(char c)
 {
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    return c == '_' || utils::IsAlphabetic(c);
 }
-static bool HmIsBinary(char c) { return c == '0' || c == '1'; }
-static bool HmIsOctal(char c) { return c >= '0' && c <= '7'; }
-static bool HmIsDecimal(char c) { return c >= '0' && c <= '9'; }
-static bool HmIsHexadecimal(char c)
-{
-    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
-           (c >= 'A' && c <= 'F');
-}
-static bool HmIsIdentStart(char c) { return c == '_' || HmIsAlphabetic(c); }
 static bool HmIsIdentContinue(char c)
 {
-    return HmIsIdentStart(c) || HmIsDecimal(c);
+    return HmIsIdentStart(c) || utils::IsDecimal(c);
 }
 static bool HmIsStringStart(char c) { return c == '"' || c == '\''; }
 #pragma endregion
@@ -248,7 +237,7 @@ static void DmEqual(DispCtx ctx)
 
 static void DmDot(DispCtx ctx)
 {
-    if (HmIsDecimal(ctx.Peek()))
+    if (utils::IsDecimal(ctx.Peek()))
     {
         ctx.PutToken(ctx.ScanNumber());
     }
@@ -385,7 +374,7 @@ Vec<Token> Lexer::Tokenize()
         if (handler == kLexerDispatch.end())
         {
             // TODO: more complex cases
-            if (HmIsDecimal(c))
+            if (utils::IsDecimal(c))
             {
                 tokens.push_back(ScanNumber());
             }
@@ -423,14 +412,14 @@ Token Lexer::ScanNumber()
         {
             hasBasePrefix = true;
             Advance();
-            if (!HmIsBinary(Peek()))
+            if (!utils::IsBinary(Peek()))
             {
                 m_diagnostics.Error(
                     GetCurrentSpan(), "Invalid binary number literal"
                 );
                 return MakeToken(TokenType::Number);
             }
-            while (HmIsBinary(Peek()))
+            while (utils::IsBinary(Peek()))
             {
                 Advance();
             }
@@ -439,14 +428,14 @@ Token Lexer::ScanNumber()
         {
             hasBasePrefix = true;
             Advance();
-            if (!HmIsHexadecimal(Peek()))
+            if (!utils::IsHexadecimal(Peek()))
             {
                 m_diagnostics.Error(
                     GetCurrentSpan(), "Invalid hexadecimal number literal"
                 );
                 return MakeToken(TokenType::Number);
             }
-            while (HmIsHexadecimal(Peek()))
+            while (utils::IsHexadecimal(Peek()))
             {
                 Advance();
             }
@@ -455,14 +444,14 @@ Token Lexer::ScanNumber()
         {
             hasBasePrefix = true;
             Advance();
-            if (!HmIsOctal(Peek()))
+            if (!utils::IsOctal(Peek()))
             {
                 m_diagnostics.Error(
                     GetCurrentSpan(), "Invalid octal number literal"
                 );
                 return MakeToken(TokenType::Number);
             }
-            while (HmIsOctal(Peek()))
+            while (utils::IsOctal(Peek()))
             {
                 Advance();
             }
@@ -475,15 +464,15 @@ Token Lexer::ScanNumber()
     }
 
     // Decimal case
-    while (HmIsDecimal(Peek()))
+    while (utils::IsDecimal(Peek()))
     {
         Advance();
     }
 
-    if (Peek() == '.' && HmIsDecimal(PeekNext()))
+    if (Peek() == '.' && utils::IsDecimal(PeekNext()))
     {
         Advance();
-        while (HmIsDecimal(Peek()))
+        while (utils::IsDecimal(Peek()))
         {
             Advance();
         }
@@ -497,14 +486,14 @@ Token Lexer::ScanNumber()
         {
             Advance();
         }
-        if (!HmIsDecimal(Peek()))
+        if (!utils::IsDecimal(Peek()))
         {
             m_diagnostics.Error(
                 GetCurrentSpan(), "Invalid scientific number literal"
             );
             return MakeToken(TokenType::Number);
         }
-        while (HmIsDecimal(Peek()))
+        while (utils::IsDecimal(Peek()))
         {
             Advance();
         }
@@ -535,7 +524,7 @@ void Lexer::ScanString(char quote, Vec<Token>& tokens, bool isResuming)
     {
         for (usize i = 0; i < digits; ++i)
         {
-            if (!HmIsHexadecimal(Peek()))
+            if (!utils::IsHexadecimal(Peek()))
             {
                 m_diagnostics.Error(
                     { escStart, m_current - escStart },
