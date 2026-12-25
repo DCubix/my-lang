@@ -211,7 +211,7 @@ fn inc(c) {
 - [x] **Replace hardcoded `std::cout`/`std::cerr` with configurable callbacks/streams:** Let hosts capture `print()` output and `DiagnosticEngine` errors into logs, UI consoles, or buffers — *Why:* Embedded hosts (games, editors, servers) rarely want script output going straight to stdout.
 
 ### Microtask 10.3: Execution Guardrails & Sandboxing
-- [x] **Add instruction budget, timeout, and memory/stack limits:** Optionally decrement a step counter in `VM::Run` and cap stack/collection growth, plus allow disabling sensitive stdlib modules (`io`, `fs`, `os`, `ffi`) — *Why:* Prevents untrusted or buggy embedded scripts from freezing or exhausting the host process.
+- [x] **Add instruction budget, timeout, and memory/stack limits:** Optionally decrement a step counter in `VM::Run` and cap stack/collection growth, plus allow disabling sensitive stdlib modules (`io`, `fs`, `os`, `ffi`, `socket`, `http`) — *Why:* Prevents untrusted or buggy embedded scripts from freezing or exhausting the host process.
 
 - **Runnable Milestone:** A small C++ host example embedding `koda::Engine` with custom native bindings, captured output, and a step-limit sandbox.
 
@@ -223,14 +223,28 @@ fn inc(c) {
 - [x] **Expose filesystem & path utilities via C++23 `<filesystem>`:** Add `fs` (`exists`, `is_file`, `is_dir`, `list_dir`, `mkdir`, `remove`, `copy`, `rename`, `read_file`, `write_file`) and `path` (`join`, `dirname`, `basename`, `ext`, `abs`) — *Why:* Covers 90% of file-automation scripting tasks with zero third-party C++ dependencies.
 
 ### Microtask 11.2: `json` Module
-- [ ] **Implement `json.parse(str)` and `json.stringify(val)`:** Parse JSON text into `Map`, `List`, `String`, `f64`, `bool`, and `nil`, and serialize Koda values back to JSON (with cycle detection) — *Why:* JSON is the universal interchange format for configs, APIs, and CLI tooling.
+- [x] **Implement `json.parse(str)` and `json.stringify(val, pretty?, indentSize?)`:** Parse JSON text into `Map`, `List`, `String`, `f64`, `bool`, and `nil`, and serialize Koda values (including `StructInstance`) back to JSON (with cycle detection) — *Why:* JSON is the universal interchange format for configs, APIs, and CLI tooling.
 
 ### Microtask 11.3: `os` / `process` & Interactive I/O
 - [x] **Add `input(prompt)`, `io.stdin`, and `io.stderr`:** Support reading from standard input and writing to standard error — *Why:* Enables interactive CLI scripts and Unix-style stdin/stdout pipelines.
 - [x] **Add portable `os` utilities:** Expose `cwd`, `chdir`, `sleep`, wall-clock `time`, and `platform` — *Why:* Gives scripts portable working-directory, timing, and platform inspection without OS-specific code.
 - [ ] **Cross-platform subprocess execution (`run` / `spawn`):** Deferred until a clean cross-platform design (POSIX + Windows) is ready.
 
-- **Runnable Milestone:** Everyday automation scripts using `fs`, `path`, `json`, interactive `stdin`, and subprocesses.
+### Microtask 11.4: `socket` Module
+- [x] **Platform shim, RAII `SocketHandle` (`UserData`), & lifecycle (`tcp`, `is_open`, `close`):** Isolate POSIX/Winsock2 differences (`ws2_32` on Windows, Meyers-singleton `WSAStartup`), closing OS descriptors deterministically on drop — *Why:* Keeps OS networking headers private to `src/socket.cpp` and prevents FD leaks and double-close bugs with zero third-party dependencies.
+- [x] **TCP client & stream I/O (`connect`, `send`, `send_all`, `recv`):** Resolve IPv4/IPv6/hostnames via `getaddrinfo`, borrow `String`/`Buffer` payloads zero-copy, return `Buffer` chunks, and suppress `SIGPIPE` per-socket (`MSG_NOSIGNAL` / `SO_NOSIGPIPE`) — *Why:* Handles partial TCP reads/writes cleanly without boxing bytes or mutating host signal handlers.
+- [x] **TCP server & address inspection (`listen`, `accept`, `local_addr`, `peer_addr`):** Support `AI_PASSIVE`, `SO_REUSEADDR`, ephemeral port `0`, and `getsockname`/`getpeername` formatting for IPv4 & IPv6 — *Why:* Enables self-contained loopback servers, local tooling, and peer inspection across platforms.
+- [x] **Timeouts, half-close & socket options (`set_timeout`, `shutdown`, `set_nodelay`):** Configure `SO_RCVTIMEO`/`SO_SNDTIMEO` (with unified `"Socket operation timed out"` errors), half-close (`r`/`w`/`rw`), and `TCP_NODELAY` — *Why:* Prevents stalled peers from hanging scripts and supports clean half-closed request/response framing.
+- [ ] **UDP sockets & readiness polling (Optional):** Add `udp`, `sendto`/`recvfrom`, and non-blocking/`poll` helpers — *Why:* Unlocks datagram protocols and single-threaded multiplexed servers without blocking on one peer.
+
+### Microtask 11.5: `http` Client Module
+- [x] **`libcurl` integration, RAII wrappers, `http.Response` struct, & `http.get`:** Wrap `curl_global_init`, `CURL*`, `curl_slist*`, and `curl_free` in RAII guards, export `http.Response { ok, status, body, headers }`, merge/lowercase final response headers across redirects, and restrict protocols to `http`/`https` — *Why:* Provides full HTTPS, redirects, and gzip/deflate decompression out of the box while blocking `file://`/`ftp://` schemes.
+- [x] **General `http.request(url, options?)` & HTTP verb helpers (`post`, `put`, `patch`, `delete`, `head`, `options`):** Support custom headers (with CRLF injection rejection), `String`/`Buffer` and auto-JSON (`Map`/`List`/`Struct`) request bodies, `timeout`, `follow_redirects`, `max_redirects`, and `user_agent` — *Why:* One validated options engine covers everyday REST/API scripting with idiomatic Koda data types.
+- [x] **URI/query encoding (`encode_uri`, `decode_uri`, `encode_query`, `query` option) & binary responses (`binary: true`):** Percent-encode query parameters (preserving `#fragment`) and optionally return `res.body` as a `Buffer` — *Why:* Makes query construction safe for special/UTF-8 characters and supports raw binary downloads without string corruption.
+- [ ] **Reusable `http.client()` sessions (Optional):** Persistent `CURL*` connection pooling, `base_url`, default headers/timeout, and cookie jar — *Why:* Avoids repeated TLS handshakes when making many requests to the same API host.
+- [ ] **HTTP server (`http.server` / routing) (Optional):** Lightweight HTTP/1.1 server built atop the `socket` module — *Why:* Lets scripts serve local APIs, webhooks, or dev tools without external server dependencies.
+
+- **Runnable Milestone:** Everyday automation scripts using `fs`, `path`, `json`, `socket`, `http`, interactive `stdin`, and subprocesses.
 
 ---
 
@@ -267,7 +281,7 @@ fn inc(c) {
 
 ---
 
-## Phase 14: Foreign Function Interface (FFI)
+## Phase 14: Foreign Function Interface (FFI) (Done)
 
 ### Microtask 14.1: Dynamic Library Loading
 - [x] **Add `Library` / `NativeSymbol` objects backed by `dlopen` / `dlsym` / `dlclose`:** Load shared libraries (`.so` / `.dylib` / `.dll`) at runtime and look up C symbol addresses with RC-managed handle lifetimes — *Why:* Letting scripts load native shared libraries unlocks existing C libraries without recompiling the VM.
@@ -318,6 +332,7 @@ fn inc(c) {
 ### Microtask 15.3: CI/CD, Distribution & Installer
 - [x] **GitHub Actions CI & Release pipeline (`.github/workflows/ci.yml`):** Build, test, and package both the `koda` CLI binary and self-contained `koda_core` embedding SDK (`koda-sdk-*`) across Linux, macOS, and Windows with tagged GitHub Releases and SHA-256 checksums — *Why:* Gives users and C++ embedders reproducible prebuilt artifacts on every release.
 - [x] **Install & update script (`scripts/install.sh`):** Download prebuilt `koda` (and optional `--sdk`) from GitHub Releases with checksum verification, `--update`, `--check`, `--prefix`, `--version`, and `--uninstall` support — *Why:* Lets users install and stay up to date with one command without needing to build from source.
+- [ ] **Update embedding SDK packaging (`scripts/package.sh` / `scripts/package.ps1` & CI) for `libcurl` and `ws2_32`:** Bundle or declare `libcurl` (and its static TLS/zlib/system link flags plus Windows `ws2_32`) in `koda_core.pc`, CMake config, and `koda-sdk-*` archives — *Why:* Keeps the standalone C++ embedding SDK self-contained and CI release builds green now that `koda_core` links `libcurl` and Winsock2.
 
 ### Microtask 15.4: VM Performance Explorations (Optional)
 - [ ] **Benchmark & profile baseline scripts:** Measure execution time on recursive and loop-heavy benchmarks before changing anything — *Why:* Guessing bottlenecks leads to wasted complexity; profiling reveals where time actually goes.
