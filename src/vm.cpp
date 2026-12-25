@@ -19,6 +19,7 @@
 #include "koda/buffer.hpp"
 #include "koda/json.hpp"
 #include "koda/utils.hpp"
+#include "koda/socket.hpp"
 
 #include "fmt/format.h"
 #include "fmt/ranges.h"
@@ -36,6 +37,7 @@ VM::VM(DiagnosticEngine& diagnostics) : m_diagnostics(diagnostics)
     ffi::RegisterModule(*this);
     buffer::RegisterModule(*this);
     json::RegisterModule(*this);
+    net::RegisterModule(*this);
 }
 
 void VM::Push(Value value) { m_stack.push_back(std::move(value)); }

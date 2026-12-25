@@ -17,6 +17,11 @@
 #error "Unsupported OS"
 #endif
 
+#if !defined(KODA_OS_WINDOWS) && (defined(__unix__) || defined(__posix) ||     \
+                                  defined(__linux__) || defined(__APPLE__))
+#define KODA_OS_POSIX
+#endif
+
 namespace koda
 {
 using i8 = int8_t;

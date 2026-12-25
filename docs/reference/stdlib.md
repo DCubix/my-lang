@@ -1,6 +1,6 @@
 # Standard Library
 
-Koda ships with ten built-in standard library modules implemented in C++23. Import any of them with `import "<name>"`.
+Koda ships with eleven built-in standard library modules implemented in C++23. Import any of them with `import "<name>"`.
 
 ---
 
@@ -303,3 +303,27 @@ Useful flags:
 The generator resolves `typedef` chains, extracts `enum` values and simple numeric/string `#define` constants, emits `ffi.struct_layout` / `ffi.array_type` definitions with `Buffer`-backed constructors and field getters/setters (including nested structs and fixed-size arrays), binds fixed-arity C functions, and lists any skipped declarations (such as variadic functions) as comments at the bottom of the generated module.
 
 For building clean, idiomatic Koda wrappers on top of `tools/bindgen.py` (including module encapsulation, grouped constant namespaces, `Result` error handling, `with_*` lifecycle guards, and the `koda-bindgen` agent skill), see the [FFI Binding Guide](ffi-bindings.md).
+
+---
+
+## `socket`
+
+Cross-platform BSD / Winsock2 TCP socket primitives backed by RC-managed `Socket` userdata handles. Sockets are closed automatically when their last reference is dropped.
+
+```koda
+import "socket"
+
+let s = socket.tcp()
+print(type(s), socket.is_open(s)) // Socket true
+
+socket.close(s)
+print(socket.is_open(s)) // false
+```
+
+### Functions
+
+| Function | Description |
+| :--- | :--- |
+| `socket.tcp()` | Creates a new IPv4 TCP (`AF_INET`, `SOCK_STREAM`) socket and returns a `Socket` handle. |
+| `socket.is_open(sock)` | Returns `true` if `sock` is still open, or `false` after it has been closed. |
+| `socket.close(sock)` | Closes `sock`. Safe and idempotent if called more than once. |

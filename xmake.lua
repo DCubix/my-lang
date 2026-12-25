@@ -36,6 +36,7 @@ target("koda_core")
     end
     if is_plat("windows") then
         add_defines("NOMINMAX", "WIN32_LEAN_AND_MEAN", "_CRT_SECURE_NO_WARNINGS", {public = true})
+        add_syslinks("ws2_32")
     end
     on_load(function (target)
         local ver = get_config("koda_version") or "0.1.0"

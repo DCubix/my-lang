@@ -1,0 +1,21 @@
+// Example: Creating and closing a TCP socket with the built-in socket module.
+// Run with: xmake run -w . koda examples/22_socket.koda
+
+import "socket"
+
+let s = socket.tcp()
+print("Socket type:", type(s))
+print("Open before close:", socket.is_open(s))
+
+socket.close(s)
+print("Open after close:", socket.is_open(s))
+
+// Closing an already-closed socket is safe and idempotent.
+socket.close(s)
+print("Open after second close:", socket.is_open(s))
+
+// Passing a non-socket produces a recoverable error with catch.
+let err = catch socket.close(123)
+if (!err.ok) {
+    print("Expected error:", err.error)
+}
