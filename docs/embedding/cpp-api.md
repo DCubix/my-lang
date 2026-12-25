@@ -119,9 +119,9 @@ Or link directly against an unpacked `koda-sdk` archive:
 
 Native functions can return `std::expected<T, Str>` to signal clean Koda runtime errors without C++ exceptions.
 
-#### Optional Arguments & `koda::Opt<T>`
+#### Optional & Variadic Arguments
 
-Both `engine.BindFn(...)` and `ModuleBuilder::Fn(...)` support optional parameters:
+Both `engine.BindFn(...)` and `ModuleBuilder::Fn(...)` support optional and variadic parameters:
 
 - **C++ default parameter values (lambdas/functors):** Declare defaults directly on the lambda signature, and Koda callers can omit those trailing arguments. Plain function pointers do not carry default arguments in C++, so use a lambda when you need defaults.
 
@@ -134,8 +134,18 @@ Both `engine.BindFn(...)` and `ModuleBuilder::Fn(...)` support optional paramete
   ```
 
 - **Nullable / optional arguments with `koda::Opt<T>`:** Trailing `koda::Opt<T>` parameters may be omitted, and any `koda::Opt<T>` parameter (including middle positions or elements of `koda::Vec<koda::Opt<T>>`) maps Koda `nil` to `std::nullopt`. Passing a non-`nil` value of the wrong type still raises a type error instead of falling back to `std::nullopt`.
+- **Variadic arguments with `koda::Rest<T>`:** Use `koda::Rest<T>` as the **last** parameter to collect zero or more trailing positional arguments into `values` (iterable with range-`for`, `.size()`, `.empty()`, and `operator[]`), type-checking each element as `T`. This is distinct from `koda::Vec<T>`, which expects a single Koda list argument.
+
+  ```cpp
+  engine.RegisterModule("path")
+      .Fn("join", [](koda::Str first, koda::Str second, koda::Rest<koda::Str> more) {
+          // join("a", "b") -> more is empty
+          // join("a", "b", "c", "d") -> more contains {"c", "d"}
+      });
+  ```
+
 - **Optional return values:** Returning `koda::Opt<T>` converts `std::nullopt` to Koda `nil` and populated values to their corresponding Koda type.
-- **Combining both:** You can mix `koda::Opt<T>` with C++ defaults (e.g., `[](koda::Str a, koda::Opt<koda::i64> b, koda::i64 c = 10)`). Nested `Opt<Opt<T>>` is rejected at compile time.
+- **Combining them:** You can mix `koda::Opt<T>`, C++ defaults, and a trailing `koda::Rest<T>` (e.g., `[](koda::Str a, koda::Opt<koda::i64> b, koda::Rest<koda::Str> extra)`). Nested `Opt<Opt<T>>`, `Opt<Rest<T>>`, `Rest<Rest<T>>`, and non-trailing `Rest<T>` parameters are rejected at compile time.
 
 ### Redirecting Output & Diagnostics
 

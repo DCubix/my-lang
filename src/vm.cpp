@@ -1543,7 +1543,19 @@ void VM::RegisterCore()
         .Fn("ok", [this](Value value) { return MakeOk(std::move(value)); })
         .Fn("err", [this](Str err) { return MakeErr(std::move(err)); })
 
-        .RawFn("print", std::nullopt, builtin::Print)
+        .Fn("print",
+            [this](Rest<Value> args)
+            {
+                Str out{};
+                for (usize i = 0; i < args.size(); ++i)
+                {
+                    out.append(FormatValue(args[i]));
+                    if (i + 1 < args.size())
+                        out.append(" ");
+                }
+                out.append("\n");
+                WriteOutput(out);
+            })
         .RawFn("input", std::nullopt, builtin::Input)
         .RawFn("clock", 0, builtin::Clock)
         .RawFn("len", 1, builtin::Len)
@@ -1551,7 +1563,14 @@ void VM::RegisterCore()
 
         // lists
         .RawFn("as_map", 1, builtin::ListAsMap)
-        .RawFn("push", std::nullopt, builtin::ListPush)
+        .Fn("push",
+            [](SP<List> list, Value first, Rest<Value> more)
+            {
+                auto& elements = list->GetElements();
+                elements.push_back(std::move(first));
+                for (auto& val : more)
+                    elements.push_back(std::move(val));
+            })
         .RawFn("pop", 1, builtin::ListPop)
         .RawFn("insert", 3, builtin::ListInsert)
         .RawFn("sort", 1, builtin::ListSort)

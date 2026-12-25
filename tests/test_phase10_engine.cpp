@@ -607,3 +607,121 @@ TEST_CASE("ModuleBuilder::Fn and BindFn: Opt<T> parameters and returns")
         engine.FormatDiagnostics().find("1..3 arguments") != Str::npos
     );
 }
+
+TEST_CASE("ModuleBuilder::Fn and BindFn: variadic Rest<T> parameters")
+{
+    koda::Engine engine{};
+
+    engine.RegisterModule("var")
+        .Fn(
+            "count_vals",
+            [](Rest<Value> args) { return static_cast<f64>(args.size()); }
+        )
+        .Fn(
+            "join_min2",
+            [](Str first, Str second, Rest<Str> more)
+            {
+                Str out = first + "/" + second;
+                for (const auto& part : more)
+                    out += "/" + part;
+                return out;
+            }
+        )
+        .Fn(
+            "opt_rest",
+            [](Str tag, Opt<i64> n, Rest<Str> extra)
+            {
+                Str out = fmt::format(
+                    "{}:{}", tag, n ? std::to_string(*n) : "none"
+                );
+                for (const auto& s : extra)
+                    out += "," + s;
+                return out;
+            }
+        )
+        .Fn(
+            "def_rest",
+            [](Str tag, i64 n = 10, Rest<Str> extra = {})
+            {
+                Str out = fmt::format("{}:{}", tag, n);
+                for (const auto& s : extra)
+                    out += "," + s;
+                return out;
+            }
+        )
+        .Fn(
+            "sum_rest_opt",
+            [](Rest<Opt<i64>> items)
+            {
+                i64 total = 0;
+                for (const auto& item : items)
+                    total += item.value_or(0);
+                return total;
+            }
+        );
+
+    auto res = engine.Eval(
+        "import \"var\"\n"
+        "let cv0 = var.count_vals()\n"
+        "let cv1 = var.count_vals(42)\n"
+        "let cv3 = var.count_vals(\"a\", true, nil)\n"
+        "let j2 = var.join_min2(\"a\", \"b\")\n"
+        "let j4 = var.join_min2(\"a\", \"b\", \"c\", \"d\")\n"
+        "let o1 = var.opt_rest(\"t\")\n"
+        "let o2 = var.opt_rest(\"t\", 5)\n"
+        "let o4 = var.opt_rest(\"t\", nil, \"x\", \"y\")\n"
+        "let d1 = var.def_rest(\"t\")\n"
+        "let d2 = var.def_rest(\"t\", 7)\n"
+        "let d4 = var.def_rest(\"t\", 7, \"p\", \"q\")\n"
+        "let ro = var.sum_rest_opt(1, nil, 3)\n"
+    );
+    CHECK(res == InterpretResult::Ok);
+
+    CHECK_EQ(AsNumber(*engine.GetGlobal("cv0")), 0.0);
+    CHECK_EQ(AsNumber(*engine.GetGlobal("cv1")), 1.0);
+    CHECK_EQ(AsNumber(*engine.GetGlobal("cv3")), 3.0);
+
+    CHECK_EQ(AsString(*engine.GetGlobal("j2")), Str("a/b"));
+    CHECK_EQ(AsString(*engine.GetGlobal("j4")), Str("a/b/c/d"));
+
+    CHECK_EQ(AsString(*engine.GetGlobal("o1")), Str("t:none"));
+    CHECK_EQ(AsString(*engine.GetGlobal("o2")), Str("t:5"));
+    CHECK_EQ(AsString(*engine.GetGlobal("o4")), Str("t:none,x,y"));
+
+    CHECK_EQ(AsString(*engine.GetGlobal("d1")), Str("t:10"));
+    CHECK_EQ(AsString(*engine.GetGlobal("d2")), Str("t:7"));
+    CHECK_EQ(AsString(*engine.GetGlobal("d4")), Str("t:7,p,q"));
+
+    CHECK_EQ(AsNumber(*engine.GetGlobal("ro")), 4.0);
+
+    // Too few arguments
+    CHECK(
+        engine.Eval("var.join_min2(\"only_one\")") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("at least 2 arguments") != Str::npos
+    );
+    CHECK(
+        engine.Eval("var.opt_rest()") == InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("at least 1 arguments") != Str::npos
+    );
+    CHECK(
+        engine.Eval("var.def_rest()") == InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("at least 1 arguments") != Str::npos
+    );
+
+    // Wrong type inside Rest<T>
+    CHECK(
+        engine.Eval("var.join_min2(\"a\", \"b\", 123)") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.Eval("var.sum_rest_opt(1, \"bad\")") ==
+        InterpretResult::RuntimeError
+    );
+}

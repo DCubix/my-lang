@@ -12,6 +12,22 @@
 
 namespace koda
 {
+template <typename T>
+struct Rest
+{
+    using value_type = T;
+    Vec<T> values{};
+
+    auto begin() { return values.begin(); }
+    auto end() { return values.end(); }
+    auto begin() const { return values.begin(); }
+    auto end() const { return values.end(); }
+    usize size() const { return values.size(); }
+    bool empty() const { return values.empty(); }
+    T& operator[](usize i) { return values[i]; }
+    const T& operator[](usize i) const { return values[i]; }
+};
+
 namespace native
 {
 
@@ -40,6 +56,19 @@ struct IsOpt<Opt<Elem>> : std::true_type
 
 template <typename T>
 inline constexpr bool kIsOpt = IsOpt<T>::value;
+
+template <typename>
+struct IsRest : std::false_type
+{
+};
+
+template <typename Elem>
+struct IsRest<Rest<Elem>> : std::true_type
+{
+};
+
+template <typename T>
+inline constexpr bool kIsRest = IsRest<T>::value;
 
 template <typename T>
 std::expected<T, Str> FromRawValue(const Value& v)
@@ -159,6 +188,7 @@ std::expected<T, Str> FromRawValue(const Value& v)
     {
         using Inner = typename T::value_type;
         static_assert(!kIsOpt<Inner>, "Nested Opt<Opt<T>> is not supported");
+        static_assert(!kIsRest<Inner>, "Opt<Rest<T>> is not supported");
 
         if (IsNil(v))
             return T{ std::nullopt };
@@ -277,6 +307,7 @@ std::expected<T, Str> FromValue(const NativeContext& ctx, usize idx)
     {
         using Inner = typename T::value_type;
         static_assert(!kIsOpt<Inner>, "Nested Opt<Opt<T>> is not supported");
+        static_assert(!kIsRest<Inner>, "Opt<Rest<T>> is not supported");
 
         if (idx >= ctx.GetArgCount())
             return T{ std::nullopt };
@@ -289,6 +320,26 @@ std::expected<T, Str> FromValue(const NativeContext& ctx, usize idx)
         if (!inner)
             return std::unexpected(std::move(inner.error()));
         return T{ std::move(*inner) };
+    }
+    else if constexpr (kIsRest<T>)
+    {
+        using Elem = typename T::value_type;
+        static_assert(!kIsRest<Elem>, "Nested Rest<Rest<T>> is not supported");
+
+        T out{};
+        const usize count = ctx.GetArgCount();
+        if (idx < count)
+        {
+            out.values.reserve(count - idx);
+            for (usize i = idx; i < count; ++i)
+            {
+                auto conv = FromValue<Elem>(ctx, i);
+                if (!conv)
+                    return std::unexpected(std::move(conv.error()));
+                out.values.push_back(std::move(*conv));
+            }
+        }
+        return out;
     }
     else if constexpr (std::is_same_v<T, SP<Buffer>>)
     {
@@ -438,17 +489,52 @@ consteval u8 MinCppArity()
 }
 
 template <typename ArgsTuple, usize... Is>
+consteval bool HasValidRestPlacementImpl(std::index_sequence<Is...>)
+{
+    if constexpr (sizeof...(Is) == 0)
+        return true;
+    else
+    {
+        constexpr usize kSize = sizeof...(Is);
+        return (
+            ((Is + 1 == kSize) ||
+             !kIsRest<std::tuple_element_t<Is, ArgsTuple>>) &&
+            ...
+        );
+    }
+}
+
+template <typename ArgsTuple>
+consteval bool HasValidRestPlacement()
+{
+    return HasValidRestPlacementImpl<ArgsTuple>(
+        std::make_index_sequence<std::tuple_size_v<ArgsTuple>>{}
+    );
+}
+
+template <typename ArgsTuple>
+consteval bool HasTrailingRest()
+{
+    constexpr usize kSize = std::tuple_size_v<ArgsTuple>;
+    if constexpr (kSize == 0)
+        return false;
+    else
+        return kIsRest<std::tuple_element_t<kSize - 1, ArgsTuple>>;
+}
+
+template <typename ArgsTuple, usize... Is>
 consteval u8 MinKodaArityImpl(std::index_sequence<Is...>)
 {
     if constexpr (sizeof...(Is) == 0)
         return 0;
     else
     {
-        constexpr Arr<bool, sizeof...(Is)> isOpt = {
-            kIsOpt<std::tuple_element_t<Is, ArgsTuple>>...
+        constexpr Arr<bool, sizeof...(Is)> isOmittable = {
+            (kIsOpt<std::tuple_element_t<Is, ArgsTuple>> ||
+             kIsRest<std::tuple_element_t<Is, ArgsTuple>>)...
         };
         u8 minArity = static_cast<u8>(sizeof...(Is));
-        while (minArity > 0 && isOpt[minArity - 1])
+        while (minArity > 0 && isOmittable[minArity - 1])
             --minArity;
         return minArity;
     }
@@ -503,6 +589,11 @@ std::pair<Opt<u8>, NativeCallback> BindNative(F fn)
     using ArgsTuple = typename Traits::ArgsTuple;
 
     static constexpr u8 kMaxArity = Traits::kArity;
+    static constexpr bool kHasRest = HasTrailingRest<ArgsTuple>();
+    static_assert(
+        HasValidRestPlacement<ArgsTuple>(),
+        "Rest<T> may only appear as the last parameter"
+    );
     static constexpr u8 kMinCppArity = MinCppArity<F, ArgsTuple>();
     static constexpr u8 kMinArity = MinKodaArity<ArgsTuple, kMinCppArity>();
 
@@ -510,7 +601,15 @@ std::pair<Opt<u8>, NativeCallback> BindNative(F fn)
                         ) -> FunctionResult
     {
         usize argCount = ctx.GetArgCount();
-        if constexpr (kMinArity != kMaxArity)
+        if constexpr (kHasRest)
+        {
+            if (argCount < kMinArity)
+                return std::unexpected(fmt::format(
+                    "'{}' expects at least {} arguments but got {}",
+                    ctx.GetName(), kMinArity, argCount
+                ));
+        }
+        else if constexpr (kMinArity != kMaxArity)
         {
             if (argCount < kMinArity || argCount > kMaxArity)
                 return std::unexpected(fmt::format(
@@ -519,7 +618,7 @@ std::pair<Opt<u8>, NativeCallback> BindNative(F fn)
                 ));
         }
 
-        usize target = std::max<usize>(argCount, kMinCppArity);
+        usize target = std::clamp<usize>(argCount, kMinCppArity, kMaxArity);
         FunctionResult result = std::monostate{};
         [&]<usize... Is>(std::index_sequence<Is...>)
         {
@@ -546,8 +645,9 @@ std::pair<Opt<u8>, NativeCallback> BindNative(F fn)
         return result;
     };
 
-    Opt<u8> arity =
-        (kMinArity == kMaxArity) ? std::make_optional(kMinArity) : std::nullopt;
+    Opt<u8> arity = (!kHasRest && kMinArity == kMaxArity)
+                        ? std::make_optional(kMinArity)
+                        : std::nullopt;
     return { arity, std::move(cb) };
 }
 }; // namespace native
@@ -565,14 +665,6 @@ public:
     {
         auto [arity, cb] = native::BindNative(std::forward<F>(fn));
         m_target[name] = MakeObject<NativeFunction>(name, std::move(cb), arity);
-        return *this;
-    }
-
-    template <typename F>
-    ModuleBuilder& FnVar(Str name, F&& fn)
-    {
-        auto [_, cb] = native::BindNative(std::forward<F>(fn));
-        m_target[name] = MakeObject<NativeFunction>(name, std::move(cb));
         return *this;
     }
 

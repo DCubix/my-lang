@@ -13,22 +13,6 @@
 
 namespace koda
 {
-FunctionResult builtin::Print(NativeContext& ctx)
-{
-    usize count = ctx.GetArgCount();
-
-    Str out{};
-    for (usize i = 0; i < count; i++)
-    {
-        out.append(FormatValue(ctx.GetArg(i)));
-        if (i + 1 < count)
-            out.append(" ");
-    }
-    out.append("\n");
-    ctx.WriteOutput(out);
-    return std::monostate{};
-}
-
 FunctionResult builtin::Input(NativeContext& ctx)
 {
     if (ctx.GetArgCount() > 1)
@@ -72,25 +56,6 @@ FunctionResult builtin::Len(NativeContext& ctx)
 FunctionResult builtin::Type(NativeContext& ctx)
 {
     return MakeObject<String>(Str{ ValueTypeName(ctx.GetArg(0)) });
-}
-
-FunctionResult builtin::ListPush(NativeContext& ctx)
-{
-    if (ctx.GetArgCount() < 2)
-    {
-        return std::unexpected(Str{
-            "push() expects a list and at least one value argument" });
-    }
-
-    auto list = ctx.CheckList(0);
-    if (!list)
-        return std::unexpected(list.error());
-
-    auto& elements = (*list)->GetElements();
-    for (usize i = 1; i < ctx.GetArgCount(); i++)
-        elements.push_back(ctx.GetArg(i));
-
-    return std::monostate{};
 }
 
 FunctionResult builtin::ListPop(NativeContext& ctx)

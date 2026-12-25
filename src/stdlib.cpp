@@ -464,25 +464,15 @@ void stdlib::RegisterAll(VM& vm)
     // path module
     vm.RegisterModule("path")
         .Const("sep", MakeObject<String>(Str(1, fs::path::preferred_separator)))
-        .RawFn(
-            "join", std::nullopt,
-            [](NativeContext& ctx) -> FunctionResult
+        .Fn("join",
+            [](Str first, Str second, Rest<Str> more) -> Str
             {
-                if (ctx.GetArgCount() < 2)
-                    return std::unexpected{
-                        "join() expects at least two arguments"
-                    };
-                fs::path path;
-                for (usize i = 0; i < ctx.GetArgCount(); ++i)
-                {
-                    auto arg = ctx.CheckString(i);
-                    if (!arg)
-                        return std::unexpected{ arg.error() };
-                    path /= *arg;
-                }
-                return MakeObject<String>(path.string());
-            }
-        )
+                fs::path path{ std::move(first) };
+                path /= second;
+                for (const auto& part : more)
+                    path /= part;
+                return path.string();
+            })
         .Fn("dirname", [](Str path) -> Str
             { return fs::path(path).parent_path().string(); })
         .Fn("basename",

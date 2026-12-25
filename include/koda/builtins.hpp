@@ -6,7 +6,6 @@ namespace koda
 {
 namespace builtin
 {
-FunctionResult Print(NativeContext& ctx);
 FunctionResult Input(NativeContext& ctx);
 FunctionResult Clock(NativeContext& ctx);
 FunctionResult Len(NativeContext& ctx);
@@ -14,7 +13,6 @@ FunctionResult Type(NativeContext& ctx);
 
 // lists
 FunctionResult ListAsMap(NativeContext& ctx);
-FunctionResult ListPush(NativeContext& ctx);
 FunctionResult ListPop(NativeContext& ctx);
 FunctionResult ListInsert(NativeContext& ctx);
 FunctionResult ListRemove(NativeContext& ctx);
