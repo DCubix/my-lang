@@ -314,6 +314,7 @@ Cross-platform BSD / Winsock2 TCP socket primitives backed by RC-managed `Socket
 import "socket"
 import "buffer"
 
+// TCP client
 let conn = socket.connect("127.0.0.1", 8080)
 socket.send_all(conn, "GET / HTTP/1.0\r\nHost: localhost\r\n\r\n")
 
@@ -328,14 +329,36 @@ for {
 socket.close(conn)
 ```
 
+```koda
+// TCP server
+let srv = socket.listen("127.0.0.1", 0)
+let addr = socket.local_addr(srv)
+print("Listening on", addr["host"], addr["port"])
+
+let client = socket.accept(srv)
+let peer = socket.peer_addr(client)
+print("Connected from", peer["host"], peer["port"])
+
+socket.send_all(client, "hello\n")
+socket.close(client)
+socket.close(srv)
+```
+
 ### Functions
 
 | Function | Description |
 | :--- | :--- |
 | `socket.tcp()` | Creates a new IPv4 TCP (`AF_INET`, `SOCK_STREAM`) socket and returns a `Socket` handle. |
 | `socket.connect(host, port)` | Resolves `host` (IPv4, IPv6, or hostname via `getaddrinfo`) and connects over TCP (`port` in `1..65535`), returning a `Socket` handle. |
+| `socket.listen(host, port?, backlog?)` | Binds and listens for TCP connections on `host` (empty string `""` binds wildcard via `AI_PASSIVE`), `port` in `0..65535` (default `0` for an OS-assigned ephemeral port), and `backlog >= 1` (default `128`), returning a `Socket` handle. |
+| `socket.accept(sock)` | Blocks until an incoming client connects to a listening `Socket` and returns the connected client `Socket` handle. |
 | `socket.send(sock, data)` | Sends bytes from a `string` or `buffer` in a single syscall and returns the number of bytes written (may be less than `len(data)`). |
 | `socket.send_all(sock, data)` | Loops until all bytes from a `string` or `buffer` are written and returns total bytes sent. |
 | `socket.recv(sock, maxBytes?)` | Reads up to `maxBytes` bytes (default `4096`, max `< 64 MiB`) into a new `buffer`; returns an empty `buffer` (`len == 0`) on clean peer EOF. |
+| `socket.local_addr(sock)` | Returns a `map` (`{"host": string, "port": number}`) with the socket's bound local IP and port. |
+| `socket.peer_addr(sock)` | Returns a `map` (`{"host": string, "port": number}`) with the remote peer's IP and port (errors on unconnected/listening sockets). |
+| `socket.set_timeout(sock, seconds)` | Sets read and write timeouts (`SO_RCVTIMEO` / `SO_SNDTIMEO`) in seconds; pass `nil` or `0` to clear back to blocking. Timed-out operations fail with `"Socket operation timed out"`. |
+| `socket.shutdown(sock, mode?)` | Shuts down one or both halves of a connection without closing the handle. `mode` (case-insensitive, default `"rw"`) accepts `"r"`/`"read"`, `"w"`/`"write"`, or `"rw"`/`"both"`. |
+| `socket.set_nodelay(sock, enabled)` | Enables or disables `TCP_NODELAY` (disabling Nagle's algorithm when `true`). |
 | `socket.is_open(sock)` | Returns `true` if `sock` is still open, or `false` after it has been closed. |
 | `socket.close(sock)` | Closes `sock`. Safe and idempotent if called more than once. |

@@ -339,3 +339,175 @@ TEST_CASE("socket: connect, send, send_all, and recv error cases")
     CHECK(run.result == InterpretResult::Ok);
     CHECK_EQ(run.output, Str{ "ok\n" });
 }
+
+TEST_CASE("socket: listen, accept, local_addr, peer_addr loopback")
+{
+    auto run = RunCode(R"(
+        import "socket"
+        import "buffer"
+
+        // Default port (0) binds an ephemeral port
+        let def_srv = socket.listen("127.0.0.1")
+        assert(socket.is_open(def_srv))
+        socket.close(def_srv)
+
+        let srv = socket.listen("127.0.0.1", 0)
+        let srv_addr = socket.local_addr(srv)
+        assert(srv_addr["host"] == "127.0.0.1")
+        assert(srv_addr["port"] > 0 && srv_addr["port"] <= 65535)
+
+        let client = socket.connect("127.0.0.1", srv_addr["port"])
+        let conn = socket.accept(srv)
+
+        let c_local = socket.local_addr(client)
+        let c_peer = socket.peer_addr(client)
+        let s_peer = socket.peer_addr(conn)
+
+        assert(s_peer["host"] == c_local["host"])
+        assert(s_peer["port"] == c_local["port"])
+        assert(c_peer["host"] == srv_addr["host"])
+        assert(c_peer["port"] == srv_addr["port"])
+
+        assert(socket.send_all(client, "ping") == 4)
+        assert(buffer.to_string(socket.recv(conn)) == "ping")
+
+        assert(socket.send_all(conn, buffer.from_string("pong")) == 4)
+        assert(buffer.to_string(socket.recv(client)) == "pong")
+
+        socket.close(conn)
+        assert(len(socket.recv(client)) == 0)
+
+        socket.close(client)
+        socket.close(srv)
+        assert(!socket.is_open(conn))
+        assert(!socket.is_open(client))
+        assert(!socket.is_open(srv))
+        print("ok")
+    )");
+
+    CHECK(run.result == InterpretResult::Ok);
+    CHECK_EQ(run.output, Str{ "ok\n" });
+}
+
+TEST_CASE("socket: listen, accept, local_addr, and peer_addr error cases")
+{
+    auto run = RunCode(R"(
+        import "socket"
+        import "io"
+
+        let p_neg = catch socket.listen("127.0.0.1", -1)
+        let p_hi = catch socket.listen("127.0.0.1", 65536)
+        let bl_zero = catch socket.listen("127.0.0.1", 0, 0)
+        let bl_neg = catch socket.listen("127.0.0.1", 0, -5)
+        assert(!p_neg.ok && !p_hi.ok && !bl_zero.ok && !bl_neg.ok)
+
+        let srv = socket.listen("127.0.0.1", 0)
+        let p_unconn = catch socket.peer_addr(srv)
+        assert(!p_unconn.ok)
+
+        let a_bad = catch socket.accept(io.stdin)
+        let l_bad = catch socket.local_addr(123)
+        let p_bad = catch socket.peer_addr(123)
+        assert(!a_bad.ok && !l_bad.ok && !p_bad.ok)
+
+        socket.close(srv)
+        let a_closed = catch socket.accept(srv)
+        let l_closed = catch socket.local_addr(srv)
+        let p_closed = catch socket.peer_addr(srv)
+        assert(!a_closed.ok && !l_closed.ok && !p_closed.ok)
+
+        print("ok")
+    )");
+
+    CHECK(run.result == InterpretResult::Ok);
+    CHECK_EQ(run.output, Str{ "ok\n" });
+}
+
+TEST_CASE("socket: set_timeout, set_nodelay, and shutdown half-close")
+{
+    auto run = RunCode(R"(
+        import "socket"
+        import "buffer"
+
+        let srv = socket.listen("127.0.0.1", 0)
+        let port = socket.local_addr(srv)["port"]
+
+        socket.set_timeout(srv, 0.05)
+        let t_accept = catch socket.accept(srv)
+        assert(!t_accept.ok)
+        assert(contains(t_accept.error, "timed out"))
+
+        socket.set_timeout(srv, nil)
+        let client = socket.connect("127.0.0.1", port)
+        let conn = socket.accept(srv)
+
+        socket.set_nodelay(client, true)
+        socket.set_nodelay(client, false)
+
+        socket.set_timeout(conn, 0.05)
+        let t_recv = catch socket.recv(conn)
+        assert(!t_recv.ok)
+        assert(contains(t_recv.error, "timed out"))
+
+        socket.set_timeout(conn, 0)
+        socket.set_timeout(conn, nil)
+
+        socket.send_all(client, "hello")
+        socket.shutdown(client, "WRITE")
+        assert(buffer.to_string(socket.recv(conn)) == "hello")
+        assert(len(socket.recv(conn)) == 0)
+
+        socket.send_all(conn, "bye")
+        assert(buffer.to_string(socket.recv(client)) == "bye")
+
+        socket.shutdown(conn)
+
+        socket.close(conn)
+        socket.close(client)
+        socket.close(srv)
+        print("ok")
+    )");
+
+    CHECK(run.result == InterpretResult::Ok);
+    CHECK_EQ(run.output, Str{ "ok\n" });
+}
+
+TEST_CASE("socket: set_timeout, shutdown, and set_nodelay error cases")
+{
+    auto run = RunCode(R"(
+        import "socket"
+        import "math"
+        import "io"
+
+        let srv = socket.listen("127.0.0.1", 0)
+
+        let t1 = catch socket.set_timeout(srv, -1)
+        let t2 = catch socket.set_timeout(srv, -0.001)
+        let t3 = catch socket.set_timeout(srv, math.nan)
+        let t4 = catch socket.set_timeout(srv, math.inf)
+        let t5 = catch socket.set_timeout(srv, -math.inf)
+        assert(!t1.ok && !t2.ok && !t3.ok && !t4.ok && !t5.ok)
+
+        let s1 = catch socket.shutdown(srv, "")
+        let s2 = catch socket.shutdown(srv, "invalid")
+        let s3 = catch socket.shutdown(srv, "readwrite")
+        assert(!s1.ok && !s2.ok && !s3.ok)
+
+        let w1 = catch socket.set_timeout(123, 1)
+        let w2 = catch socket.set_timeout(srv, "1")
+        let w3 = catch socket.shutdown(io.stdin)
+        let w4 = catch socket.set_nodelay(srv, 123)
+        assert(!w1.ok && !w2.ok && !w3.ok && !w4.ok)
+
+        socket.close(srv)
+        let c1 = catch socket.set_timeout(srv, 1)
+        let c2 = catch socket.shutdown(srv)
+        let c3 = catch socket.set_nodelay(srv, true)
+        assert(!c1.ok && !c2.ok && !c3.ok)
+
+        print("ok")
+    )");
+
+    CHECK(run.result == InterpretResult::Ok);
+    CHECK_EQ(run.output, Str{ "ok\n" });
+}
