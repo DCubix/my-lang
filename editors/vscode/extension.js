@@ -19,14 +19,52 @@ const KEYWORDS = [
     "false",
     "nil",
     "import",
+    "catch",
+    "self",
 ];
 
+const KEYWORD_SET = new Set(KEYWORDS);
+
+const STDLIB_MODULES = new Set([
+    "math",
+    "random",
+    "sys",
+    "io",
+    "fs",
+    "path",
+    "os",
+    "ffi",
+    "buffer",
+    "json",
+    "socket",
+]);
+
 const BUILTINS = [
-    // Core
+    // Core & error handling
+    {
+        name: "Result",
+        params: ["ok", "value", "error"],
+        doc: "Built-in struct returned by `catch <expr>`, `ok()`, and `err()`.",
+    },
+    {
+        name: "ok",
+        params: ["value"],
+        doc: "Construct a successful `Result { ok: true, value, error: nil }`.",
+    },
+    {
+        name: "err",
+        params: ["message"],
+        doc: "Construct a failed `Result { ok: false, value: nil, error: message }`.",
+    },
     {
         name: "print",
         params: ["...values"],
         doc: "Print one or more values separated by spaces.",
+    },
+    {
+        name: "input",
+        params: ["...prompt"],
+        doc: "Read a line of text from stdin, optionally printing a prompt first.",
     },
     {
         name: "clock",
@@ -36,12 +74,37 @@ const BUILTINS = [
     {
         name: "len",
         params: ["value"],
-        doc: "Return the length of a string, list, or map.",
+        doc: "Return the length of a string, list, map, or buffer.",
     },
     {
         name: "type",
         params: ["value"],
         doc: "Return the runtime type name of a value as a string.",
+    },
+    {
+        name: "str",
+        params: ["value"],
+        doc: "Convert a value to its string representation.",
+    },
+    {
+        name: "bool",
+        params: ["value"],
+        doc: "Convert a value to a boolean using Koda truthiness.",
+    },
+    {
+        name: "num",
+        params: ["value"],
+        doc: "Parse or convert a value to a number (or nil on failure).",
+    },
+    {
+        name: "int",
+        params: ["value"],
+        doc: "Parse a value as a number and truncate toward zero.",
+    },
+    {
+        name: "assert",
+        params: ["cond", "message"],
+        doc: "Raise a runtime error if cond is falsy.",
     },
 
     // Lists
@@ -174,12 +237,22 @@ const BUILTINS = [
         params: ["str"],
         doc: "Return an uppercase copy of str.",
     },
+    {
+        name: "bytes",
+        params: ["str"],
+        doc: "Return a list of raw byte values (0–255) for str.",
+    },
+    {
+        name: "chars",
+        params: ["str"],
+        doc: "Return a list of UTF-8 character strings for str.",
+    },
 
     // Overloaded
     {
         name: "find",
         params: ["target", "needle"],
-        doc: "Find the index of needle in a list or string (or -1 if not found).",
+        doc: "Find the index of needle in a list or string (or nil if not found).",
     },
     {
         name: "remove",
@@ -194,6 +267,784 @@ const BUILTINS = [
 ];
 
 const BUILTIN_MAP = new Map(BUILTINS.map((b) => [b.name, b]));
+
+const SEMANTIC_TYPES = [
+    "namespace",
+    "struct",
+    "function",
+    "variable",
+    "parameter",
+    "property",
+];
+const SEMANTIC_MODIFIERS = ["declaration", "readonly", "defaultLibrary"];
+const SEMANTIC_LEGEND = new vscode.SemanticTokensLegend(
+    SEMANTIC_TYPES,
+    SEMANTIC_MODIFIERS
+);
+
+const STMT_START_KEYWORDS = new Set([
+    "let",
+    "const",
+    "fn",
+    "struct",
+    "if",
+    "for",
+    "return",
+    "break",
+    "continue",
+    "import",
+]);
+
+function isIdentStart(ch) {
+    return (
+        (ch >= "a" && ch <= "z") ||
+        (ch >= "A" && ch <= "Z") ||
+        ch === "_"
+    );
+}
+
+function isIdentPart(ch) {
+    return isIdentStart(ch) || (ch >= "0" && ch <= "9");
+}
+
+function isDigit(ch) {
+    return ch >= "0" && ch <= "9";
+}
+
+function isPascalCase(name) {
+    return name.length > 0 && name[0] >= "A" && name[0] <= "Z";
+}
+
+function isScreamingCaps(name) {
+    return /^[A-Z][A-Z0-9_]+$/.test(name);
+}
+
+function moduleBindingFromSpecifier(specifier) {
+    if (!specifier) {
+        return "";
+    }
+    return path.basename(specifier, path.extname(specifier));
+}
+
+/**
+ * Lightweight Koda lexer for semantic highlighting.
+ * Tracks lines/columns accurately and descends into `{expr}` string interpolation.
+ */
+function tokenizeKoda(text) {
+    const tokens = [];
+    const interpStack = [];
+    let i = 0;
+    let line = 0;
+    let col = 0;
+
+    function peek(offset = 0) {
+        return text[i + offset] ?? "";
+    }
+
+    function advance() {
+        const ch = text[i++];
+        if (ch === "\n") {
+            line++;
+            col = 0;
+        } else {
+            col++;
+        }
+        return ch;
+    }
+
+    function scanString(quote) {
+        const startLine = line;
+        const startCol = col;
+        let value = "";
+        while (i < text.length) {
+            const ch = peek();
+            if (ch === "\\") {
+                advance();
+                if (i < text.length) {
+                    value += advance();
+                }
+                continue;
+            }
+            if (ch === "{") {
+                if (value.length > 0) {
+                    tokens.push({
+                        type: "stringPart",
+                        value,
+                        line: startLine,
+                        col: startCol,
+                        length: 0,
+                    });
+                }
+                const bLine = line;
+                const bCol = col;
+                advance();
+                interpStack.push({ quote, braceDepth: 0 });
+                tokens.push({
+                    type: "punct",
+                    value: "{",
+                    line: bLine,
+                    col: bCol,
+                    length: 1,
+                    isInterp: true,
+                });
+                return;
+            }
+            if (ch === quote) {
+                advance();
+                tokens.push({
+                    type: "string",
+                    value,
+                    line: startLine,
+                    col: startCol,
+                    length: 0,
+                });
+                return;
+            }
+            value += advance();
+        }
+    }
+
+    // Optional shebang on line 0
+    if (peek(0) === "#" && peek(1) === "!") {
+        while (i < text.length && peek() !== "\n") {
+            advance();
+        }
+    }
+
+    while (i < text.length) {
+        const ch = peek();
+
+        // Whitespace
+        if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
+            advance();
+            continue;
+        }
+
+        // Line comment
+        if (ch === "/" && peek(1) === "/") {
+            while (i < text.length && peek() !== "\n") {
+                advance();
+            }
+            continue;
+        }
+
+        // Block comment
+        if (ch === "/" && peek(1) === "*") {
+            advance();
+            advance();
+            while (i < text.length && !(peek() === "*" && peek(1) === "/")) {
+                advance();
+            }
+            if (i < text.length) {
+                advance();
+                advance();
+            }
+            continue;
+        }
+
+        // String literal
+        if (ch === '"' || ch === "'") {
+            advance();
+            scanString(ch);
+            continue;
+        }
+
+        // Closing brace (may resume an interpolated string)
+        if (ch === "}") {
+            const tLine = line;
+            const tCol = col;
+            if (interpStack.length > 0) {
+                const top = interpStack[interpStack.length - 1];
+                if (top.braceDepth === 0) {
+                    interpStack.pop();
+                    advance();
+                    tokens.push({
+                        type: "punct",
+                        value: "}",
+                        line: tLine,
+                        col: tCol,
+                        length: 1,
+                        isInterp: true,
+                    });
+                    scanString(top.quote);
+                    continue;
+                }
+                top.braceDepth--;
+            }
+            advance();
+            tokens.push({
+                type: "punct",
+                value: "}",
+                line: tLine,
+                col: tCol,
+                length: 1,
+            });
+            continue;
+        }
+
+        // Opening brace
+        if (ch === "{") {
+            const tLine = line;
+            const tCol = col;
+            if (interpStack.length > 0) {
+                interpStack[interpStack.length - 1].braceDepth++;
+            }
+            advance();
+            tokens.push({
+                type: "punct",
+                value: "{",
+                line: tLine,
+                col: tCol,
+                length: 1,
+            });
+            continue;
+        }
+
+        // Identifier / keyword
+        if (isIdentStart(ch)) {
+            const tLine = line;
+            const tCol = col;
+            const start = i;
+            while (i < text.length && isIdentPart(peek())) {
+                advance();
+            }
+            const value = text.slice(start, i);
+            tokens.push({
+                type: "ident",
+                value,
+                line: tLine,
+                col: tCol,
+                length: value.length,
+            });
+            continue;
+        }
+
+        // Number literal (including leading-dot floats like .5)
+        if (isDigit(ch) || (ch === "." && isDigit(peek(1)))) {
+            const tLine = line;
+            const tCol = col;
+            const start = i;
+            if (ch === "0" && (peek(1) === "x" || peek(1) === "X")) {
+                advance();
+                advance();
+                while (i < text.length && /[0-9a-fA-F]/.test(peek())) {
+                    advance();
+                }
+            } else if (ch === "0" && (peek(1) === "b" || peek(1) === "B")) {
+                advance();
+                advance();
+                while (i < text.length && (peek() === "0" || peek() === "1")) {
+                    advance();
+                }
+            } else if (ch === "0" && (peek(1) === "o" || peek(1) === "O")) {
+                advance();
+                advance();
+                while (i < text.length && /[0-7]/.test(peek())) {
+                    advance();
+                }
+            } else {
+                while (i < text.length && isDigit(peek())) {
+                    advance();
+                }
+                if (peek() === "." && isDigit(peek(1))) {
+                    advance();
+                    while (i < text.length && isDigit(peek())) {
+                        advance();
+                    }
+                }
+                if (peek() === "e" || peek() === "E") {
+                    advance();
+                    if (peek() === "+" || peek() === "-") {
+                        advance();
+                    }
+                    while (i < text.length && isDigit(peek())) {
+                        advance();
+                    }
+                }
+            }
+            const value = text.slice(start, i);
+            tokens.push({
+                type: "number",
+                value,
+                line: tLine,
+                col: tCol,
+                length: value.length,
+            });
+            continue;
+        }
+
+        // Multi-char punctuation / operators
+        const tLine = line;
+        const tCol = col;
+        const three = text.slice(i, i + 3);
+        if (three === "<<=" || three === ">>=") {
+            advance();
+            advance();
+            advance();
+            tokens.push({
+                type: "punct",
+                value: three,
+                line: tLine,
+                col: tCol,
+                length: 3,
+            });
+            continue;
+        }
+        const two = text.slice(i, i + 2);
+        if (
+            two === ".." ||
+            two === "=>" ||
+            two === "??" ||
+            two === "==" ||
+            two === "!=" ||
+            two === "<=" ||
+            two === ">=" ||
+            two === "&&" ||
+            two === "||" ||
+            two === "<<" ||
+            two === ">>" ||
+            two === "+=" ||
+            two === "-=" ||
+            two === "*=" ||
+            two === "/=" ||
+            two === "%=" ||
+            two === "&=" ||
+            two === "|=" ||
+            two === "^="
+        ) {
+            advance();
+            advance();
+            tokens.push({
+                type: "punct",
+                value: two,
+                line: tLine,
+                col: tCol,
+                length: 2,
+            });
+            continue;
+        }
+
+        // Single-char punctuation / operator
+        const single = advance();
+        tokens.push({
+            type: "punct",
+            value: single,
+            line: tLine,
+            col: tCol,
+            length: 1,
+        });
+    }
+
+    return tokens;
+}
+
+function lookupBinding(scopes, name) {
+    for (let idx = scopes.length - 1; idx >= 0; idx--) {
+        if (scopes[idx].has(name)) {
+            return scopes[idx].get(name);
+        }
+    }
+    return null;
+}
+
+function buildSemanticTokens(text, builder) {
+    const tokens = tokenizeKoda(text);
+    const rootScope = new Map();
+
+    // Pass 1: hoist top-level import, fn, and struct declarations
+    let depth = 0;
+    for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        if (tok.type === "punct") {
+            if (tok.value === "{") {
+                depth++;
+            } else if (tok.value === "}" && depth > 0) {
+                depth--;
+            }
+            continue;
+        }
+        if (depth !== 0 || tok.type !== "ident") {
+            continue;
+        }
+        if (tok.value === "import" && tokens[i + 1]?.type === "string") {
+            let alias = moduleBindingFromSpecifier(tokens[i + 1].value);
+            if (
+                tokens[i + 2]?.type === "ident" &&
+                tokens[i + 2].value === "as" &&
+                tokens[i + 3]?.type === "ident"
+            ) {
+                alias = tokens[i + 3].value;
+            }
+            if (alias) {
+                rootScope.set(alias, "namespace");
+            }
+        } else if (tok.value === "fn" && tokens[i + 1]?.type === "ident") {
+            rootScope.set(tokens[i + 1].value, "function");
+        } else if (tok.value === "struct" && tokens[i + 1]?.type === "ident") {
+            rootScope.set(tokens[i + 1].value, "struct");
+        }
+    }
+
+    const scopes = [rootScope];
+    const braceStack = []; // { kind: "block"|"struct-decl"|"struct-lit"|"interp", hasScope, expectField? }
+    const arrowScopes = []; // { braceDepth, parenDepth, bracketDepth, startLine }
+    let parenDepth = 0;
+    let bracketDepth = 0;
+    let braceDepth = 0;
+    let pendingBlockScope = null;
+    let pendingStructDecl = false;
+    let pendingStructLit = false;
+
+    // Function parameter list state (supports default parameter expressions)
+    let paramState = null; // { expectParam, parenBase, bracketBase, braceBase, scope }
+
+    function currentScope() {
+        return scopes[scopes.length - 1];
+    }
+
+    function emit(tok, type, modifiers = []) {
+        if (tok.length > 0) {
+            builder.push(tok.line, tok.col, tok.length, type, modifiers);
+        }
+    }
+
+    function emitByBinding(tok, kind) {
+        switch (kind) {
+            case "namespace":
+                emit(tok, "namespace");
+                break;
+            case "parameter":
+                emit(tok, "parameter");
+                break;
+            case "struct":
+                emit(tok, "struct");
+                break;
+            case "function":
+                emit(tok, "function");
+                break;
+            case "const":
+                emit(tok, "variable", ["readonly"]);
+                break;
+            default:
+                emit(tok, "variable");
+                break;
+        }
+    }
+
+    function closeFinishedArrowScopes(tok, isBoundaryPunct) {
+        while (arrowScopes.length > 0) {
+            const top = arrowScopes[arrowScopes.length - 1];
+            const atOrBelow =
+                braceDepth <= top.braceDepth &&
+                parenDepth <= top.parenDepth &&
+                bracketDepth <= top.bracketDepth;
+            const crossedLine =
+                tok.line > top.startLine &&
+                tok.type === "ident" &&
+                STMT_START_KEYWORDS.has(tok.value) &&
+                atOrBelow;
+            const closedContainer =
+                braceDepth < top.braceDepth ||
+                parenDepth < top.parenDepth ||
+                bracketDepth < top.bracketDepth;
+            const hitSeparator =
+                isBoundaryPunct &&
+                braceDepth === top.braceDepth &&
+                parenDepth === top.parenDepth &&
+                bracketDepth === top.bracketDepth;
+            if (closedContainer || hitSeparator || crossedLine) {
+                arrowScopes.pop();
+                if (scopes.length > 1) {
+                    scopes.pop();
+                }
+            } else {
+                break;
+            }
+        }
+    }
+
+    for (let i = 0; i < tokens.length; i++) {
+        const tok = tokens[i];
+        const prev = tokens[i - 1];
+        const next = tokens[i + 1];
+
+        // Check whether an arrow function scope ended before this token
+        const isSepPunct =
+            tok.type === "punct" && (tok.value === "," || tok.value === ";");
+        if (!paramState) {
+            closeFinishedArrowScopes(tok, isSepPunct);
+        }
+
+        if (tok.type === "punct") {
+            if (tok.value === "(") {
+                parenDepth++;
+            } else if (tok.value === ")") {
+                parenDepth = Math.max(0, parenDepth - 1);
+                if (
+                    paramState &&
+                    parenDepth === paramState.parenBase &&
+                    bracketDepth === paramState.bracketBase &&
+                    braceDepth === paramState.braceBase
+                ) {
+                    const fnScope = paramState.scope;
+                    paramState = null;
+                    if (next?.type === "punct" && next.value === "{") {
+                        pendingBlockScope = fnScope;
+                    } else if (next?.type === "punct" && next.value === "=>") {
+                        scopes.push(fnScope);
+                        arrowScopes.push({
+                            braceDepth,
+                            parenDepth,
+                            bracketDepth,
+                            startLine: next.line,
+                        });
+                    }
+                }
+                closeFinishedArrowScopes(tok, false);
+            } else if (tok.value === "[") {
+                bracketDepth++;
+            } else if (tok.value === "]") {
+                bracketDepth = Math.max(0, bracketDepth - 1);
+                closeFinishedArrowScopes(tok, false);
+            } else if (tok.value === "{") {
+                braceDepth++;
+                if (tok.isInterp) {
+                    braceStack.push({ kind: "interp", hasScope: false });
+                } else if (pendingStructDecl) {
+                    pendingStructDecl = false;
+                    braceStack.push({ kind: "struct-decl", hasScope: false });
+                } else if (pendingStructLit) {
+                    pendingStructLit = false;
+                    braceStack.push({
+                        kind: "struct-lit",
+                        hasScope: false,
+                        expectField: true,
+                        parenBase: parenDepth,
+                        bracketBase: bracketDepth,
+                    });
+                } else {
+                    const scope = pendingBlockScope || new Map();
+                    pendingBlockScope = null;
+                    scopes.push(scope);
+                    braceStack.push({ kind: "block", hasScope: true });
+                }
+            } else if (tok.value === "}") {
+                braceDepth = Math.max(0, braceDepth - 1);
+                const ctx = braceStack.pop();
+                if (ctx?.hasScope && scopes.length > 1) {
+                    scopes.pop();
+                }
+                closeFinishedArrowScopes(tok, false);
+            } else if (tok.value === ",") {
+                if (
+                    paramState &&
+                    parenDepth === paramState.parenBase + 1 &&
+                    bracketDepth === paramState.bracketBase &&
+                    braceDepth === paramState.braceBase
+                ) {
+                    paramState.expectParam = true;
+                }
+                const topBrace = braceStack[braceStack.length - 1];
+                if (
+                    topBrace?.kind === "struct-lit" &&
+                    parenDepth === topBrace.parenBase &&
+                    bracketDepth === topBrace.bracketBase
+                ) {
+                    topBrace.expectField = true;
+                }
+            }
+            continue;
+        }
+
+        if (tok.type !== "ident") {
+            continue;
+        }
+
+        const topBrace = braceStack[braceStack.length - 1];
+
+        // Member access: `.ident` (single dot, not `..`)
+        if (prev?.type === "punct" && prev.value === ".") {
+            if (next?.type === "punct" && next.value === "(") {
+                emit(tok, isPascalCase(tok.value) ? "struct" : "function");
+            } else if (isScreamingCaps(tok.value)) {
+                emit(tok, "variable", ["readonly"]);
+            } else {
+                emit(tok, "property");
+            }
+            continue;
+        }
+
+        // Struct declaration body field name
+        if (topBrace?.kind === "struct-decl") {
+            if (!KEYWORD_SET.has(tok.value)) {
+                emit(tok, "property", ["declaration"]);
+            }
+            continue;
+        }
+
+        // Function parameter declaration name
+        if (
+            paramState &&
+            paramState.expectParam &&
+            parenDepth === paramState.parenBase + 1 &&
+            bracketDepth === paramState.bracketBase &&
+            braceDepth === paramState.braceBase
+        ) {
+            if (!KEYWORD_SET.has(tok.value)) {
+                paramState.scope.set(tok.value, "parameter");
+                emit(tok, "parameter", ["declaration"]);
+                paramState.expectParam = false;
+                continue;
+            }
+        }
+
+        // Named struct literal field key: `Point { x: 1, y: 2 }`
+        if (
+            topBrace?.kind === "struct-lit" &&
+            topBrace.expectField &&
+            parenDepth === topBrace.parenBase &&
+            bracketDepth === topBrace.bracketBase &&
+            next?.type === "punct" &&
+            next.value === ":"
+        ) {
+            emit(tok, "property");
+            topBrace.expectField = false;
+            continue;
+        }
+
+        // `import "spec" [as alias]`
+        if (tok.value === "import" && next?.type === "string") {
+            let alias = moduleBindingFromSpecifier(next.value);
+            if (
+                tokens[i + 2]?.type === "ident" &&
+                tokens[i + 2].value === "as" &&
+                tokens[i + 3]?.type === "ident"
+            ) {
+                const aliasTok = tokens[i + 3];
+                alias = aliasTok.value;
+                currentScope().set(alias, "namespace");
+                emit(aliasTok, "namespace", ["declaration"]);
+                i += 3;
+            } else {
+                if (alias) {
+                    currentScope().set(alias, "namespace");
+                }
+                i += 1;
+            }
+            continue;
+        }
+
+        // `for` loop header scope (so `for (let i in ...)` scopes `i` to the loop)
+        if (tok.value === "for") {
+            pendingBlockScope = new Map();
+            continue;
+        }
+
+        // `fn [name](params...)`
+        if (tok.value === "fn") {
+            if (next?.type === "ident" && !KEYWORD_SET.has(next.value)) {
+                currentScope().set(next.value, "function");
+                emit(next, "function", ["declaration"]);
+                if (
+                    tokens[i + 2]?.type === "punct" &&
+                    tokens[i + 2].value === "("
+                ) {
+                    paramState = {
+                        expectParam: true,
+                        parenBase: parenDepth,
+                        bracketBase: bracketDepth,
+                        braceBase: braceDepth,
+                        scope: new Map(),
+                    };
+                }
+                i += 1;
+            } else if (next?.type === "punct" && next.value === "(") {
+                paramState = {
+                    expectParam: true,
+                    parenBase: parenDepth,
+                    bracketBase: bracketDepth,
+                    braceBase: braceDepth,
+                    scope: new Map(),
+                };
+            }
+            continue;
+        }
+
+        // `struct Name { ... }`
+        if (tok.value === "struct") {
+            if (next?.type === "ident" && !KEYWORD_SET.has(next.value)) {
+                currentScope().set(next.value, "struct");
+                emit(next, "struct", ["declaration"]);
+                if (
+                    tokens[i + 2]?.type === "punct" &&
+                    tokens[i + 2].value === "{"
+                ) {
+                    pendingStructDecl = true;
+                }
+                i += 1;
+            }
+            continue;
+        }
+
+        // `const name` / `let name`
+        if (tok.value === "const" || tok.value === "let") {
+            if (next?.type === "ident" && !KEYWORD_SET.has(next.value)) {
+                const isConst = tok.value === "const";
+                const targetScope = pendingBlockScope || currentScope();
+                targetScope.set(next.value, isConst ? "const" : "let");
+                emit(
+                    next,
+                    "variable",
+                    isConst ? ["declaration", "readonly"] : ["declaration"]
+                );
+                i += 1;
+            }
+            continue;
+        }
+
+        // Skip language keywords so TextMate keyword colors remain untouched
+        if (KEYWORD_SET.has(tok.value)) {
+            continue;
+        }
+
+        // Named struct literal opening: `Player { ... }`
+        if (
+            isPascalCase(tok.value) &&
+            next?.type === "punct" &&
+            next.value === "{"
+        ) {
+            pendingStructLit = true;
+        }
+
+        // Lexical scope lookup
+        const binding = lookupBinding(scopes, tok.value);
+        if (binding) {
+            emitByBinding(tok, binding);
+            continue;
+        }
+
+        // Fallback for unbound identifiers
+        if (tok.value === "Result") {
+            emit(tok, "struct", ["defaultLibrary"]);
+        } else if (BUILTIN_MAP.has(tok.value)) {
+            emit(tok, "function", ["defaultLibrary"]);
+        } else if (
+            STDLIB_MODULES.has(tok.value) &&
+            next?.type === "punct" &&
+            next.value === "."
+        ) {
+            emit(tok, "namespace");
+        } else if (next?.type === "punct" && next.value === "(") {
+            emit(tok, isPascalCase(tok.value) ? "struct" : "function");
+        } else if (isScreamingCaps(tok.value)) {
+            emit(tok, "variable", ["readonly"]);
+        } else if (isPascalCase(tok.value)) {
+            emit(tok, "struct");
+        } else {
+            emit(tok, "variable");
+        }
+    }
+}
 
 /**
  * Strip comments and string literal contents while keeping line structure
@@ -218,7 +1069,7 @@ function scanImports(text) {
     let match;
     while ((match = importRegex.exec(noComments)) !== null) {
         const specifier = match[1] ?? match[2] ?? "";
-        const alias = match[3] || path.basename(specifier, path.extname(specifier));
+        const alias = match[3] || moduleBindingFromSpecifier(specifier);
         if (alias) {
             imports.set(alias, specifier);
         }
@@ -261,7 +1112,7 @@ function scanDocument(text) {
         const name = match[1];
         const params = match[2]
             .split(",")
-            .map((p) => p.trim())
+            .map((p) => p.split("=")[0].trim())
             .filter((p) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(p));
         functions.set(name, params);
         for (const p of params) {
@@ -307,7 +1158,25 @@ function makeCallSnippet(name, params) {
 }
 
 function activate(context) {
-    const selector = { language: "koda", scheme: "file" };
+    const selector = [
+        { language: "koda", scheme: "file" },
+        { language: "koda", scheme: "untitled" },
+    ];
+
+    const semanticTokensProvider =
+        vscode.languages.registerDocumentSemanticTokensProvider(
+            selector,
+            {
+                provideDocumentSemanticTokens(document) {
+                    const builder = new vscode.SemanticTokensBuilder(
+                        SEMANTIC_LEGEND
+                    );
+                    buildSemanticTokens(document.getText(), builder);
+                    return builder.build();
+                },
+            },
+            SEMANTIC_LEGEND
+        );
 
     const completionProvider = vscode.languages.registerCompletionItemProvider(
         selector,
@@ -457,14 +1326,16 @@ function activate(context) {
                     added.add(name);
                 }
 
-                // 4. Built-in functions
+                // 5. Built-in functions & types
                 for (const builtin of BUILTINS) {
                     if (added.has(builtin.name)) {
                         continue;
                     }
                     const item = new vscode.CompletionItem(
                         builtin.name,
-                        vscode.CompletionItemKind.Function
+                        builtin.name === "Result"
+                            ? vscode.CompletionItemKind.Struct
+                            : vscode.CompletionItemKind.Function
                     );
                     item.detail = `builtin ${builtin.name}(${builtin.params.join(", ")})`;
                     item.documentation = new vscode.MarkdownString(builtin.doc);
@@ -476,7 +1347,7 @@ function activate(context) {
                     added.add(builtin.name);
                 }
 
-                // 5. Keywords
+                // 6. Keywords
                 for (const kw of KEYWORDS) {
                     if (added.has(kw)) {
                         continue;
@@ -510,7 +1381,9 @@ function activate(context) {
             if (builtin) {
                 const md = new vscode.MarkdownString();
                 md.appendCodeblock(
-                    `builtin fn ${builtin.name}(${builtin.params.join(", ")})`,
+                    builtin.name === "Result"
+                        ? `builtin struct Result { ${builtin.params.join(", ")} }`
+                        : `builtin fn ${builtin.name}(${builtin.params.join(", ")})`,
                     "koda"
                 );
                 md.appendMarkdown(builtin.doc);
@@ -522,6 +1395,12 @@ function activate(context) {
                 const specifier = symbols.imports.get(word);
                 const md = new vscode.MarkdownString();
                 md.appendCodeblock(`import "${specifier}" as ${word}`, "koda");
+                return new vscode.Hover(md, range);
+            }
+
+            if (STDLIB_MODULES.has(word)) {
+                const md = new vscode.MarkdownString();
+                md.appendCodeblock(`stdlib module "${word}"`, "koda");
                 return new vscode.Hover(md, range);
             }
 
@@ -546,7 +1425,11 @@ function activate(context) {
         },
     });
 
-    context.subscriptions.push(completionProvider, hoverProvider);
+    context.subscriptions.push(
+        semanticTokensProvider,
+        completionProvider,
+        hoverProvider
+    );
 }
 
 function deactivate() {}

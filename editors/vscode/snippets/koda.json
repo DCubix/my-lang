@@ -8,6 +8,16 @@
         ],
         "description": "Declare a function"
     },
+    "Arrow Function": {
+        "prefix": "fna",
+        "body": "fn ${1:name}(${2:params}) => ${0:expr}",
+        "description": "Declare a single-expression arrow function"
+    },
+    "Catch Expression": {
+        "prefix": "catch",
+        "body": "const ${1:res} = catch ${0:expr}",
+        "description": "Evaluate an expression and capture errors in a Result"
+    },
     "Struct Declaration": {
         "prefix": "struct",
         "body": [

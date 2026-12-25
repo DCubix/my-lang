@@ -1,0 +1,41 @@
+/* Koda syntax highlighting overrides for Material for MkDocs */
+
+:root,
+[data-md-color-scheme="default"] {
+  --koda-hl-namespace: #007a78;
+  --koda-hl-type: #9a5b13;
+  --koda-hl-variable: #1f4e79;
+  --koda-hl-property: #0369a1;
+}
+
+[data-md-color-scheme="slate"] {
+  --koda-hl-namespace: #4ec9b0;
+  --koda-hl-type: #e5c07b;
+  --koda-hl-variable: #b6d8f2;
+  --koda-hl-property: #67d4f1;
+}
+
+.language-koda.highlight .nn {
+  color: var(--koda-hl-namespace);
+}
+
+.language-koda.highlight .nc {
+  color: var(--koda-hl-type);
+}
+
+.language-koda.highlight .nv,
+.language-koda.highlight .n {
+  color: var(--koda-hl-variable);
+}
+
+.language-koda.highlight .na {
+  color: var(--koda-hl-property);
+}
+
+.language-koda.highlight .kc {
+  color: var(--md-code-hl-constant-color);
+}
+
+.language-koda.highlight .si {
+  color: var(--md-code-hl-special-color);
+}
