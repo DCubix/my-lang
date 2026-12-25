@@ -1,4 +1,4 @@
-// Example: Using the built-in http module and http.Response struct.
+// Example: Using the built-in http module, options, and http.Response struct.
 // Run with: xmake run -w . koda examples/23_http.koda
 
 import "http"
@@ -10,6 +10,13 @@ print("Sample ok:", sample.ok, "status:", sample.status)
 print("Sample header:", sample.headers["content-type"])
 print("Sample body:", sample.body)
 
+// URI and query string helpers (work completely offline):
+let orig = "a b&c=1/é"
+let encoded = http.encode_uri(orig)
+print("Encoded URI:", encoded)
+print("Decoded URI:", http.decode_uri(encoded))
+print("Encoded query:", http.encode_query({"q": "hello world", "page": 2}))
+
 // Recoverable errors with catch:
 let empty = catch http.get("")
 print("Empty URL ok:", empty.ok, "-", empty.error)
@@ -20,8 +27,33 @@ print("Blocked protocol ok:", blocked.ok, "-", blocked.error)
 let refused = catch http.get("http://127.0.0.1:1/")
 print("Refused connection ok:", refused.ok, "-", refused.error)
 
-// Live HTTPS GET example (requires internet access):
-// let res = http.get("https://example.com")
-// print("status:", res.status, "ok:", res.ok)
-// print("content-type:", res.headers["content-type"])
-// print("body len:", len(res.body))
+// Option validation and security guards:
+let bad_opt = catch http.get("http://127.0.0.1:1/", {"headders": {}})
+print("Unknown option ok:", bad_opt.ok, "-", bad_opt.error)
+
+let head_body = catch http.head("http://127.0.0.1:1/", {"body": "nope"})
+print("HEAD with body ok:", head_body.ok, "-", head_body.error)
+
+let crlf = catch http.get("http://127.0.0.1:1/", {"headers": {"X-Bad\r\nKey": "1"}})
+print("CRLF header ok:", crlf.ok, "-", crlf.error)
+
+// Live HTTPS examples (require internet access):
+// let res = http.get("https://httpbin.org/get", {"query": {"q": "koda lang"}})
+// print("status:", res.status, "ok:", res.ok, "len:", len(res.body))
+//
+// let img = http.get("https://httpbin.org/bytes/16", {"binary": true})
+// print("binary type:", type(img.body), "len:", len(img.body))
+//
+// struct Item { name, count }
+// let created = http.post("https://httpbin.org/post", {
+//     "headers": {"X-Client": "koda"},
+//     "body": Item("pen", 3), // auto-serialized to JSON with Content-Type
+//     "timeout": 5,
+// })
+// print(created.status, created.body)
+//
+// let raw = http.request("https://httpbin.org/redirect/1", {
+//     "method": "GET",
+//     "follow_redirects": false,
+// })
+// print(raw.status, raw.headers["location"])

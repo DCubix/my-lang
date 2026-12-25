@@ -29,6 +29,17 @@ public:
     const MapTable& GetEntries() const { return m_entries; }
     MapTable& GetEntries() { return m_entries; }
 
+    Opt<Value> Get(const Value& key) const;
+    Opt<Value> Get(StrView key) const;
+
+    void Set(const Value& key, const Value& value);
+
+    bool ContainsKey(const Value& key) const;
+    bool ContainsKey(StrView key) const;
+
+    Value GetOr(const Value& key, Value def) const;
+    Value GetOr(StrView key, Value def) const;
+
 private:
     MapTable m_entries{};
 };

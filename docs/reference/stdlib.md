@@ -367,15 +367,22 @@ socket.close(srv)
 
 ## `http`
 
-`libcurl`-backed HTTP/HTTPS client supporting automatic redirect following, gzip/deflate decompression, and HTTP/HTTPS-only protocol restriction (schemes such as `file://` and `ftp://` are blocked).
+`libcurl`-backed HTTP/HTTPS client supporting all common HTTP verbs, custom headers, automatic JSON request bodies, timeouts, redirect control, gzip/deflate decompression, and HTTP/HTTPS-only protocol restriction (schemes such as `file://` and `ftp://` are blocked).
 
 ```koda
 import "http"
+import "json"
 
 let res = http.get("https://example.com")
-print(res.ok, res.status)
-print(res.headers["content-type"])
-print(len(res.body))
+print(res.ok, res.status, res.headers["content-type"], len(res.body))
+
+let created = http.post("https://httpbin.org/post", {
+    "headers": {"X-Client": "koda"},
+    "body": {"name": "pen", "count": 3},
+    "timeout": 5,
+})
+let payload = json.parse(created.body)
+print(created.status, payload["json"]["name"])
 ```
 
 ### `http.Response` Struct
@@ -384,11 +391,37 @@ print(len(res.body))
 | :--- | :--- | :--- |
 | `ok` | `bool` | `true` when `status` is in `200..299`. |
 | `status` | `number` | HTTP response status code (e.g., `200`, `404`). |
-| `body` | `string` | Response body bytes (up to 64 MiB). |
+| `body` | `string` / `buffer` | Response body bytes (up to 64 MiB): `string` by default, or `buffer` when `binary: true` is passed. |
 | `headers` | `map` | Response headers for the final response (after redirects) with lowercased keys; duplicate headers are joined with `", "`. |
+
+### Request Options (`options` map)
+
+Unknown or non-string option keys are rejected. Header keys must be strings, and CR/LF characters are rejected in header keys, header values, and `user_agent` to prevent header injection.
+
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `method` | `string` | `"GET"` | HTTP method (case-insensitive): `"GET"`, `"POST"`, `"PUT"`, `"PATCH"`, `"DELETE"`, `"HEAD"`, or `"OPTIONS"`. Overridden by verb helpers like `http.post`. |
+| `headers` | `map` | `{}` | Request headers (`string` keys, values formatted via `FormatValue`). |
+| `body` | `string` / `buffer` / `map` / `list` / `struct` | none | Request payload. `map`, `list`, and `struct` values are automatically JSON-serialized with `Content-Type: application/json` (unless a `Content-Type` header is already set). `buffer` bodies are binary-safe (embedded `\0` allowed). Rejected on `HEAD` requests. |
+| `timeout` | `number` / `nil` | `nil` | Total request timeout in seconds (must be finite and `>= 0`). `0` or `nil` disables the timeout; positive values are clamped to `>= 1 ms` and capped at 24 hours. |
+| `follow_redirects` | `bool` | `true` | Whether to follow `3xx` redirects automatically. |
+| `max_redirects` | `integer` | `10` | Maximum number of redirects to follow (`>= 0`). |
+| `user_agent` | `string` | `"koda/<ver>"` | `User-Agent` header value. |
+| `query` | `map` | none | Percent-encoded query parameters (`string` keys) appended to `url` before any `#fragment` (using `?` or `&`). Empty maps are ignored. |
+| `binary` | `bool` | `false` | When `true`, returns `res.body` as a raw `buffer` instead of a `string` (preserving arbitrary binary bytes including `\0`). |
 
 ### Functions
 
 | Function | Description |
 | :--- | :--- |
-| `http.get(url)` | Performs an HTTP/HTTPS `GET` request (following up to 10 redirects) and returns an `http.Response` struct. |
+| `http.request(url, options?)` | Performs an HTTP/HTTPS request using `options` (default method `"GET"`) and returns an `http.Response` struct. |
+| `http.get(url, options?)` | Shorthand for `http.request` with `method = "GET"`. |
+| `http.post(url, options?)` | Shorthand for `http.request` with `method = "POST"` (sends `Content-Length: 0` when no `body` is given). |
+| `http.put(url, options?)` | Shorthand for `http.request` with `method = "PUT"` (sends `Content-Length: 0` when no `body` is given). |
+| `http.patch(url, options?)` | Shorthand for `http.request` with `method = "PATCH"` (sends `Content-Length: 0` when no `body` is given). |
+| `http.delete(url, options?)` | Shorthand for `http.request` with `method = "DELETE"`. |
+| `http.head(url, options?)` | Shorthand for `http.request` with `method = "HEAD"` (returns empty `body`; rejects requests with a `body`). |
+| `http.options(url, options?)` | Shorthand for `http.request` with `method = "OPTIONS"`. |
+| `http.encode_uri(str)` | Percent-encodes a URI component via `curl_easy_escape`. |
+| `http.decode_uri(str)` | Decodes a percent-encoded URI component via `curl_easy_unescape` (preserving decoded `\0` bytes). |
+| `http.encode_query(map)` | Percent-encodes a `map` of `string` keys into a `k1=v1&k2=v2` query string. |
