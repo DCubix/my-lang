@@ -152,4 +152,17 @@ std::expected<SP<Buffer>, Str> NativeContext::CheckBuffer(usize idx) const
     }
     return std::static_pointer_cast<Buffer>(AsObject(val));
 }
+
+std::expected<SP<UserData>, Str> NativeContext::CheckUserdata(usize idx) const
+{
+    const auto& val = GetArg(idx);
+    if (!IsUserData(val))
+    {
+        return std::unexpected(fmt::format(
+            "{}(): argument {} expects a userdata, got {}", m_name, idx + 1,
+            ValueTypeName(val)
+        ));
+    }
+    return std::static_pointer_cast<UserData>(AsObject(val));
+}
 } // namespace koda

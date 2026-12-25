@@ -2,8 +2,31 @@
 
 #include "koda/engine.hpp"
 
+#include <fmt/format.h>
+#include <thread>
+
+#if defined(KODA_OS_WINDOWS)
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#elif defined(KODA_OS_POSIX)
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 namespace
 {
+#if defined(KODA_OS_WINDOWS)
+using TestSock = SOCKET;
+inline constexpr TestSock kInvalidTestSock = INVALID_SOCKET;
+inline void CloseTestSock(TestSock fd) { ::closesocket(fd); }
+#elif defined(KODA_OS_POSIX)
+using TestSock = int;
+inline constexpr TestSock kInvalidTestSock = -1;
+inline void CloseTestSock(TestSock fd) { ::close(fd); }
+#endif
+
 struct EngineRun
 {
     InterpretResult result{ InterpretResult::Ok };
@@ -20,6 +43,134 @@ EngineRun RunCode(StrView code)
     out.result = engine.Eval(code);
     return out;
 }
+
+class LoopbackEchoServer
+{
+public:
+    LoopbackEchoServer()
+    {
+#if defined(KODA_OS_WINDOWS)
+        static struct WsaGuard
+        {
+            int ret{};
+            WsaGuard()
+            {
+                WSADATA wsa{};
+                ret = ::WSAStartup(MAKEWORD(2, 2), &wsa);
+            }
+            ~WsaGuard()
+            {
+                if (ret == 0)
+                    ::WSACleanup();
+            }
+        } guard{};
+        if (guard.ret != 0)
+            return;
+#endif
+        m_listenFd = ::socket(AF_INET, SOCK_STREAM, 0);
+        if (m_listenFd == kInvalidTestSock)
+            return;
+
+        int opt = 1;
+        ::setsockopt(
+            m_listenFd, SOL_SOCKET, SO_REUSEADDR,
+            reinterpret_cast<const char*>(&opt), sizeof(opt)
+        );
+
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_port = 0;
+
+        if (::bind(
+                m_listenFd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)
+            ) != 0)
+        {
+            CloseListen();
+            return;
+        }
+
+        socklen_t addrLen = sizeof(addr);
+        if (::getsockname(
+                m_listenFd, reinterpret_cast<sockaddr*>(&addr), &addrLen
+            ) != 0)
+        {
+            CloseListen();
+            return;
+        }
+        m_port = ntohs(addr.sin_port);
+
+        if (::listen(m_listenFd, 1) != 0)
+        {
+            CloseListen();
+            return;
+        }
+
+        m_thread = std::thread([this]() { ServeOne(); });
+    }
+
+    ~LoopbackEchoServer()
+    {
+        CloseListen();
+        if (m_thread.joinable())
+            m_thread.join();
+    }
+
+    LoopbackEchoServer(const LoopbackEchoServer&) = delete;
+    LoopbackEchoServer& operator=(const LoopbackEchoServer&) = delete;
+
+    bool IsReady() const { return m_port != 0 && m_thread.joinable(); }
+    int Port() const { return m_port; }
+
+private:
+    TestSock m_listenFd{ kInvalidTestSock };
+    int m_port{ 0 };
+    std::thread m_thread{};
+
+    void CloseListen()
+    {
+        if (m_listenFd != kInvalidTestSock)
+        {
+            CloseTestSock(m_listenFd);
+            m_listenFd = kInvalidTestSock;
+        }
+    }
+
+    void ServeOne()
+    {
+        TestSock client = ::accept(m_listenFd, nullptr, nullptr);
+        CloseListen();
+        if (client == kInvalidTestSock)
+            return;
+
+        Str received{};
+        Arr<char, 256> buf{};
+        while (received.find('\n') == Str::npos)
+        {
+            auto n = ::recv(
+                client, buf.data(), static_cast<int>(buf.size()), 0
+            );
+            if (n <= 0)
+                break;
+            received.append(buf.data(), static_cast<usize>(n));
+        }
+
+        Str reply = "echo:" + received;
+        usize sent = 0;
+        while (sent < reply.size())
+        {
+            auto n = ::send(
+                client, reply.data() + sent,
+                static_cast<int>(reply.size() - sent), 0
+            );
+            if (n <= 0)
+                break;
+            sent += static_cast<usize>(n);
+        }
+
+        CloseTestSock(client);
+    }
+};
 } // namespace
 
 TEST_CASE("socket: tcp creation, type, is_open, and idempotent close")
@@ -92,4 +243,99 @@ TEST_CASE("socket: sandbox DisableModule blocks import")
     auto result = engine.Eval(R"(import "socket")");
     CHECK(result == InterpretResult::RuntimeError);
     CHECK(diagnostics.find("disabled") != Str::npos);
+}
+
+TEST_CASE("socket: loopback connect, send, send_all, and recv")
+{
+    LoopbackEchoServer server{};
+    CHECK(server.IsReady());
+
+    auto code = fmt::format(
+        R"(
+        import "socket"
+        import "buffer"
+
+        let s = socket.connect("127.0.0.1", {})
+        assert(socket.is_open(s))
+        assert(socket.send(s, "") == 0)
+        assert(socket.send_all(s, "") == 0)
+        assert(socket.send_all(s, "hi ") == 3)
+        assert(socket.send_all(s, buffer.from_string("koda\n")) == 5)
+        assert(socket.send(s, "") == 0)
+
+        let head = socket.recv(s, 5)
+        assert(buffer.to_string(head) == "echo:")
+
+        let tail = ""
+        for {{
+            let chunk = socket.recv(s)
+            if (len(chunk) == 0) {{
+                break
+            }}
+            tail = tail + buffer.to_string(chunk)
+        }}
+        assert(tail == "hi koda\n")
+
+        socket.close(s)
+        assert(!socket.is_open(s))
+        print("ok")
+        )",
+        server.Port()
+    );
+
+    auto run = RunCode(code);
+    CHECK(run.result == InterpretResult::Ok);
+    CHECK_EQ(run.output, Str{ "ok\n" });
+}
+
+TEST_CASE("socket: connect, send, send_all, and recv error cases")
+{
+    auto run = RunCode(R"(
+        import "socket"
+        import "io"
+
+        // Invalid ports
+        let p0 = catch socket.connect("127.0.0.1", 0)
+        let pn = catch socket.connect("127.0.0.1", -1)
+        let ph = catch socket.connect("127.0.0.1", 65536)
+        assert(!p0.ok && !pn.ok && !ph.ok)
+
+        // Connection refused on unused loopback port
+        let ref = catch socket.connect("127.0.0.1", 1)
+        assert(!ref.ok)
+
+        // Invalid data types for send / send_all
+        let s = socket.tcp()
+        let s1 = catch socket.send(s, 123)
+        let s2 = catch socket.send(s, nil)
+        let s3 = catch socket.send(s, [1, 2])
+        let sa1 = catch socket.send_all(s, 123)
+        let sa2 = catch socket.send_all(s, nil)
+        let sa3 = catch socket.send_all(s, [1, 2])
+        assert(!s1.ok && !s2.ok && !s3.ok)
+        assert(!sa1.ok && !sa2.ok && !sa3.ok)
+
+        // recv arity and argument validation
+        let r0 = catch socket.recv()
+        let r3 = catch socket.recv(s, 10, 20)
+        let rz = catch socket.recv(s, 0)
+        let rn = catch socket.recv(s, -4)
+        let rb = catch socket.recv(s, 67108864)
+        let rt = catch socket.recv(123)
+        let rf = catch socket.recv(io.stdin)
+        assert(!r0.ok && !r3.ok && !rz.ok && !rn.ok)
+        assert(!rb.ok && !rt.ok && !rf.ok)
+
+        // Closed-socket operations
+        socket.close(s)
+        let cs = catch socket.send(s, "x")
+        let csa = catch socket.send_all(s, "x")
+        let cr = catch socket.recv(s)
+        assert(!cs.ok && !csa.ok && !cr.ok)
+
+        print("ok")
+    )");
+
+    CHECK(run.result == InterpretResult::Ok);
+    CHECK_EQ(run.output, Str{ "ok\n" });
 }

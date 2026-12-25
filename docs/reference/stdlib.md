@@ -312,12 +312,20 @@ Cross-platform BSD / Winsock2 TCP socket primitives backed by RC-managed `Socket
 
 ```koda
 import "socket"
+import "buffer"
 
-let s = socket.tcp()
-print(type(s), socket.is_open(s)) // Socket true
+let conn = socket.connect("127.0.0.1", 8080)
+socket.send_all(conn, "GET / HTTP/1.0\r\nHost: localhost\r\n\r\n")
 
-socket.close(s)
-print(socket.is_open(s)) // false
+for {
+    let chunk = socket.recv(conn)
+    if (len(chunk) == 0) {
+        break
+    }
+    print(buffer.to_string(chunk))
+}
+
+socket.close(conn)
 ```
 
 ### Functions
@@ -325,5 +333,9 @@ print(socket.is_open(s)) // false
 | Function | Description |
 | :--- | :--- |
 | `socket.tcp()` | Creates a new IPv4 TCP (`AF_INET`, `SOCK_STREAM`) socket and returns a `Socket` handle. |
+| `socket.connect(host, port)` | Resolves `host` (IPv4, IPv6, or hostname via `getaddrinfo`) and connects over TCP (`port` in `1..65535`), returning a `Socket` handle. |
+| `socket.send(sock, data)` | Sends bytes from a `string` or `buffer` in a single syscall and returns the number of bytes written (may be less than `len(data)`). |
+| `socket.send_all(sock, data)` | Loops until all bytes from a `string` or `buffer` are written and returns total bytes sent. |
+| `socket.recv(sock, maxBytes?)` | Reads up to `maxBytes` bytes (default `4096`, max `< 64 MiB`) into a new `buffer`; returns an empty `buffer` (`len == 0`) on clean peer EOF. |
 | `socket.is_open(sock)` | Returns `true` if `sock` is still open, or `false` after it has been closed. |
 | `socket.close(sock)` | Closes `sock`. Safe and idempotent if called more than once. |

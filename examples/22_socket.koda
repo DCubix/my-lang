@@ -1,7 +1,8 @@
-// Example: Creating and closing a TCP socket with the built-in socket module.
+// Example: Creating, closing, and error-handling TCP sockets.
 // Run with: xmake run -w . koda examples/22_socket.koda
 
 import "socket"
+import "buffer"
 
 let s = socket.tcp()
 print("Socket type:", type(s))
@@ -14,8 +15,22 @@ print("Open after close:", socket.is_open(s))
 socket.close(s)
 print("Open after second close:", socket.is_open(s))
 
-// Passing a non-socket produces a recoverable error with catch.
-let err = catch socket.close(123)
-if (!err.ok) {
-    print("Expected error:", err.error)
-}
+// Recoverable errors with catch:
+let bad_port = catch socket.connect("127.0.0.1", 0)
+print("Invalid port ok:", bad_port.ok, "-", bad_port.error)
+
+let refused = catch socket.connect("127.0.0.1", 1)
+print("Refused connect ok:", refused.ok, "-", refused.error)
+
+let closed_send = catch socket.send(s, "hi")
+print("Closed send ok:", closed_send.ok, "-", closed_send.error)
+
+let closed_recv = catch socket.recv(s)
+print("Closed recv ok:", closed_recv.ok, "-", closed_recv.error)
+
+// Live TCP client example (requires a server listening on localhost:8080):
+// let conn = socket.connect("127.0.0.1", 8080)
+// socket.send_all(conn, "GET / HTTP/1.0\r\nHost: localhost\r\n\r\n")
+// let chunk = socket.recv(conn)
+// print(buffer.to_string(chunk))
+// socket.close(conn)
