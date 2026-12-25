@@ -35,4 +35,12 @@ constexpr bool IsHexadecimal(char c) noexcept
 Opt<u32> ParseHex(StrView sv) noexcept;
 bool AppendUtf8(Str& out, u32 codepoint);
 Opt<f64> StringToNumber(StrView sv);
+
+// string utils
+Str ToLower(const Str& s);
+Str ToUpper(const Str& s);
+Str LTrim(const Str& s);
+Str RTrim(const Str& s);
+Str Trim(const Str& s);
+
 } // namespace koda::utils

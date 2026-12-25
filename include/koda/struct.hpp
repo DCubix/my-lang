@@ -2,7 +2,9 @@
 
 #include "object.hpp"
 #include "value.hpp"
+
 #include <unordered_map>
+#include <expected>
 
 namespace koda
 {
@@ -40,6 +42,9 @@ public:
 
     const Vec<Value>& GetFields() const { return m_fields; }
     Vec<Value>& GetFields() { return m_fields; }
+
+    std::expected<Value, Str> Get(StrView fieldName);
+    std::expected<void, Str> Set(StrView fieldName, Value value);
 
 private:
     SP<StructType> m_type;

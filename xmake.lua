@@ -21,8 +21,9 @@ if has_config("static_deps") then
     add_requires("fmt", {system = false, configs = {shared = false}})
     add_requires("libffi", {system = false, configs = {shared = false}})
     add_requires("argparse")
+    add_requires("libcurl", {system = false, configs = {shared = false}})
 else
-    add_requires("fmt", "argparse", "libffi")
+    add_requires("fmt", "argparse", "libffi", "libcurl")
 end
 
 -- Core language library (lexer, parser, AST, VM/interpreter, etc.)
@@ -30,7 +31,7 @@ target("koda_core")
     set_kind("static")
     add_includedirs("include", {public = true})
     add_headerfiles("include/(koda/*.hpp)")
-    add_packages("fmt", "libffi", {public = true})
+    add_packages("fmt", "libffi", "libcurl", {public = true})
     if is_plat("linux") then
         add_syslinks("dl")
     end

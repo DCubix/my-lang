@@ -1,5 +1,7 @@
 #include "koda/struct.hpp"
 
+#include <fmt/format.h>
+
 namespace koda
 {
 StructType::StructType(Str name, Vec<Str> fieldNames)
@@ -26,5 +28,26 @@ StructInstance::StructInstance(std::shared_ptr<StructType> type)
     : Object(ObjectType::StructInstance), m_type(std::move(type))
 {
     m_fields.resize(m_type->GetFieldCount());
+}
+
+std::expected<Value, Str> StructInstance::Get(StrView fieldName)
+{
+    auto index = m_type->FindField(fieldName);
+    if (!index)
+        return std::unexpected{
+            fmt::format("Field '{}' not found", fieldName)
+        };
+    return m_fields[*index];
+}
+
+std::expected<void, Str> StructInstance::Set(StrView fieldName, Value value)
+{
+    auto index = m_type->FindField(fieldName);
+    if (!index)
+        return std::unexpected{
+            fmt::format("Field '{}' not found", fieldName)
+        };
+    m_fields[*index] = std::move(value);
+    return {};
 }
 } // namespace koda

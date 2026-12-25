@@ -1,0 +1,27 @@
+// Example: Using the built-in http module and http.Response struct.
+// Run with: xmake run -w . koda examples/23_http.koda
+
+import "http"
+
+// http.Response is a built-in struct with fields: ok, status, body, headers.
+let sample = http.Response(true, 200, "hello", {"content-type": "text/plain"})
+print("Sample type:", type(sample))
+print("Sample ok:", sample.ok, "status:", sample.status)
+print("Sample header:", sample.headers["content-type"])
+print("Sample body:", sample.body)
+
+// Recoverable errors with catch:
+let empty = catch http.get("")
+print("Empty URL ok:", empty.ok, "-", empty.error)
+
+let blocked = catch http.get("file:///etc/hosts")
+print("Blocked protocol ok:", blocked.ok, "-", blocked.error)
+
+let refused = catch http.get("http://127.0.0.1:1/")
+print("Refused connection ok:", refused.ok, "-", refused.error)
+
+// Live HTTPS GET example (requires internet access):
+// let res = http.get("https://example.com")
+// print("status:", res.status, "ok:", res.ok)
+// print("content-type:", res.headers["content-type"])
+// print("body len:", len(res.body))

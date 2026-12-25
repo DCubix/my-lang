@@ -1,6 +1,6 @@
 # Standard Library
 
-Koda ships with eleven built-in standard library modules implemented in C++23. Import any of them with `import "<name>"`.
+Koda ships with twelve built-in standard library modules implemented in C++23. Import any of them with `import "<name>"`.
 
 ---
 
@@ -362,3 +362,33 @@ socket.close(srv)
 | `socket.set_nodelay(sock, enabled)` | Enables or disables `TCP_NODELAY` (disabling Nagle's algorithm when `true`). |
 | `socket.is_open(sock)` | Returns `true` if `sock` is still open, or `false` after it has been closed. |
 | `socket.close(sock)` | Closes `sock`. Safe and idempotent if called more than once. |
+
+---
+
+## `http`
+
+`libcurl`-backed HTTP/HTTPS client supporting automatic redirect following, gzip/deflate decompression, and HTTP/HTTPS-only protocol restriction (schemes such as `file://` and `ftp://` are blocked).
+
+```koda
+import "http"
+
+let res = http.get("https://example.com")
+print(res.ok, res.status)
+print(res.headers["content-type"])
+print(len(res.body))
+```
+
+### `http.Response` Struct
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `ok` | `bool` | `true` when `status` is in `200..299`. |
+| `status` | `number` | HTTP response status code (e.g., `200`, `404`). |
+| `body` | `string` | Response body bytes (up to 64 MiB). |
+| `headers` | `map` | Response headers for the final response (after redirects) with lowercased keys; duplicate headers are joined with `", "`. |
+
+### Functions
+
+| Function | Description |
+| :--- | :--- |
+| `http.get(url)` | Performs an HTTP/HTTPS `GET` request (following up to 10 redirects) and returns an `http.Response` struct. |

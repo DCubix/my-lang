@@ -26,13 +26,14 @@ When any limit is exceeded, the VM halts cleanly with `InterpretResult::RuntimeE
 
 ## Disabling Sensitive Modules
 
-Selectively block built-in standard library modules (such as `io`, `fs`, `sys`, or `socket`) so sandboxed scripts cannot access the filesystem, network, environment variables, or `sys.exit()`:
+Selectively block built-in standard library modules (such as `io`, `fs`, `sys`, `socket`, or `http`) so sandboxed scripts cannot access the filesystem, network, environment variables, or `sys.exit()`:
 
 ```cpp
 engine.DisableModule("io");
 engine.DisableModule("fs");
 engine.DisableModule("sys");
 engine.DisableModule("socket");
+engine.DisableModule("http");
 ```
 
 If a script attempts `import "io"` after it has been disabled, the VM aborts with a runtime error:

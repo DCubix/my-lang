@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <charconv>
+#include <algorithm>
 
 namespace koda::utils
 {
@@ -104,4 +105,42 @@ Opt<f64> StringToNumber(StrView sv)
         return std::nullopt;
     return value;
 }
+
+Str ToLower(const Str& s)
+{
+    Str ret = s;
+    std::transform(
+        ret.begin(), ret.end(), ret.begin(),
+        [](unsigned char c) { return std::tolower(c); }
+    );
+    return ret;
+}
+
+Str ToUpper(const Str& s)
+{
+    Str ret = s;
+    std::transform(
+        ret.begin(), ret.end(), ret.begin(),
+        [](unsigned char c) { return std::toupper(c); }
+    );
+    return ret;
+}
+
+Str LTrim(const Str& s)
+{
+    auto it = std::find_if(
+        s.begin(), s.end(), [](unsigned char c) { return !std::isspace(c); }
+    );
+    return Str(it, s.end());
+}
+
+Str RTrim(const Str& s)
+{
+    auto it = std::find_if(
+        s.rbegin(), s.rend(), [](unsigned char c) { return !std::isspace(c); }
+    );
+    return Str(s.begin(), it.base());
+}
+
+Str Trim(const Str& s) { return LTrim(RTrim(s)); }
 } // namespace koda::utils
