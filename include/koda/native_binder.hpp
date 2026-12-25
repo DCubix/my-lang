@@ -8,6 +8,7 @@
 #include "buffer.hpp"
 
 #include <type_traits>
+#include <algorithm>
 
 namespace koda
 {
@@ -26,6 +27,19 @@ struct IsVec<Vec<Elem>> : std::true_type
 
 template <typename T>
 inline constexpr bool kIsVec = IsVec<T>::value;
+
+template <typename>
+struct IsOpt : std::false_type
+{
+};
+
+template <typename Elem>
+struct IsOpt<Opt<Elem>> : std::true_type
+{
+};
+
+template <typename T>
+inline constexpr bool kIsOpt = IsOpt<T>::value;
 
 template <typename T>
 std::expected<T, Str> FromRawValue(const Value& v)
@@ -141,6 +155,19 @@ std::expected<T, Str> FromRawValue(const Value& v)
         }
         return out;
     }
+    else if constexpr (kIsOpt<T>)
+    {
+        using Inner = typename T::value_type;
+        static_assert(!kIsOpt<Inner>, "Nested Opt<Opt<T>> is not supported");
+
+        if (IsNil(v))
+            return T{ std::nullopt };
+
+        auto inner = FromRawValue<Inner>(v);
+        if (!inner)
+            return std::unexpected(std::move(inner.error()));
+        return T{ std::move(*inner) };
+    }
     else if constexpr (std::is_same_v<T, SP<Buffer>>)
     {
         if (!IsBuffer(v))
@@ -246,6 +273,23 @@ std::expected<T, Str> FromValue(const NativeContext& ctx, usize idx)
         }
         return out;
     }
+    else if constexpr (kIsOpt<T>)
+    {
+        using Inner = typename T::value_type;
+        static_assert(!kIsOpt<Inner>, "Nested Opt<Opt<T>> is not supported");
+
+        if (idx >= ctx.GetArgCount())
+            return T{ std::nullopt };
+
+        const Value& v = ctx.GetArg(idx);
+        if (IsNil(v))
+            return T{ std::nullopt };
+
+        auto inner = FromValue<Inner>(ctx, idx);
+        if (!inner)
+            return std::unexpected(std::move(inner.error()));
+        return T{ std::move(*inner) };
+    }
     else if constexpr (std::is_same_v<T, SP<Buffer>>)
     {
         return ctx.CheckBuffer(idx);
@@ -306,6 +350,12 @@ FunctionResult ToValue(T&& val)
         }
         return MakeObject<List>(std::move(out));
     }
+    else if constexpr (kIsOpt<D>)
+    {
+        if (!val)
+            return Value{ std::monostate{} };
+        return ToValue(*std::forward<T>(val));
+    }
     else
     {
         static_assert(false, "Unsupported native return type");
@@ -353,46 +403,152 @@ struct FunctionTraits<R (*)(Args...)>
     static constexpr u8 kArity = sizeof...(Args);
 };
 
+template <typename F, typename ArgsTuple, usize... Is>
+consteval bool CanInvokeImpl(std::index_sequence<Is...>)
+{
+    return std::is_invocable_v<
+        const F&, std::tuple_element_t<Is, ArgsTuple>...>;
+}
+
+template <typename F, typename ArgsTuple, usize N>
+inline constexpr bool kCanInvokeWith =
+    CanInvokeImpl<F, ArgsTuple>(std::make_index_sequence<N>{});
+
+template <typename F, typename ArgsTuple, usize... Ns>
+consteval u8 MinCppArityImpl(std::index_sequence<Ns...>)
+{
+    // For kMaxArity = 2, Ns... is 0, 1, 2 -> { false, true, true }
+    constexpr Arr<bool, sizeof...(Ns)> invocable = {
+        kCanInvokeWith<F, ArgsTuple, Ns>...
+    };
+    for (u8 n = 0; n < invocable.size(); ++n)
+    {
+        if (invocable[n])
+            return n;
+    }
+    return static_cast<u8>(sizeof...(Ns) - 1);
+}
+
+template <typename F, typename ArgsTuple>
+consteval u8 MinCppArity()
+{
+    constexpr usize kCount =
+        std::tuple_size_v<ArgsTuple> + 1; // 0..kMaxArity incl.
+    return MinCppArityImpl<F, ArgsTuple>(std::make_index_sequence<kCount>{});
+}
+
+template <typename ArgsTuple, usize... Is>
+consteval u8 MinKodaArityImpl(std::index_sequence<Is...>)
+{
+    if constexpr (sizeof...(Is) == 0)
+        return 0;
+    else
+    {
+        constexpr Arr<bool, sizeof...(Is)> isOpt = {
+            kIsOpt<std::tuple_element_t<Is, ArgsTuple>>...
+        };
+        u8 minArity = static_cast<u8>(sizeof...(Is));
+        while (minArity > 0 && isOpt[minArity - 1])
+            --minArity;
+        return minArity;
+    }
+}
+
+template <typename ArgsTuple, u8 kMinCppArity>
+consteval u8 MinKodaArity()
+{
+    return MinKodaArityImpl<ArgsTuple>(std::make_index_sequence<kMinCppArity>{}
+    );
+}
+
+template <usize N, typename F, typename Traits>
+FunctionResult InvokeWith(const F& fn, [[maybe_unused]] NativeContext& ctx)
+{
+    using ArgsTuple = typename Traits::ArgsTuple;
+    using Ret = typename Traits::ResultType;
+
+    return [&]<usize... Is>(std::index_sequence<Is...>) -> FunctionResult
+    {
+        // 1. parse all args
+        auto parsed = std::tuple{
+            FromValue<std::tuple_element_t<Is, ArgsTuple>>(ctx, Is)...
+        };
+
+        // 2. short-circuit on the first failed arg check
+        Str err;
+        bool ok =
+            ((std::get<Is>(parsed).has_value() ||
+              (err = std::get<Is>(parsed).error(), false)) &&
+             ...);
+        if (!ok)
+            return std::unexpected(std::move(err));
+
+        // 3. call fn with the unpacked values and convert the return type
+        if constexpr (std::is_void_v<Ret>)
+        {
+            fn(std::move(*std::get<Is>(parsed))...);
+            return std::monostate{};
+        }
+        else
+        {
+            return ToValue(fn(std::move(*std::get<Is>(parsed))...));
+        }
+    }(std::make_index_sequence<N>{});
+}
+
 template <typename F>
-std::pair<u8, NativeCallback> BindNative(F fn)
+std::pair<Opt<u8>, NativeCallback> BindNative(F fn)
 {
     using Traits = FunctionTraits<F>;
     using ArgsTuple = typename Traits::ArgsTuple;
-    using Ret = typename Traits::ResultType;
+
+    static constexpr u8 kMaxArity = Traits::kArity;
+    static constexpr u8 kMinCppArity = MinCppArity<F, ArgsTuple>();
+    static constexpr u8 kMinArity = MinKodaArity<ArgsTuple, kMinCppArity>();
 
     NativeCallback cb = [fn = std::move(fn)]([[maybe_unused]] NativeContext& ctx
                         ) -> FunctionResult
     {
-        return [&]<usize... Is>(std::index_sequence<Is...>) -> FunctionResult
+        usize argCount = ctx.GetArgCount();
+        if constexpr (kMinArity != kMaxArity)
         {
-            // 1. parse all args
-            auto parsed = std::tuple{
-                FromValue<std::tuple_element_t<Is, ArgsTuple>>(ctx, Is)...
-            };
+            if (argCount < kMinArity || argCount > kMaxArity)
+                return std::unexpected(fmt::format(
+                    "'{}' expects {}..{} arguments but got {}", ctx.GetName(),
+                    kMinArity, kMaxArity, argCount
+                ));
+        }
 
-            // 2. short-circuit on the first failed arg check
-            Str err;
-            bool ok =
-                ((std::get<Is>(parsed).has_value() ||
-                  (err = std::get<Is>(parsed).error(), false)) &&
-                 ...);
-            if (!ok)
-                return std::unexpected(std::move(err));
+        usize target = std::max<usize>(argCount, kMinCppArity);
+        FunctionResult result = std::monostate{};
+        [&]<usize... Is>(std::index_sequence<Is...>)
+        {
+            // Fold expression: tries Ns = 0, 1, ..., kMaxArity and stops on
+            // first true
+            ((
+                 [&]() -> bool
+                 {
+                     if constexpr (Is >= kMinCppArity &&
+                                   kCanInvokeWith<F, ArgsTuple, Is>)
+                     {
+                         if (target == Is)
+                         {
+                             result = InvokeWith<Is, F, Traits>(fn, ctx);
+                             return true;
+                         }
+                     }
+                     return false;
+                 }()
+             ) ||
+             ...);
+        }(std::make_index_sequence<kMaxArity + 1>{});
 
-            // 3. call fn with the unpacked values and convert the return type
-            if constexpr (std::is_void_v<Ret>)
-            {
-                fn(std::move(*std::get<Is>(parsed))...);
-                return std::monostate{};
-            }
-            else
-            {
-                return ToValue(fn(std::move(*std::get<Is>(parsed))...));
-            }
-        }(std::make_index_sequence<Traits::kArity>{});
+        return result;
     };
 
-    return { Traits::kArity, cb };
+    Opt<u8> arity =
+        (kMinArity == kMaxArity) ? std::make_optional(kMinArity) : std::nullopt;
+    return { arity, std::move(cb) };
 }
 }; // namespace native
 

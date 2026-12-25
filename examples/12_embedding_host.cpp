@@ -35,7 +35,9 @@ int main()
     });
     engine.RegisterModule("host")
         .Const("VERSION", 1.0)
-        .Fn("tag", [](koda::Str msg) { return "[host] " + msg; });
+        .Fn("tag", [](koda::Str msg, koda::Str prefix = "host") {
+            return "[" + prefix + "] " + msg;
+        });
 
     // 4. Evaluate a script and invoke a Koda function from C++
     auto res = engine.Eval(
@@ -46,6 +48,7 @@ int main()
         fn score(raw) {
             let clamped = clamp(raw, 0, 100)
             print(host.tag("{app_name} v{host.VERSION}: score = {clamped}"))
+            print(host.tag("done", "ok"))
             return math.round(clamped)
         }
         )",

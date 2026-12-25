@@ -365,3 +365,245 @@ TEST_CASE("Phase 10.3: Sandbox DisableModule and allowFileImports")
 
     fs::remove_all(dir);
 }
+
+TEST_CASE("ModuleBuilder::Fn and BindFn: C++ default arguments")
+{
+    koda::Engine engine{};
+
+    engine.RegisterModule("mock_net")
+        .Fn(
+            "connect",
+            [](Str host, i64 port = 80)
+            { return fmt::format("{}:{}", host, port); }
+        )
+        .Fn(
+            "sum3",
+            [](i64 a, i64 b = 10, i64 c = 20) { return a + b + c; }
+        )
+        .Fn("answer", [](i64 x = 42) { return x; });
+
+    engine.BindFn("add_off", [](i64 x, i64 off = 10) { return x + off; });
+
+    auto res = engine.Eval(
+        "import \"mock_net\"\n"
+        "let c1 = mock_net.connect(\"localhost\")\n"
+        "let c2 = mock_net.connect(\"localhost\", 8080)\n"
+        "let s1 = mock_net.sum3(1)\n"
+        "let s2 = mock_net.sum3(1, 2)\n"
+        "let s3 = mock_net.sum3(1, 2, 3)\n"
+        "let a0 = mock_net.answer()\n"
+        "let a1 = mock_net.answer(7)\n"
+        "let mapped = map([1, 2, 3], add_off)\n"
+    );
+    CHECK(res == InterpretResult::Ok);
+
+    CHECK_EQ(AsString(*engine.GetGlobal("c1")), Str("localhost:80"));
+    CHECK_EQ(AsString(*engine.GetGlobal("c2")), Str("localhost:8080"));
+    CHECK_EQ(AsNumber(*engine.GetGlobal("s1")), 31.0);
+    CHECK_EQ(AsNumber(*engine.GetGlobal("s2")), 23.0);
+    CHECK_EQ(AsNumber(*engine.GetGlobal("s3")), 6.0);
+    CHECK_EQ(AsNumber(*engine.GetGlobal("a0")), 42.0);
+    CHECK_EQ(AsNumber(*engine.GetGlobal("a1")), 7.0);
+
+    auto mapped = engine.GetGlobal("mapped");
+    CHECK(mapped.has_value() && IsList(*mapped));
+    const auto& elems = AsList(*mapped);
+    CHECK_EQ(elems.size(), usize{ 3 });
+    CHECK_EQ(AsNumber(elems[0]), 11.0);
+    CHECK_EQ(AsNumber(elems[1]), 12.0);
+    CHECK_EQ(AsNumber(elems[2]), 13.0);
+
+    // Out-of-range arity errors
+    CHECK(
+        engine.Eval("mock_net.connect()") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("1..2 arguments") != Str::npos
+    );
+
+    CHECK(
+        engine.Eval("mock_net.connect(\"h\", 1, 2)") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("1..2 arguments") != Str::npos
+    );
+
+    CHECK(
+        engine.Eval("mock_net.answer(1, 2)") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("0..1 arguments") != Str::npos
+    );
+
+    // Wrong type and explicit nil must fail (not fall back to C++ default)
+    CHECK(
+        engine.Eval("mock_net.connect(\"h\", \"bad\")") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.Eval("mock_net.connect(\"h\", nil)") ==
+        InterpretResult::RuntimeError
+    );
+}
+
+TEST_CASE("ModuleBuilder::Fn and BindFn: Opt<T> parameters and returns")
+{
+    koda::Engine engine{};
+
+    engine.RegisterModule("opt")
+        .Fn(
+            "tag_num",
+            [](Str tag, Opt<i64> n)
+            {
+                if (!n)
+                    return tag + ":none";
+                return fmt::format("{}:{}", tag, *n);
+            }
+        )
+        .Fn(
+            "greet",
+            [](Opt<Str> prefix) { return prefix.value_or("hello"); }
+        )
+        .Fn(
+            "mid",
+            [](Str a, Opt<i64> b, Str c)
+            {
+                return fmt::format(
+                    "{}:{}:{}", a, b ? std::to_string(*b) : "none", c
+                );
+            }
+        )
+        .Fn(
+            "mixed",
+            [](Str a, Opt<i64> b, i64 c = 10)
+            {
+                return fmt::format(
+                    "{}:{}:{}", a, b ? std::to_string(*b) : "none", c
+                );
+            }
+        )
+        .Fn(
+            "opt_default",
+            [](Str a, Opt<i64> b = 42)
+            { return fmt::format("{}:{}", a, b ? std::to_string(*b) : "none"); }
+        )
+        .Fn(
+            "sum_opts",
+            [](Vec<Opt<i64>> items)
+            {
+                i64 total = 0;
+                for (const auto& item : items)
+                    total += item.value_or(0);
+                return total;
+            }
+        )
+        .Fn(
+            "maybe_ok",
+            [](bool ok) -> Opt<Str>
+            {
+                if (ok)
+                    return Str("ok");
+                return std::nullopt;
+            }
+        );
+
+    auto res = engine.Eval(
+        "import \"opt\"\n"
+        "let t0 = opt.tag_num(\"a\")\n"
+        "let t1 = opt.tag_num(\"a\", nil)\n"
+        "let t2 = opt.tag_num(\"a\", 5)\n"
+        "let g0 = opt.greet()\n"
+        "let g1 = opt.greet(nil)\n"
+        "let g2 = opt.greet(\"hi\")\n"
+        "let m1 = opt.mid(\"x\", nil, \"z\")\n"
+        "let m2 = opt.mid(\"x\", 3, \"z\")\n"
+        "let x1 = opt.mixed(\"x\")\n"
+        "let x2 = opt.mixed(\"x\", 7)\n"
+        "let x3 = opt.mixed(\"x\", nil, 99)\n"
+        "let d1 = opt.opt_default(\"k\")\n"
+        "let d2 = opt.opt_default(\"k\", nil)\n"
+        "let d3 = opt.opt_default(\"k\", 7)\n"
+        "let vo = opt.sum_opts([1, nil, 3])\n"
+        "let r1 = opt.maybe_ok(true)\n"
+        "let r2 = opt.maybe_ok(false)\n"
+    );
+    CHECK(res == InterpretResult::Ok);
+
+    CHECK_EQ(AsString(*engine.GetGlobal("t0")), Str("a:none"));
+    CHECK_EQ(AsString(*engine.GetGlobal("t1")), Str("a:none"));
+    CHECK_EQ(AsString(*engine.GetGlobal("t2")), Str("a:5"));
+
+    CHECK_EQ(AsString(*engine.GetGlobal("g0")), Str("hello"));
+    CHECK_EQ(AsString(*engine.GetGlobal("g1")), Str("hello"));
+    CHECK_EQ(AsString(*engine.GetGlobal("g2")), Str("hi"));
+
+    CHECK_EQ(AsString(*engine.GetGlobal("m1")), Str("x:none:z"));
+    CHECK_EQ(AsString(*engine.GetGlobal("m2")), Str("x:3:z"));
+
+    CHECK_EQ(AsString(*engine.GetGlobal("x1")), Str("x:none:10"));
+    CHECK_EQ(AsString(*engine.GetGlobal("x2")), Str("x:7:10"));
+    CHECK_EQ(AsString(*engine.GetGlobal("x3")), Str("x:none:99"));
+
+    CHECK_EQ(AsString(*engine.GetGlobal("d1")), Str("k:42"));
+    CHECK_EQ(AsString(*engine.GetGlobal("d2")), Str("k:none"));
+    CHECK_EQ(AsString(*engine.GetGlobal("d3")), Str("k:7"));
+
+    CHECK_EQ(AsNumber(*engine.GetGlobal("vo")), 4.0);
+
+    CHECK_EQ(AsString(*engine.GetGlobal("r1")), Str("ok"));
+    CHECK(IsNil(*engine.GetGlobal("r2")));
+
+    // Wrong type for Opt<T> must fail, not silently become nullopt
+    CHECK(
+        engine.Eval("opt.tag_num(\"a\", \"bad\")") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.Eval("opt.sum_opts([1, \"bad\"])") ==
+        InterpretResult::RuntimeError
+    );
+
+    // Arity checks
+    CHECK(
+        engine.Eval("opt.tag_num()") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("1..2 arguments") != Str::npos
+    );
+    CHECK(
+        engine.Eval("opt.tag_num(\"a\", 1, 2)") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("1..2 arguments") != Str::npos
+    );
+    CHECK(
+        engine.Eval("opt.greet(\"a\", \"b\")") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("0..1 arguments") != Str::npos
+    );
+    CHECK(
+        engine.Eval("opt.mid(\"a\", \"b\")") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.Eval("opt.mixed()") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("1..3 arguments") != Str::npos
+    );
+    CHECK(
+        engine.Eval("opt.mixed(\"a\", 1, 2, 3)") ==
+        InterpretResult::RuntimeError
+    );
+    CHECK(
+        engine.FormatDiagnostics().find("1..3 arguments") != Str::npos
+    );
+}

@@ -1624,31 +1624,18 @@ void VM::RegisterCore()
                 return Value{ std::trunc(n) };
             }
         )
-        .RawFn(
-            "assert", std::nullopt,
-            [](NativeContext& ctx) -> FunctionResult
+        .Fn("assert",
+            [](const Value& cond, Opt<Value> msg) -> std::expected<void, Str>
             {
-                if (ctx.GetArgCount() < 1 || ctx.GetArgCount() > 2)
-                    return std::unexpected(Str{
-                        "assert() expects 1 or 2 arguments" });
-
-                auto cond = ctx.GetArg(0);
                 if (IsTruthy(cond))
-                    return std::monostate{};
+                    return {};
 
-                if (ctx.GetArgCount() > 1)
-                {
-                    auto msg = ctx.GetArg(1);
-                    return std::unexpected(FormatValue(msg));
-                }
-                else
-                {
-                    auto str = FormatValue(cond);
-                    return std::unexpected(
-                        fmt::format("Assertion failed: {}", str)
-                    );
-                }
-            }
-        );
+                if (msg)
+                    return std::unexpected(FormatValue(*msg));
+
+                return std::unexpected(
+                    fmt::format("Assertion failed: {}", FormatValue(cond))
+                );
+            });
 }
 } // namespace koda

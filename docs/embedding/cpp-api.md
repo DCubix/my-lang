@@ -21,7 +21,9 @@ int main()
     // Register a custom native module
     engine.RegisterModule("host")
         .Const("VERSION", 1.0)
-        .Fn("tag", [](koda::Str msg) { return "[host] " + msg; });
+        .Fn("tag", [](koda::Str msg, koda::Str prefix = "host") {
+            return "[" + prefix + "] " + msg;
+        });
 
     // Evaluate Koda source
     auto res = engine.Eval(R"(
@@ -30,6 +32,7 @@ int main()
         fn score(raw) {
             let c = clamp(raw, 0, 100)
             print(host.tag("{app_name} v{host.VERSION}: {c}"))
+            print(host.tag("done", "ok"))
             return c
         }
     )", "plugin.koda");
@@ -115,6 +118,24 @@ Or link directly against an unpacked `koda-sdk` archive:
 - `engine.RegisterModule(name)` — Returns a `ModuleBuilder` supporting `.Const(name, value)`, `.Fn(name, callable)`, and `.RawFn(name, arity, rawCallback)`.
 
 Native functions can return `std::expected<T, Str>` to signal clean Koda runtime errors without C++ exceptions.
+
+#### Optional Arguments & `koda::Opt<T>`
+
+Both `engine.BindFn(...)` and `ModuleBuilder::Fn(...)` support optional parameters:
+
+- **C++ default parameter values (lambdas/functors):** Declare defaults directly on the lambda signature, and Koda callers can omit those trailing arguments. Plain function pointers do not carry default arguments in C++, so use a lambda when you need defaults.
+
+  ```cpp
+  engine.RegisterModule("net")
+      .Fn("connect", [](koda::Str host, koda::i64 port = 80) {
+          // connect("localhost") -> port == 80
+          // connect("localhost", 8080) -> port == 8080
+      });
+  ```
+
+- **Nullable / optional arguments with `koda::Opt<T>`:** Trailing `koda::Opt<T>` parameters may be omitted, and any `koda::Opt<T>` parameter (including middle positions or elements of `koda::Vec<koda::Opt<T>>`) maps Koda `nil` to `std::nullopt`. Passing a non-`nil` value of the wrong type still raises a type error instead of falling back to `std::nullopt`.
+- **Optional return values:** Returning `koda::Opt<T>` converts `std::nullopt` to Koda `nil` and populated values to their corresponding Koda type.
+- **Combining both:** You can mix `koda::Opt<T>` with C++ defaults (e.g., `[](koda::Str a, koda::Opt<koda::i64> b, koda::i64 c = 10)`). Nested `Opt<Opt<T>>` is rejected at compile time.
 
 ### Redirecting Output & Diagnostics
 

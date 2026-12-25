@@ -351,30 +351,10 @@ void RegisterModule(VM& vm)
                 }
                 return static_cast<f64>(sent);
             })
-        .RawFn(
-            "recv", std::nullopt,
-            [](NativeContext& ctx) -> FunctionResult
+        .Fn("recv",
+            [](SocketHandle* sh, i64 maxBytes = 4096)
+                -> std::expected<SP<Buffer>, Str>
             {
-                if (ctx.GetArgCount() < 1 || ctx.GetArgCount() > 2)
-                    return std::unexpected{ "recv expects 1 or 2 arguments" };
-
-                auto shVal = ctx.CheckUserdata(0);
-                if (!shVal)
-                    return std::unexpected{ shVal.error() };
-
-                auto sh = (*shVal)->As<SocketHandle>();
-                if (!sh)
-                    return std::unexpected{ "Invalid socket" };
-
-                i64 maxBytes = 4096;
-                if (ctx.GetArgCount() >= 2)
-                {
-                    auto mb = ctx.CheckInteger(1);
-                    if (!mb)
-                        return std::unexpected{ mb.error() };
-                    maxBytes = *mb;
-                }
-
                 if (maxBytes <= 0)
                     return std::unexpected{ "max_bytes must be positive" };
 
@@ -394,8 +374,7 @@ void RegisterModule(VM& vm)
                 buf.resize(static_cast<usize>(*ret));
 
                 return Buffer::FromBytes(std::move(buf));
-            }
-        );
+            });
 }
 
 } // namespace koda::net

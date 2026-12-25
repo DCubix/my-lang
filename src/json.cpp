@@ -640,50 +640,14 @@ void RegisterModule(VM& vm)
                     return std::unexpected(parsed.error());
                 return parsed->ToValue();
             })
-        .RawFn(
-            "stringify", std::nullopt,
-            [](NativeContext& ctx) -> FunctionResult
+        .Fn("stringify",
+            [](const Value& value, bool pretty = false, usize indentSize = 4)
+                -> std::expected<Str, Str>
             {
-                if (ctx.GetArgCount() > 3 || ctx.GetArgCount() < 1)
-                {
-                    return std::unexpected(
-                        "stringify() expects 1 mandatory argument and up to 2 "
-                        "optional ones"
-                    );
-                }
-                const auto& value = ctx.GetArg(0);
-
-                bool pretty = false;
-                if (ctx.GetArgCount() >= 2)
-                {
-                    auto val = ctx.CheckBool(1);
-                    if (!val)
-                        return std::unexpected(val.error());
-                    pretty = *val;
-                }
-
-                usize indentSize = 4;
-                if (ctx.GetArgCount() >= 3)
-                {
-                    auto val = ctx.CheckInteger(2);
-                    if (!val)
-                        return std::unexpected(val.error());
-                    if (*val < 0)
-                    {
-                        return std::unexpected(
-                            "stringify() indent size must be non-negative"
-                        );
-                    }
-                    indentSize = static_cast<usize>(*val);
-                }
-
                 auto json = JSON::FromValue(value);
                 if (!json)
                     return std::unexpected(json.error());
-                return MakeObject<koda::String>(
-                    json->Stringify(pretty, indentSize)
-                );
-            }
-        );
+                return json->Stringify(pretty, indentSize);
+            });
 }
 } // namespace koda::json
