@@ -107,6 +107,12 @@ static std::expected<SP<Buffer>, Str> IOReadBytes(FileHandle* fh, i64 size)
     if (size == 0)
         return Buffer::Alloc(0);
 
+    if (static_cast<usize>(size) > kMaxBufferAllocSize)
+        return std::unexpected(fmt::format(
+            "Buffer allocation failed: out of memory (max. {} bytes)",
+            kMaxBufferAllocSize
+        ));
+
     Vec<u8> buffer;
     buffer.resize(size);
     fh->In()->read(reinterpret_cast<char*>(buffer.data()), size);

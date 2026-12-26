@@ -3,6 +3,8 @@
 #include "aliasing.hpp"
 #include "value.hpp"
 #include "source.hpp"
+#include "collection.hpp"
+#include <expected>
 
 namespace koda
 {
@@ -126,12 +128,13 @@ public:
     void WriteU16(u16 value, SourceSpan span);
     u16 ReadU16(usize offset) const;
     void PatchU16(usize offset, u16 value);
-    u16 AddConstant(Value value);
-    void WriteConstant(Value value, SourceSpan span);
+    Opt<u16> AddConstant(Value value);
+    std::expected<void, Str> WriteConstant(Value value, SourceSpan span);
 
 private:
     Vec<u8> m_code{};
     Vec<Value> m_constants{};
     Vec<SourceSpan> m_spans{};
+    KodaMap<u16> m_constantMap{};
 };
 } // namespace koda

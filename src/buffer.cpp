@@ -74,6 +74,12 @@ void buffer::RegisterModule(VM& vm)
             {
                 if (size < 0)
                     return std::unexpected("Size must be non-negative");
+                if (static_cast<usize>(size) > kMaxBufferAllocSize)
+                    return std::unexpected(fmt::format(
+                        "Buffer allocation failed: out of memory (max. {} "
+                        "bytes)",
+                        kMaxBufferAllocSize
+                    ));
                 return Buffer::Alloc(size);
             })
         .Fn("from_string", [](Str s) -> SP<Buffer>

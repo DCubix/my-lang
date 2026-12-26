@@ -19,7 +19,9 @@ private:
     Vec<Value> m_elements{};
 };
 
-using MapTable = std::unordered_map<Value, Value, ValueHash, ValueKeyEqual>;
+template <typename V>
+using KodaMap = std::unordered_map<Value, V, ValueHash, ValueKeyEqual>;
+using MapTable = KodaMap<Value>;
 
 class Map : public Object
 {

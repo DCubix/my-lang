@@ -94,16 +94,19 @@ void Compiler::Consume(TokenType type, StrView message)
     Advance();
 }
 
-void Compiler::ErrorAt(const Token& token, StrView message)
+void Compiler::ErrorAt(const SourceSpan& span, StrView message)
 {
     if (m_panicMode)
         return;
     m_panicMode = true;
-    m_diagnostics.Error(token.span, "{}", message);
+    m_diagnostics.Error(span, "{}", message);
 }
 
-void Compiler::ErrorAtCurrent(StrView message) { ErrorAt(Current(), message); }
-void Compiler::Error(StrView message) { ErrorAt(Previous(), message); }
+void Compiler::ErrorAtCurrent(StrView message)
+{
+    ErrorAt(Current().span, message);
+}
+void Compiler::Error(StrView message) { ErrorAt(Previous().span, message); }
 
 void Compiler::EmitOp(Op op, SourceSpan span)
 {
@@ -112,7 +115,9 @@ void Compiler::EmitOp(Op op, SourceSpan span)
 
 void Compiler::EmitConstant(Value value, SourceSpan span)
 {
-    CurrentChunk().WriteConstant(std::move(value), span);
+    u16 index = AddConstant(std::move(value), span);
+    EmitOp(Op::Constant, span);
+    CurrentChunk().WriteU16(index, span);
 }
 
 std::shared_ptr<Function> Compiler::Compile(
@@ -770,7 +775,7 @@ void Compiler::Synchronize()
 
 u16 Compiler::IdentifierConstant(StrView name)
 {
-    return CurrentChunk().AddConstant(MakeObject<String>(Str{ name }));
+    return AddConstant(MakeObject<String>(Str{ name }), Previous().span);
 }
 
 void Compiler::VarDeclaration(bool isConst)
@@ -807,7 +812,7 @@ void Compiler::VarDeclaration(bool isConst)
     {
         if (m_globals.contains(name))
         {
-            ErrorAt(nameTok, "Variable redeclaration");
+            ErrorAt(nameTok.span, "Variable redeclaration");
             return;
         }
 
@@ -864,7 +869,7 @@ void Compiler::Variable(bool canAssign)
         if (isConst)
         {
             ErrorAt(
-                nameTok,
+                nameTok.span,
                 fmt::format(
                     "Cannot assign to const variable '{}'", nameTok.lexeme
                 )
@@ -882,7 +887,7 @@ void Compiler::Variable(bool canAssign)
         if (isConst)
         {
             ErrorAt(
-                nameTok,
+                nameTok.span,
                 fmt::format(
                     "Cannot assign to const variable '{}'", nameTok.lexeme
                 )
@@ -934,7 +939,7 @@ void Compiler::DeclareLocal(const Token& nameTok, bool isConst)
 
         if (local.name == nameTok.lexeme)
         {
-            ErrorAt(nameTok, "Variable already declared in this scope");
+            ErrorAt(nameTok.span, "Variable already declared in this scope");
             return;
         }
     }
@@ -961,7 +966,8 @@ Opt<u16> Compiler::ResolveLocal(const Token& nameTok, Opt<usize> fnIdx)
             if (!local.initialized)
             {
                 ErrorAt(
-                    nameTok, "Cannot read local variable in its own initializer"
+                    nameTok.span,
+                    "Cannot read local variable in its own initializer"
                 );
             }
             return local.slot;
@@ -1382,7 +1388,7 @@ void Compiler::FnDeclaration()
         // global function
         if (m_globals.contains(name))
         {
-            ErrorAt(nameTok, "Function already defined");
+            ErrorAt(nameTok.span, "Function already defined");
             return;
         }
         m_globals[name] = true;
@@ -1573,7 +1579,7 @@ void Compiler::PopFunction()
     m_functionStack.pop_back();
 
     EmitOp(Op::Closure, Previous().span);
-    CurrentChunk().WriteU16(CurrentChunk().AddConstant(fn), Previous().span);
+    CurrentChunk().WriteU16(AddConstant(fn, Previous().span), Previous().span);
 
     for (auto uv : upvalues)
     {
@@ -1640,6 +1646,17 @@ Opt<u16> Compiler::AddUpvalue(
         .isConst = isConst,
     });
     return static_cast<u16>(upvalues.size() - 1);
+}
+
+u16 Compiler::AddConstant(Value value, SourceSpan span)
+{
+    auto idx = CurrentChunk().AddConstant(std::move(value));
+    if (!idx)
+    {
+        ErrorAt(span, "Too many constants in one chunk");
+        return 0;
+    }
+    return *idx;
 }
 
 void Compiler::ListLiteral([[maybe_unused]] bool canAssign)
@@ -1959,7 +1976,7 @@ void Compiler::ForInLoop()
     EmitOp(Op::GetLocal, span);
     CurrentChunk().WriteU16(counterSlot, span);
 
-    CurrentChunk().WriteConstant(1.0, span);
+    EmitConstant(1.0, span);
 
     EmitOp(Op::Add, span);
 
@@ -2043,7 +2060,7 @@ void Compiler::StructDeclaration()
         if (std::find(fieldNames.begin(), fieldNames.end(), name) !=
             fieldNames.end())
         {
-            ErrorAt(Previous(), "Duplicate field name in struct");
+            Error("Duplicate field name in struct");
             return;
         }
 
@@ -2073,8 +2090,9 @@ void Compiler::StructDeclaration()
     if (m_panicMode)
         return;
 
-    u16 idx = CurrentChunk().AddConstant(
-        MakeObject<StructType>(Str{ tok.lexeme }, std::move(fieldNames))
+    u16 idx = AddConstant(
+        MakeObject<StructType>(Str{ tok.lexeme }, std::move(fieldNames)),
+        tok.span
     );
     EmitOp(Op::Struct, tok.span);
     CurrentChunk().WriteU16(idx, tok.span);
@@ -2083,7 +2101,7 @@ void Compiler::StructDeclaration()
     {
         if (m_globals.contains(Str{ tok.lexeme }))
         {
-            ErrorAt(tok, "Duplicate declaration in global scope");
+            ErrorAt(tok.span, "Duplicate declaration in global scope");
             return;
         }
         m_globals[Str{ tok.lexeme }] = true;
@@ -2132,7 +2150,7 @@ void Compiler::ImportDeclaration()
     {
         if (m_globals.contains(Str{ bindingName }))
         {
-            ErrorAt(tok, "Duplicate declaration in global scope");
+            ErrorAt(tok.span, "Duplicate declaration in global scope");
             return;
         }
         m_globals[Str{ bindingName }] = true;

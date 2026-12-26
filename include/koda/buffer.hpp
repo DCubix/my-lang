@@ -8,6 +8,8 @@
 
 namespace koda
 {
+constexpr usize kMaxBufferAllocSize = 256 * 1024 * 1024;
+
 class Buffer : public Object
 {
 public:

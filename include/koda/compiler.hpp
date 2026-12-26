@@ -157,7 +157,7 @@ private:
     const Token& Advance();
     void Consume(TokenType type, StrView message);
 
-    void ErrorAt(const Token& token, StrView message);
+    void ErrorAt(const SourceSpan& token, StrView message);
     void ErrorAtCurrent(StrView message);
     void Error(StrView message);
 
@@ -191,6 +191,8 @@ private:
     );
     Opt<u16> ResolveUpvalue(const Token& nameTok, usize fnIdx);
     Opt<u16> AddUpvalue(usize fnIdx, u16 index, bool isLocal, bool isConst);
+
+    u16 AddConstant(Value value, SourceSpan span);
 
     void BeginScope();
     void EndScope();

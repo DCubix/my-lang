@@ -1,9 +1,12 @@
 #include "test_harness.hpp"
 
+#include "koda/chunk.hpp"
 #include "koda/function.hpp"
 #include "koda/value.hpp"
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <unistd.h>
 
@@ -393,5 +396,111 @@ TEST_CASE(
         );
         CHECK(out.result == InterpretResult::Ok);
         CHECK_EQ(out.output, Str("false boom_in_callback 42\n"));
+    }
+}
+
+TEST_CASE("phase15_5: Chunk constant overflow and safe allocation caps")
+{
+    {
+        Chunk chunk{};
+        auto s1 = chunk.AddConstant(MakeObject<String>("hello"));
+        auto s2 = chunk.AddConstant(MakeObject<String>("hello"));
+        CHECK(s1.has_value());
+        CHECK(s2.has_value());
+        CHECK_EQ(*s1, *s2);
+
+        auto nPosZero = chunk.AddConstant(0.0);
+        auto nPosZero2 = chunk.AddConstant(0.0);
+        auto nNegZero = chunk.AddConstant(-0.0);
+        CHECK(nPosZero.has_value());
+        CHECK(nPosZero2.has_value());
+        CHECK(nNegZero.has_value());
+        CHECK_EQ(*nPosZero, *nPosZero2);
+        CHECK(*nNegZero != *nPosZero);
+
+        auto b1 = chunk.AddConstant(true);
+        auto b2 = chunk.AddConstant(true);
+        auto nil1 = chunk.AddConstant(std::monostate{});
+        auto nil2 = chunk.AddConstant(std::monostate{});
+        CHECK(b1.has_value() && b2.has_value() && *b1 == *b2);
+        CHECK(nil1.has_value() && nil2.has_value() && *nil1 == *nil2);
+    }
+
+    {
+        Chunk chunk{};
+        for (u32 i = 0; i <= std::numeric_limits<u16>::max(); ++i)
+        {
+            auto idx = chunk.AddConstant(static_cast<f64>(i));
+            CHECK(idx.has_value());
+            CHECK_EQ(*idx, static_cast<u16>(i));
+        }
+        CHECK(!chunk.AddConstant(65536.0).has_value());
+    }
+
+    {
+        Str src{};
+        src.reserve(32770 * 18);
+        for (usize i = 0; i < 32770; ++i)
+        {
+            src.append(fmt::format("let x{} = {}\n", i, i));
+        }
+        auto out = test::RunSource(src);
+        CHECK(out.compileError);
+        CHECK(out.HasDiagnosticContaining("Too many constants in one chunk"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "import \"buffer\"\n"
+            "let r = catch buffer.alloc(1000000000000)\n"
+            "print(r.ok)\n"
+            "print(contains(r.error, \"out of memory\"))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false\ntrue\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "import \"json\"\n"
+            "let r = catch json.stringify([1], true, 1000000000000)\n"
+            "print(r.ok)\n"
+            "print(contains(r.error, \"indent\"))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false\ntrue\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "import \"ffi\"\n"
+            "let r = catch ffi.array_type(\"i32\", 1000000000000)\n"
+            "print(r.ok)\n"
+            "print(ffi.sizeof(ffi.array_type(\"i32\", 10000)))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false\n40000\n"));
+    }
+
+    {
+        auto tmpPath =
+            std::filesystem::temp_directory_path() / "koda_test_15_5_read.bin";
+        {
+            std::ofstream ofs(tmpPath, std::ios::binary);
+            ofs << "abc";
+        }
+        auto out = test::RunSource(fmt::format(
+            "import \"io\"\n"
+            "let f = io.open(\"{}\", \"r\")\n"
+            "let r = catch io.read_bytes(f, 1000000000000)\n"
+            "io.close(f)\n"
+            "print(r.ok)\n"
+            "print(contains(r.error, \"out of memory\"))\n",
+            tmpPath.generic_string()
+        ));
+        std::error_code ec;
+        std::filesystem::remove(tmpPath, ec);
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false\ntrue\n"));
     }
 }

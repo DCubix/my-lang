@@ -45,18 +45,48 @@ void Chunk::PatchU16(usize offset, u16 value)
     m_code[offset + 1] = static_cast<u8>((value >> 8) & 0xFF);
 }
 
-u16 Chunk::AddConstant(Value value)
+static bool HmIsValueDedupeEligible(const Value& v)
 {
-    assert(m_constants.size() <= std::numeric_limits<u16>::max());
-    m_constants.push_back(std::move(value));
-    return static_cast<u16>(m_constants.size() - 1);
+    if (IsNil(v) || IsBool(v) || IsString(v))
+        return true;
+
+    if (IsNumber(v))
+        return !std::signbit(AsNumber(v));
+
+    return false;
 }
 
-void Chunk::WriteConstant(Value value, SourceSpan span)
+Opt<u16> Chunk::AddConstant(Value value)
 {
+    const bool dedupe = HmIsValueDedupeEligible(value);
+    if (dedupe)
+    {
+        auto it = m_constantMap.find(value);
+        if (it != m_constantMap.end())
+            return it->second;
+    }
+
+    if (m_constants.size() > std::numeric_limits<u16>::max())
+        return std::nullopt;
+
+    m_constants.push_back(std::move(value));
+    u16 idx = static_cast<u16>(m_constants.size() - 1);
+
+    if (dedupe)
+        m_constantMap.emplace(m_constants.back(), idx);
+
+    return idx;
+}
+
+std::expected<void, Str> Chunk::WriteConstant(Value value, SourceSpan span)
+{
+    auto index = AddConstant(std::move(value));
+    if (!index)
+        return std::unexpected{ "Constant pool full" };
+
     WriteOp(Op::Constant, span);
-    u16 index = AddConstant(std::move(value));
-    WriteU16(index, span);
+    WriteU16(*index, span);
+    return {};
 }
 
 #pragma region Helper Methods

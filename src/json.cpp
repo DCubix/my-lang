@@ -622,6 +622,11 @@ void RegisterModule(VM& vm)
             [](const Value& value, bool pretty = false,
                usize indentSize = 4) -> std::expected<Str, Str>
             {
+                if (indentSize > 64)
+                    return std::unexpected(
+                        "JSON stringify indent size too big (max. 64)"
+                    );
+
                 auto json = JSON::FromValue(value);
                 if (!json)
                     return std::unexpected(json.error());

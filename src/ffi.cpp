@@ -25,6 +25,8 @@
 
 namespace koda::ffi
 {
+constexpr usize kMaxArraySize = 10'000'000;
+
 SharedLib::SharedLib(Handle handle, Str path)
     : handle(handle), path(std::move(path))
 {
@@ -1028,6 +1030,12 @@ void RegisterModule(VM& vm)
                         "Array element count must be positive"
                     };
 
+                if (static_cast<usize>(count) >= kMaxArraySize)
+                    return std::unexpected(fmt::format(
+                        "Array element count must be less than {}",
+                        kMaxArraySize
+                    ));
+
                 auto elemType = ParseTypeDesc(elemTypeVal);
                 if (!elemType)
                     return std::unexpected{ elemType.error() };
@@ -1055,6 +1063,12 @@ void RegisterModule(VM& vm)
                     return std::unexpected{
                         "Failed to compute array type layout"
                     };
+
+                if (layout->ffiType.size >= kMaxBufferAllocSize)
+                    return std::unexpected(fmt::format(
+                        "Total array size {} bytes exceeds {} bytes",
+                        layout->ffiType.size, kMaxBufferAllocSize
+                    ));
 
                 return UserData::Make<StructTypeHandle>(
                     "FfiStruct", std::move(layout)

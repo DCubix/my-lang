@@ -552,7 +552,7 @@ void RegisterModule(VM& vm)
                 if (maxBytes <= 0)
                     return std::unexpected{ "max_bytes must be positive" };
 
-                if (maxBytes >= 64 * 1024 * 1024)
+                if (static_cast<usize>(maxBytes) > kMaxBufferAllocSize)
                     return std::unexpected{ "max_bytes too big" };
 
                 if (!sh->IsOpen())
