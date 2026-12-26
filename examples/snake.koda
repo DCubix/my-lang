@@ -1,0 +1,257 @@
+import "math"
+import "random"
+import "../bindings/raylib/raylib" as rl
+
+const WINDOW_WIDTH = 1280
+const WINDOW_HEIGHT = 720
+const GRID_SIZE = 36
+const TILE_SIZE = math.floor(math.min(WINDOW_WIDTH, WINDOW_HEIGHT) / GRID_SIZE)
+const GRID_PX = TILE_SIZE * GRID_SIZE
+const GRID_X = (WINDOW_WIDTH - GRID_PX) / 2
+const GRID_Y = (WINDOW_HEIGHT - GRID_PX) / 2
+const GRID_CENTER = math.floor(GRID_SIZE / 2)
+const MIN_FRUITS = 3
+
+const STATE_GAME = 0
+const STATE_GAME_OVER_SELF = 1
+const STATE_GAME_OVER_WALL = 2
+
+struct SnakeBlock { x, y, dir }
+struct Food { x, y, score, color }
+
+let snake = []
+let fruits = []
+let score = 0
+
+let snakeTimer = 0.0
+let animationTimer = 0.0
+let updateFrequencyPerSec = 2
+let gameState = STATE_GAME
+
+fn make_apple(x, y) => Food { x: x, y: y, score: 1, color: rl.color(130, 0, 0, 255) }
+fn make_banana(x, y) => Food { x: x, y: y, score: 5, color: rl.color(214, 165, 0, 255) }
+fn make_grape(x, y) => Food { x: x, y: y, score: 10, color: rl.color(90, 0, 200, 255) }
+
+fn draw_grid() {
+    for (const y in 0..GRID_SIZE) {
+        for (const x in 0..GRID_SIZE) {
+            rl.draw_rectangle_lines(
+                x * TILE_SIZE + GRID_X,
+                y * TILE_SIZE + GRID_Y,
+                TILE_SIZE,
+                TILE_SIZE,
+                rl.color(255, 255, 255, 25)
+            )
+        }
+    }
+}
+
+// init snake
+fn init_snake() {
+    snake = []
+    for (const i in 0..3) {
+        push(snake, SnakeBlock { x: GRID_CENTER - i, y: GRID_CENTER, dir: 0 })
+    }
+}
+
+fn draw_snake() {
+    for (const block in snake) {
+        rl.draw_rectangle(
+            block.x * TILE_SIZE + GRID_X,
+            block.y * TILE_SIZE + GRID_Y,
+            TILE_SIZE,
+            TILE_SIZE,
+            rl.color(0, 128, 15, 255)
+        )
+    }
+}
+
+fn draw_fruits() {
+    for (const fruit in fruits) {
+        rl.draw_circle(
+            math.floor(fruit.x * TILE_SIZE + GRID_X + TILE_SIZE / 2),
+            math.floor(fruit.y * TILE_SIZE + GRID_Y + TILE_SIZE / 2),
+            TILE_SIZE / 2,
+            fruit.color
+        )
+    }
+}
+
+fn update_snake() {
+    let nextX = snake[0].x
+    let nextY = snake[0].y
+    match (snake[0].dir) {
+        0 => nextX += 1,
+        1 => nextY += 1,
+        2 => nextX -= 1,
+        3 => nextY -= 1
+    }
+
+    // hit wall?
+    if (nextX < 0 || nextX >= GRID_SIZE ||
+        nextY < 0 || nextY >= GRID_SIZE) {
+        animationTimer = 0.0
+        gameState = STATE_GAME_OVER_WALL
+        return
+    }
+
+    let i = len(snake) - 1
+    for (i > 0) {
+        snake[i].x = snake[i - 1].x
+        snake[i].y = snake[i - 1].y
+        i -= 1
+    }
+    snake[0].x = nextX
+    snake[0].y = nextY
+}
+
+fn place_random_fruit() {
+    let x = random.randint(0, GRID_SIZE - 1)
+    let y = random.randint(0, GRID_SIZE - 1)
+    for (const fruit in fruits) {
+        if (fruit.x == x && fruit.y == y) {
+            place_random_fruit()
+            return
+        }
+    }
+    let r = random.randint(0, 3)
+    if (r == 0) {
+        push(fruits, make_apple(x, y))
+    } else if (r == 1) {
+        push(fruits, make_banana(x, y))
+    } else {
+        push(fruits, make_grape(x, y))
+    }
+}
+
+init_snake()
+
+rl.with_window(WINDOW_WIDTH, WINDOW_HEIGHT, "Snake", fn() {
+    for (!rl.window_should_close()) {
+        // Handle logic
+        animationTimer += rl.get_frame_time()
+        
+        if (gameState == STATE_GAME) {
+            snakeTimer += rl.get_frame_time()
+
+            const freq = 1.0 / updateFrequencyPerSec
+            if (snakeTimer >= freq) {
+                update_snake()
+                snakeTimer = 0
+            }
+
+            // controls
+            if (rl.is_key_pressed(rl.keys.right) && snake[0].dir != 2) {
+                snake[0].dir = 0
+                snakeTimer = freq
+            } else if (rl.is_key_pressed(rl.keys.down) && snake[0].dir != 3) {
+                snake[0].dir = 1
+                snakeTimer = freq
+            } else if (rl.is_key_pressed(rl.keys.left) && snake[0].dir != 0) {
+                snake[0].dir = 2
+                snakeTimer = freq
+            } else if (rl.is_key_pressed(rl.keys.up) && snake[0].dir != 1) {
+                snake[0].dir = 3
+                snakeTimer = freq
+            }
+
+            // fruit collision + score
+            for (const fruit in fruits) {
+                if (fruit.x == snake[0].x && fruit.y == snake[0].y) {
+                    score += fruit.score
+                    updateFrequencyPerSec += 0.1
+                    remove(fruits, find(fruits, fruit))
+                    // grow
+                    let last = snake[-1]
+                    push(snake, SnakeBlock { x: last.x, y: last.y, dir: last.dir })
+                    break
+                }
+            }
+
+            // self collision
+            for (const i in 1..len(snake)) {
+                if (snake[i].x == snake[0].x && snake[i].y == snake[0].y) {
+                    animationTimer = 0.0
+                    gameState = STATE_GAME_OVER_SELF
+                    break
+                }
+            }
+        } else {
+            if (rl.is_key_pressed(rl.keys.space)) {
+                init_snake()
+                gameState = STATE_GAME
+                animationTimer = 0.0
+                snakeTimer = 0.0
+                updateFrequencyPerSec = 2
+                fruits = []
+                score = 0
+            }
+        }
+
+        for (len(fruits) < MIN_FRUITS) {
+            place_random_fruit()
+        }
+
+        // Render
+        rl.with_drawing(fn() {
+            rl.clear_background(rl.colors.black)
+
+            draw_grid()
+            draw_fruits()
+            draw_snake()
+
+            // draw score
+            let scoreText = "Score: {score}"
+            rl.draw_text(scoreText, 20, 20, 24, rl.colors.white)
+
+            if (gameState == STATE_GAME_OVER_WALL) {
+                // compute which edge we hit
+                let edgeP1
+                let edgeP2
+                match (snake[0].dir) {
+                    0 => {
+                        edgeP1 = rl.vec2(GRID_X + GRID_PX, GRID_Y)
+                        edgeP2 = rl.vec2(GRID_X + GRID_PX, GRID_Y + GRID_PX)
+                    }
+                    1 => {
+                        edgeP1 = rl.vec2(GRID_X, GRID_Y + GRID_PX)
+                        edgeP2 = rl.vec2(GRID_X + GRID_PX, GRID_Y + GRID_PX)
+                    }
+                    2 => {
+                        edgeP1 = rl.vec2(GRID_X, GRID_Y)
+                        edgeP2 = rl.vec2(GRID_X, GRID_Y + GRID_PX)
+                    }
+                    3 => {
+                        edgeP1 = rl.vec2(GRID_X, GRID_Y)
+                        edgeP2 = rl.vec2(GRID_X + GRID_PX, GRID_Y)
+                    }
+                }
+
+                let animTime = math.fmod(animationTimer, 1.2) / 1.2
+                let alphaVal = math.floor(math.lerp(120, 0, animTime))
+                let thichVal = math.floor(math.lerp(10, 0, animTime))
+                rl.draw_line_ex(edgeP1, edgeP2, thichVal, rl.color(255, 0, 0, alphaVal))
+            }
+
+            if (gameState == STATE_GAME_OVER_SELF || gameState == STATE_GAME_OVER_WALL) {
+                let ts = rl.measure_text("Game Over!", 50)
+                rl.draw_text(
+                    "Game Over!",
+                    math.floor(WINDOW_WIDTH / 2 - ts / 2),
+                    WINDOW_HEIGHT / 2 - 25,
+                    50,
+                    rl.colors.red
+                )
+
+                ts = rl.measure_text("Press [SPACE] to restart", 18)
+                rl.draw_text(
+                    "Press [SPACE] to restart",
+                    math.floor(WINDOW_WIDTH / 2 - ts / 2),
+                    WINDOW_HEIGHT / 2 + 25,
+                    18,
+                    rl.colors.gray
+                )
+            }
+        })
+    }
+})
