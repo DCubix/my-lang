@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-KODA_REPO="${KODA_REPO:-DCubix/my-lang}"
+KODA_REPO="${KODA_REPO:-DCubix/koda-lang}"
 INSTALL_PREFIX="${KODA_INSTALL_DIR:-$HOME/.local}"
 REQUESTED_VERSION=""
 INSTALL_SDK=0
@@ -27,7 +27,7 @@ Options:
   -h, --help         Show this help message
 
 Environment:
-  KODA_REPO          GitHub repository slug (default: DCubix/my-lang)
+  KODA_REPO          GitHub repository slug (default: DCubix/koda-lang)
   KODA_INSTALL_DIR   Default install prefix (default: ~/.local)
   GITHUB_TOKEN       Optional GitHub token for higher API rate limits
 EOF

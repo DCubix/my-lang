@@ -2,10 +2,10 @@
 
 ## Installing Prebuilt Binaries (Linux & macOS)
 
-Install the latest GitHub release into `~/.local/bin/koda` with [`scripts/install.sh`](https://github.com/DCubix/my-lang/blob/main/scripts/install.sh):
+Install the latest GitHub release into `~/.local/bin/koda` with [`scripts/install.sh`](https://github.com/DCubix/koda-lang/blob/main/scripts/install.sh):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DCubix/my-lang/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/DCubix/koda-lang/main/scripts/install.sh | bash
 ```
 
 Pass `--sdk` to also install the `koda_core` static embedding library, headers, `pkg-config` file, and CMake config:
@@ -30,7 +30,7 @@ Pass `--sdk` to also install the `koda_core` static embedding library, headers, 
 ./scripts/install.sh --uninstall
 ```
 
-On Windows, download `koda-windows-x86_64.zip` (or `koda-sdk-windows-x86_64.zip` for embedding) from the GitHub Releases page.
+On Windows, download `koda-windows-x86_64.zip` (or `koda-sdk-windows-x86_64.zip` for embedding) from the [GitHub Releases](https://github.com/DCubix/koda-lang/releases) page.
 
 ## Building from Source
 

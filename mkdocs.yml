@@ -2,6 +2,8 @@ site_name: Koda
 site_url: https://koda.diegotek.cc/
 site_description: A lightweight, dynamically typed scripting and embedding language implemented in C++23.
 docs_dir: docs
+repo_name: DCubix/koda-lang
+repo_url: https://github.com/DCubix/koda-lang
 
 theme:
   name: material
@@ -67,6 +69,12 @@ extra_javascript:
 extra_css:
   - https://unpkg.com/katex@0/dist/katex.min.css
   - stylesheets/extra.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/DCubix/koda-lang
+      name: Koda on GitHub
 
 nav:
   - Home: index.md

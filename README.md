@@ -40,7 +40,7 @@ for (let p in [Vec2(3, 4), Vec2(5, 12)]) {
 Install the latest prebuilt release on Linux/macOS (add `--sdk` for the `koda_core` embedding library):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/DCubix/my-lang/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/DCubix/koda-lang/main/scripts/install.sh | bash
 ```
 
 Check for or apply updates later:
