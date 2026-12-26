@@ -11,10 +11,9 @@
 #include "koda/buffer.hpp"
 #include "koda/utils.hpp"
 
-#include "koda/aliasing.hpp"
-
 namespace koda
 {
+
 bool IsTruthy(const Value& v)
 {
     return std::visit(
@@ -116,14 +115,14 @@ StrView ValueTypeName(const Value& v)
     );
 }
 
-Str FormatValue(const Value& v)
+static Str FormatValueHelper(const Value& v, utils::ActiveObjectSet& active)
 {
     return std::visit<Str>(
         utils::Overloaded{
             [](std::monostate) { return "nil"; },
             [](bool b) { return b ? "true" : "false"; },
             [](f64 n) { return fmt::format("{}", n == 0.0 ? 0.0 : n); },
-            [](const ObjectPtr& obj)
+            [&active](const ObjectPtr& obj)
             {
                 switch (obj->GetType())
                 {
@@ -154,12 +153,17 @@ Str FormatValue(const Value& v)
                     }
                     case ObjectType::List:
                     {
+                        if (active.contains(obj.get()))
+                            return Str{ "[...]" };
+
+                        utils::ActiveGuard guard(active, obj.get());
+
                         const auto& elements = obj->As<List>().GetElements();
                         Str ret{};
                         ret += "[";
                         for (const auto& e : elements)
                         {
-                            ret += FormatValue(e);
+                            ret += FormatValueHelper(e, active);
                             ret += ", ";
                         }
                         if (!elements.empty())
@@ -169,14 +173,19 @@ Str FormatValue(const Value& v)
                     }
                     case ObjectType::Map:
                     {
+                        if (active.contains(obj.get()))
+                            return Str{ "{...}" };
+
+                        utils::ActiveGuard guard(active, obj.get());
+
                         const auto& entries = obj->As<Map>().GetEntries();
                         Str ret{};
                         ret += "{";
                         for (const auto& [k, v] : entries)
                         {
-                            ret += FormatValue(k);
+                            ret += FormatValueHelper(k, active);
                             ret += ": ";
-                            ret += FormatValue(v);
+                            ret += FormatValueHelper(v, active);
                             ret += ", ";
                         }
                         if (!entries.empty())
@@ -195,6 +204,13 @@ Str FormatValue(const Value& v)
                     {
                         const auto& inst = obj->As<StructInstance>();
 
+                        if (active.contains(obj.get()))
+                            return Str{ fmt::format(
+                                "{} {{ ... }}", inst.GetStructType()->GetName()
+                            ) };
+
+                        utils::ActiveGuard guard(active, obj.get());
+
                         if (inst.GetStructType()->GetFieldCount() == 0)
                         {
                             return fmt::format(
@@ -211,7 +227,8 @@ Str FormatValue(const Value& v)
                                 inst.GetStructType()->GetFieldNames()[i];
                             ret += name;
                             ret += ": ";
-                            ret += FormatValue(inst.GetFields()[i]);
+                            ret +=
+                                FormatValueHelper(inst.GetFields()[i], active);
                             ret += ", ";
                         }
                         if (!inst.GetStructType()->GetFieldNames().empty())
@@ -243,6 +260,12 @@ Str FormatValue(const Value& v)
         },
         v
     );
+}
+
+Str FormatValue(const Value& v)
+{
+    utils::ActiveObjectSet active{};
+    return FormatValueHelper(v, active);
 }
 
 const Str& AsString(const Value& v)

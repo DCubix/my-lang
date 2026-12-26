@@ -2,7 +2,6 @@
 
 #include "koda/collection.hpp"
 #include "koda/native_binder.hpp"
-#include "koda/native_context.hpp"
 #include "koda/object.hpp"
 #include "koda/struct.hpp"
 #include "koda/utils.hpp"
@@ -11,7 +10,6 @@
 #include "fmt/format.h"
 
 #include <cmath>
-#include <unordered_set>
 #include <utility>
 
 namespace koda::json
@@ -19,22 +17,6 @@ namespace koda::json
 namespace
 {
 constexpr usize kMaxNestingDepth = 512;
-
-struct ActiveGuard
-{
-    std::unordered_set<const koda::Object*>& active;
-    const koda::Object* ptr;
-
-    ActiveGuard(
-        std::unordered_set<const koda::Object*>& set, const koda::Object* p
-    )
-        : active(set), ptr(p)
-    {
-        active.insert(ptr);
-    }
-
-    ~ActiveGuard() { active.erase(ptr); }
-};
 
 struct Parser
 {
@@ -89,9 +71,7 @@ struct Parser
             default:
                 if (Peek() == '-' || utils::IsDecimal(Peek()))
                     return ParseNumber();
-                return std::unexpected(
-                    fmt::format("Unexpected '{}'", Peek())
-                );
+                return std::unexpected(fmt::format("Unexpected '{}'", Peek()));
         }
     }
 
@@ -164,9 +144,8 @@ struct Parser
                     {
                         if (!Match('\\') || !Match('u'))
                         {
-                            return std::unexpected(
-                                "Invalid unicode escape: unpaired high surrogate"
-                            );
+                            return std::unexpected("Invalid unicode escape: "
+                                                   "unpaired high surrogate");
                         }
                         if (pos + 4 > text.size())
                         {
@@ -306,8 +285,7 @@ struct Parser
 };
 
 std::expected<JSON, Str> FromValueHelper(
-    const Value& value, std::unordered_set<const koda::Object*>& active,
-    usize depth
+    const Value& value, utils::ActiveObjectSet& active, usize depth
 )
 {
     if (depth >= kMaxNestingDepth)
@@ -335,7 +313,7 @@ std::expected<JSON, Str> FromValueHelper(
                         "Cannot serialize cyclic value to JSON"
                     );
                 }
-                ActiveGuard guard{ active, obj.get() };
+                utils::ActiveGuard guard{ active, obj.get() };
 
                 switch (obj->GetType())
                 {
@@ -584,7 +562,7 @@ std::expected<JSON, Str> JSON::Parse(StrView text)
 
 std::expected<JSON, Str> JSON::FromValue(const Value& value)
 {
-    std::unordered_set<const koda::Object*> active;
+    utils::ActiveObjectSet active{};
     return FromValueHelper(value, active, 0);
 }
 
@@ -641,8 +619,8 @@ void RegisterModule(VM& vm)
                 return parsed->ToValue();
             })
         .Fn("stringify",
-            [](const Value& value, bool pretty = false, usize indentSize = 4)
-                -> std::expected<Str, Str>
+            [](const Value& value, bool pretty = false,
+               usize indentSize = 4) -> std::expected<Str, Str>
             {
                 auto json = JSON::FromValue(value);
                 if (!json)

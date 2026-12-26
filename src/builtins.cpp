@@ -4,6 +4,7 @@
 #include "koda/value.hpp"
 #include "koda/collection.hpp"
 #include "koda/buffer.hpp"
+#include "koda/utils.hpp"
 
 #include <utility>
 #include <chrono>
@@ -149,15 +150,27 @@ FunctionResult builtin::ListReverse(NativeContext& ctx)
     return std::monostate{};
 }
 
-static void HmFlatten(const Vec<Value>& elements, Vec<Value>& out)
+[[nodiscard]]
+static std::expected<void, Str> HmFlatten(
+    const Vec<Value>& elements, Vec<Value>& out, utils::ActiveObjectSet& active
+)
 {
     for (const auto& v : elements)
     {
         if (IsList(v))
-            HmFlatten(AsList(v), out);
+        {
+            const auto& lp = AsSP<List>(v);
+            if (active.contains(lp.get()))
+                return std::unexpected{ "Cannot flatten a cyclic list" };
+
+            utils::ActiveGuard guard(active, lp.get());
+            if (auto res = HmFlatten(lp->GetElements(), out, active); !res)
+                return res;
+        }
         else
             out.push_back(v);
     }
+    return {};
 }
 
 FunctionResult builtin::ListFlatten(NativeContext& ctx)
@@ -167,7 +180,13 @@ FunctionResult builtin::ListFlatten(NativeContext& ctx)
         return std::unexpected(list.error());
 
     Vec<Value> out;
-    HmFlatten((*list)->GetElements(), out);
+
+    utils::ActiveObjectSet active{};
+    utils::ActiveGuard guard(active, (*list).get());
+
+    auto res = HmFlatten((*list)->GetElements(), out, active);
+    if (!res)
+        return std::unexpected(res.error());
     return MakeObject<List>(std::move(out));
 }
 

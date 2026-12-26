@@ -27,6 +27,14 @@ inline const ObjectPtr& AsObject(const Value& v)
 {
     return std::get<ObjectPtr>(v);
 }
+
+template <typename T>
+    requires std::derived_from<T, Object>
+inline SP<T> AsSP(const Value& v)
+{
+    return std::static_pointer_cast<T>(AsObject(v));
+}
+
 inline i64 AsInteger(const Value& v) { return static_cast<i64>(AsNumber(v)); }
 
 inline bool IsNil(const Value& v)

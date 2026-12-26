@@ -84,3 +84,96 @@ TEST_CASE("phase15_5: FormatValue handles named, anonymous, and script closures"
         CHECK(captured.find("\n3\n") != Str::npos);
     }
 }
+
+TEST_CASE(
+    "phase15_5: cycle detection in FormatValue, flatten, and json.stringify"
+)
+{
+    {
+        auto out = test::RunSource("let a = []\npush(a, a)\nprint(a)\n");
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("[[...]]\n"));
+    }
+
+    {
+        auto out =
+            test::RunSource("let m = {}\nm[\"self\"] = m\nprint(m)\n");
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("{self: {...}}\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "struct Node { next }\n"
+            "let n = Node(nil)\n"
+            "n.next = n\n"
+            "print(n)\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("Node{ next: Node { ... } }\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "let x = [1, 2]\n"
+            "print([x, x])\n"
+            "print(flatten([x, x]))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("[[1, 2], [1, 2]]\n[1, 2, 1, 2]\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "let a = [1]\n"
+            "push(a, a)\n"
+            "let r = catch flatten(a)\n"
+            "print(r.ok, r.error)\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false Cannot flatten a cyclic list\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "let a = []\n"
+            "let b = [a]\n"
+            "push(a, b)\n"
+            "let r = catch flatten(a)\n"
+            "print(r.ok)\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false\n"));
+    }
+
+    {
+        auto out = test::RunSource("let a = []\npush(a, a)\nflatten(a)\n");
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("Cannot flatten a cyclic list"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "import \"json\"\n"
+            "let a = []\n"
+            "push(a, a)\n"
+            "let m = {}\n"
+            "m[a] = 1\n"
+            "print(json.stringify(m))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("{\"[[...]]\":1}\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "import \"json\"\n"
+            "let m = {}\n"
+            "m[m] = 1\n"
+            "print(json.stringify(m))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK(out.output.find("{...}") != Str::npos);
+        CHECK(out.output.find(":1") != Str::npos);
+    }
+}

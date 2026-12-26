@@ -1,6 +1,12 @@
 #pragma once
 
 #include "aliasing.hpp"
+#include <unordered_set>
+
+namespace koda
+{
+class Object;
+}
 
 namespace koda::utils
 {
@@ -8,6 +14,25 @@ template <class... Ts>
 struct Overloaded : Ts...
 {
     using Ts::operator()...;
+};
+
+using ActiveObjectSet = std::unordered_set<const koda::Object*>;
+struct ActiveGuard
+{
+    ActiveObjectSet& active;
+    const koda::Object* ptr;
+
+    ActiveGuard(ActiveObjectSet& set, const koda::Object* p)
+        : active(set), ptr(p)
+    {
+        active.insert(ptr);
+    }
+    ~ActiveGuard() { active.erase(ptr); }
+
+    ActiveGuard(const ActiveGuard&) = delete;
+    ActiveGuard(ActiveGuard&&) = delete;
+    ActiveGuard& operator=(const ActiveGuard&) = delete;
+    ActiveGuard& operator=(ActiveGuard&&) = delete;
 };
 
 constexpr bool IsWhitespace(char c) noexcept
