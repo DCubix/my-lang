@@ -130,6 +130,15 @@ Str FormatValue(const Value& v)
                     case ObjectType::String:
                         return obj->As<String>().GetValue();
                     case ObjectType::Closure:
+                    {
+                        const auto& fn = obj->As<Closure>().GetFunction();
+                        if (!fn)
+                            return Str{ "<script>" };
+
+                        const auto& name = fn->GetName();
+                        return name.empty() ? "<script>"
+                                            : fmt::format("<fn: {}>", name);
+                    }
                     case ObjectType::Function:
                     {
                         const auto& name = obj->As<Function>().GetName();

@@ -1,0 +1,86 @@
+#include "test_harness.hpp"
+
+#include "koda/function.hpp"
+#include "koda/value.hpp"
+
+#include <cstdio>
+#include <memory>
+#include <unistd.h>
+
+TEST_CASE("phase15_5: FormatValue handles named, anonymous, and script closures")
+{
+    {
+        auto out = test::RunSource("fn f() {}\nprint(f)\n");
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("<fn: f>\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "let x = 1\n"
+            "let g = fn() { return x }\n"
+            "print(g)\n"
+            "print(str(g))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("<fn: <anon>>\n<fn: <anon>>\n"));
+    }
+
+    {
+        auto scriptClosure =
+            MakeObject<Closure>(std::make_shared<Function>(""));
+        CHECK_EQ(FormatValue(scriptClosure), Str("<script>"));
+
+        auto nullClosure = MakeObject<Closure>(nullptr);
+        CHECK_EQ(FormatValue(nullClosure), Str("<script>"));
+
+        auto namedClosure =
+            MakeObject<Closure>(std::make_shared<Function>("foo"));
+        CHECK_EQ(FormatValue(namedClosure), Str("<fn: foo>"));
+
+        auto rawFn = MakeObject<Function>("bar");
+        CHECK_EQ(FormatValue(rawFn), Str("<fn: bar>"));
+    }
+
+    {
+        SourceFile source("<test>", "let x = 1 + 2\nprint(x)\n");
+        DiagnosticEngine diagnostics{};
+        Lexer lexer(source, diagnostics);
+        auto tokens = lexer.Tokenize();
+        CHECK(!diagnostics.HasErrors());
+
+        Compiler compiler(diagnostics);
+        auto script = compiler.Compile(tokens, false);
+        CHECK(script != nullptr);
+        CHECK(!diagnostics.HasErrors());
+
+        int pipeFd[2];
+        CHECK(pipe(pipeFd) == 0);
+
+        std::fflush(stdout);
+        int savedStdout = dup(STDOUT_FILENO);
+        dup2(pipeFd[1], STDOUT_FILENO);
+        close(pipeFd[1]);
+
+        VM vm(diagnostics);
+        vm.SetTrace(true);
+        auto result = vm.Interpret(script);
+
+        std::fflush(stdout);
+        dup2(savedStdout, STDOUT_FILENO);
+        close(savedStdout);
+
+        Str captured{};
+        char buf[4096];
+        ssize_t n = 0;
+        while ((n = read(pipeFd[0], buf, sizeof(buf))) > 0)
+        {
+            captured.append(buf, static_cast<usize>(n));
+        }
+        close(pipeFd[0]);
+
+        CHECK(result == InterpretResult::Ok);
+        CHECK(captured.find("<script>") != Str::npos);
+        CHECK(captured.find("\n3\n") != Str::npos);
+    }
+}
