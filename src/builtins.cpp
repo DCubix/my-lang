@@ -206,6 +206,9 @@ FunctionResult builtin::ListMap(NativeContext& ctx)
 
     for (usize i = 0; i < count; i++)
     {
+        if (i >= (*list)->GetElements().size())
+            return std::unexpected{ "List modified during iteration" };
+
         Value elem = (*list)->GetElements()[i];
         Arr<Value, 1> callArgs{ std::move(elem) };
         auto res = ctx.Call(*fn, callArgs);
@@ -232,6 +235,9 @@ FunctionResult builtin::ListWhere(NativeContext& ctx)
 
     for (usize i = 0; i < count; i++)
     {
+        if (i >= (*list)->GetElements().size())
+            return std::unexpected{ "List modified during iteration" };
+
         Value elem = (*list)->GetElements()[i];
         Arr<Value, 1> callArgs{ elem };
         auto res = ctx.Call(*fn, callArgs);
@@ -259,6 +265,9 @@ FunctionResult builtin::ListReduce(NativeContext& ctx)
     const usize count = (*list)->GetElements().size();
     for (usize i = 0; i < count; i++)
     {
+        if (i >= (*list)->GetElements().size())
+            return std::unexpected{ "List modified during iteration" };
+
         Value elem = (*list)->GetElements()[i];
         Arr<Value, 2> callArgs{ std::move(acc), std::move(elem) };
         auto res = ctx.Call(*fn, callArgs);
@@ -283,6 +292,9 @@ FunctionResult builtin::ListAny(NativeContext& ctx)
     const usize count = (*list)->GetElements().size();
     for (usize i = 0; i < count; i++)
     {
+        if (i >= (*list)->GetElements().size())
+            return std::unexpected{ "List modified during iteration" };
+
         Value elem = (*list)->GetElements()[i];
         Arr<Value, 1> callArgs{ std::move(elem) };
         auto res = ctx.Call(*fn, callArgs);
@@ -308,6 +320,9 @@ FunctionResult builtin::ListAll(NativeContext& ctx)
     const usize count = (*list)->GetElements().size();
     for (usize i = 0; i < count; i++)
     {
+        if (i >= (*list)->GetElements().size())
+            return std::unexpected{ "List modified during iteration" };
+
         Value elem = (*list)->GetElements()[i];
         Arr<Value, 1> callArgs{ std::move(elem) };
         auto res = ctx.Call(*fn, callArgs);

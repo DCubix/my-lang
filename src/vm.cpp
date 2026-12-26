@@ -1278,21 +1278,49 @@ RunResult VM::RunInner(usize baseFrameCount)
 
                 if (IsNil(keysOrNil))
                 {
-                    Push(idxVal);
                     if (IsList(valsOrTarget))
-                        Push(AsList(valsOrTarget)[idx]);
+                    {
+                        const auto& list = AsList(valsOrTarget);
+                        if (idx >= list.size())
+                            return RuntimeError(
+                                opOffset, "List modified during iteration"
+                            );
+                        Push(idxVal);
+                        Push(list[idx]);
+                    }
                     else if (IsBuffer(valsOrTarget))
+                    {
+                        const auto& buf = AsBuffer(valsOrTarget);
+                        if (idx >= buf.GetSize())
+                            return RuntimeError(
+                                opOffset, "Buffer modified during iteration"
+                            );
+                        Push(idxVal);
                         Push(static_cast<f64>(
                             AsBuffer(valsOrTarget).GetData()[idx]
                         ));
+                    }
                     else if (IsString(valsOrTarget))
+                    {
+                        const auto& str = AsString(valsOrTarget);
+                        if (idx >= str.size())
+                            return RuntimeError(
+                                opOffset, "String modified during iteration"
+                            );
+                        Push(idxVal);
                         Push(MakeObject<String>(
                             Str(1, AsString(valsOrTarget)[idx])
                         ));
+                    }
                 }
                 else
                 {
-                    Push(AsList(keysOrNil)[idx]);
+                    const auto& keys = AsList(keysOrNil);
+                    if (idx >= keys.size())
+                        return RuntimeError(
+                            opOffset, "Map modified during iteration"
+                        );
+                    Push(keys[idx]);
                     Push(AsList(valsOrTarget)[idx]);
                 }
             }

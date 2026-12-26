@@ -177,3 +177,103 @@ TEST_CASE(
         CHECK(out.output.find(":1") != Str::npos);
     }
 }
+
+TEST_CASE("phase15_5: mutation during iteration guards")
+{
+    {
+        auto out = test::RunSource(
+            "let a = [1, 2, 3, 4]\n"
+            "let r = catch map(a, fn(x) { pop(a); return x })\n"
+            "print(r.ok, r.error)\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false List modified during iteration\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "let a = [1, 2, 3, 4, 5, 6, 7, 8]\n"
+            "let r = map(a, fn(x) { pop(a); return x })\n"
+            "print(r)\n"
+        );
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("List modified during iteration"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "let a = [1, 2, 3, 4]\n"
+            "let r1 = catch where(a, fn(x) { pop(a); return true })\n"
+            "let b = [1, 2, 3, 4]\n"
+            "let r2 = catch reduce(b, 0, fn(acc, x) { pop(b); return acc + x })\n"
+            "let c = [1, 2, 3, 4]\n"
+            "let r3 = catch any(c, fn(x) { pop(c); return false })\n"
+            "let d = [1, 2, 3, 4]\n"
+            "let r4 = catch all(d, fn(x) { pop(d); return true })\n"
+            "print(r1.ok, r1.error)\n"
+            "print(r2.ok, r2.error)\n"
+            "print(r3.ok, r3.error)\n"
+            "print(r4.ok, r4.error)\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(
+            out.output,
+            Str("false List modified during iteration\n"
+                "false List modified during iteration\n"
+                "false List modified during iteration\n"
+                "false List modified during iteration\n")
+        );
+    }
+
+    {
+        auto out = test::RunSource(
+            "let a = [1, 2, 3]\n"
+            "print(map(a, fn(x) { push(a, x * 10); return x }))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("[1, 2, 3]\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "let a = [1, 2, 3, 4]\n"
+            "fn run() {\n"
+            "    for (let i, x in a) {\n"
+            "        pop(a)\n"
+            "    }\n"
+            "}\n"
+            "let r = catch run()\n"
+            "print(r.ok, r.error)\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false List modified during iteration\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "let a = [1, 2, 3, 4, 5, 6, 7, 8]\n"
+            "for (let i, x in a) {\n"
+            "    pop(a)\n"
+            "}\n"
+            "print(\"completed\")\n"
+        );
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("List modified during iteration"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "for (let i, x in [10, 20]) {\n"
+            "    print(i, x)\n"
+            "}\n"
+            "for (let k, v in {\"a\": 1}) {\n"
+            "    print(k, v)\n"
+            "}\n"
+            "for (let i, ch in \"hi\") {\n"
+            "    print(i, ch)\n"
+            "}\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("0 10\n1 20\na 1\n0 h\n1 i\n"));
+    }
+}
