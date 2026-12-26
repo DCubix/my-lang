@@ -1,0 +1,11 @@
+// BUG: Compiler::Variable indexes CurrentLocals()[local.slot] -> hits const subjectSlot -> false const error on `let y`
+{
+    const x = match (0) {
+        0 => {
+            let y = 1
+            y = 2
+            y
+        }
+    }
+    print("completed:", x)
+}

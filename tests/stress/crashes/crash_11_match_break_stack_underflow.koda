@@ -1,0 +1,10 @@
+// BUG: continue/break inside match block arm initialized by `let x = match ...` pops unpushed `x` -> underflows loop endSlot!
+let seen = []
+for (let i in 0..5) {
+    let x = match (i) {
+        2 => { continue }
+        _ => i
+    }
+    push(seen, x)
+}
+print("seen:", seen)

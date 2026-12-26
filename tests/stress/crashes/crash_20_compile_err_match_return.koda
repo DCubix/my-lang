@@ -1,0 +1,7 @@
+// BUG: MatchBlockArm rejects `return`, `fn`, `struct`, `import`
+fn f(x) {
+    return match (x) {
+        1 => { return 42 }
+    }
+}
+print(f(1))

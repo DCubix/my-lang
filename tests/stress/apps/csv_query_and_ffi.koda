@@ -1,0 +1,194 @@
+// App 5: RFC-4180 CSV Query Engine + C FFI qsort Struct Sorting
+
+import "json"
+import "ffi"
+import "buffer"
+import "os"
+
+// ---------- Part 1: RFC-4180 CSV Parser ----------
+fn parse_csv(src) {
+    let rows = []
+    let row = []
+    let field = ""
+    let inQuotes = false
+    let n = len(src)
+    let i = 0
+
+    for (i < n) {
+        let ch = src[i]
+        if (inQuotes) {
+            if (ch == "\"") {
+                if (i + 1 < n && src[i + 1] == "\"") {
+                    field += "\""
+                    i += 2
+                    continue
+                }
+                inQuotes = false
+                i += 1
+                continue
+            }
+            field += ch
+            i += 1
+            continue
+        }
+
+        if (ch == "\"") {
+            inQuotes = true
+            i += 1
+            continue
+        }
+        if (ch == ",") {
+            push(row, field)
+            field = ""
+            i += 1
+            continue
+        }
+        if (ch == "\r") {
+            i += 1
+            continue
+        }
+        if (ch == "\n") {
+            push(row, field)
+            field = ""
+            push(rows, row)
+            row = []
+            i += 1
+            continue
+        }
+        field += ch
+        i += 1
+    }
+
+    if (len(field) > 0 || len(row) > 0) {
+        push(row, field)
+        push(rows, row)
+    }
+    return rows
+}
+
+fn infer_value(s) {
+    let t = trim(s)
+    if (t == "true") { return true }
+    if (t == "false") { return false }
+    let n = num(t)
+    if (n != nil) { return n }
+    return s
+}
+
+fn rows_to_records(rows) {
+    let headers = rows[0]
+    let out = []
+    for (const i in 1..len(rows)) {
+        let r = rows[i]
+        let rec = {}
+        for (const c, h in headers) {
+            rec[h] = infer_value(c < len(r) ? r[c] : "")
+        }
+        push(out, rec)
+    }
+    return out
+}
+
+const csvText = (
+    "id,name,dept,salary,active,note\n" +
+    "1,\"Alice, A.\",eng,120.5,true,\"leads \"\"core\"\" team\"\n" +
+    "2,\"Bob\nBuilder\",ops,90.25,false,\"café 🚀\"\n" +
+    "3,Carol,eng,140.75,true,staff\n" +
+    "4,Dave,sales,80.5,true,regional\n" +
+    "5,Eve,eng,110.25,true,senior\n"
+)
+
+let rows = parse_csv(csvText)
+assert(len(rows) == 6, "expected 6 CSV rows (header + 5), got {len(rows)}")
+let recs = rows_to_records(rows)
+assert(recs[0]["name"] == "Alice, A.", "embedded comma failed")
+assert(recs[0]["note"] == "leads \"core\" team", "escaped quote failed")
+assert(recs[1]["name"] == "Bob\nBuilder", "embedded newline failed")
+assert(recs[1]["note"] == "café 🚀", "UTF-8 field failed")
+assert(len(chars(recs[1]["note"])) == 6, "UTF-8 chars count failed")
+assert(len(bytes(recs[1]["note"])) > 6, "UTF-8 bytes count failed")
+
+// SQL-like query: SELECT dept, SUM(salary) FROM recs WHERE active GROUP BY dept
+let active = where(recs, fn(r) => r["active"])
+assert(len(active) == 4, "expected 4 active rows")
+
+let eng = where(active, fn(r) => r["dept"] == "eng")
+let engTotal = reduce(eng, 0.0, fn(acc, r) => acc + r["salary"])
+assert(engTotal == 371.5, "eng total expected 371.5, got {engTotal}")
+
+let byDept = {}
+for (const r in active) {
+    let d = r["dept"]
+    byDept[d] = (has(byDept, d) ? byDept[d] : 0.0) + r["salary"]
+}
+assert(byDept["eng"] == 371.5 && byDept["sales"] == 80.5, "group-by mismatch")
+
+let summaryJson = json.stringify({ "active": len(active), "totals": byDept }, false)
+let roundtripped = json.parse(summaryJson)
+assert(roundtripped["totals"]["eng"] == 371.5, "JSON roundtrip mismatch")
+
+// Template substitution
+let tmpl = "Dept \{DEPT\} has \{N\} active members"
+let rendered = replace(replace(tmpl, "\{DEPT\}", "eng"), "\{N\}", str(len(eng)))
+assert(rendered == "Dept eng has 3 active members", "template replace failed")
+
+// ---------- Part 2: FFI Buffer-Backed Structs + qsort Callback + Variadic snprintf ----------
+let libc_path = os.platform == "macos" ? "libSystem.B.dylib" : (os.platform == "windows" ? "ucrtbase.dll" : "libc.so.6")
+let libc = ffi.open(libc_path)
+
+// struct Emp { int32 id; double salary; }
+const EmpLayout = ffi.struct_layout(["i32", "f64"])
+const empOff = ffi.offsets(EmpLayout)
+const empSize = ffi.sizeof(EmpLayout)
+assert(empSize >= 12, "unexpected Emp struct size: {empSize}")
+
+const EmpArray = ffi.array_type(EmpLayout, len(recs))
+assert(ffi.sizeof(EmpArray) == empSize * len(recs), "array sizeof mismatch")
+
+let arrBuf = buffer.alloc(ffi.sizeof(EmpArray))
+for (const i, r in recs) {
+    let slot = buffer.slice(arrBuf, i * empSize, empSize)
+    buffer.write_i32(slot, empOff[0], r["id"])
+    buffer.write_f64(slot, empOff[1], r["salary"])
+}
+
+let qsort_fn = ffi.bind(ffi.lookup(libc, "qsort"), "void", ["ptr", "u64", "u64", "ptr"])
+let cmp_desc = ffi.callback("i32", ["ptr", "ptr"], fn(a, b) {
+    let sa = buffer.read_f64(ffi.view(a, empSize), empOff[1])
+    let sb = buffer.read_f64(ffi.view(b, empSize), empOff[1])
+    if (sb > sa) { return 1 }
+    if (sb < sa) { return -1 }
+    return 0
+})
+
+qsort_fn(arrBuf, len(recs), empSize, cmp_desc)
+
+// Verify descending salary order: 3 (140.75), 1 (120.5), 5 (110.25), 2 (90.25), 4 (80.5)
+let expectedIds = [3, 1, 5, 2, 4]
+for (const i, expId in expectedIds) {
+    let slot = buffer.slice(arrBuf, i * empSize, empSize)
+    let gotId = buffer.read_i32(slot, empOff[0])
+    assert(gotId == expId, "qsort index {i}: expected id {expId}, got {gotId}")
+}
+
+// Variadic snprintf with fractional float (avoiding whole-number float inference bug)
+let snprintf_fn = ffi.bind_variadic(ffi.lookup(libc, "snprintf"), "i32", ["ptr", "u64", "cstr"])
+let outBuf = buffer.alloc(128)
+let topSlot = buffer.slice(arrBuf, 0, empSize)
+let topId = buffer.read_i32(topSlot, empOff[0])
+let topSalary = buffer.read_f64(topSlot, empOff[1])
+snprintf_fn(outBuf, 128, "top_id=%d salary=%.2f", topId, topSalary)
+let formatted = buffer.read_cstr(outBuf, 0)
+assert(formatted == "top_id=3 salary=140.75", "snprintf mismatch: {formatted}")
+
+// Check ffi.cstr via addr on live buffer
+let cstrBuf = buffer.from_string("koda_live\0")
+assert(ffi.cstr(ffi.addr(cstrBuf)) == "koda_live", "ffi.cstr mismatch")
+
+// Release references and close library cleanly
+qsort_fn = nil
+snprintf_fn = nil
+cmp_desc = nil
+ffi.close(libc)
+
+print("[PASS] App 5: csv_query_and_ffi (RFC-4180 CSV, UTF-8, JSON, FFI structs, qsort callback, snprintf)")

@@ -1,0 +1,5 @@
+// BUG: FormatValue has no cycle detection on StructInstance -> stack overflow SIGSEGV
+struct Node { next }
+let n = Node(nil)
+n.next = n
+print(n)

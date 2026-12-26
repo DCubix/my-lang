@@ -1,0 +1,4 @@
+// BUG: buffer.alloc(1e12) has no allocation cap -> uncaught std::bad_alloc aborts process (SIGABRT), bypassing catch
+import "buffer"
+let r = catch buffer.alloc(1000000000000)
+print("survived:", r)

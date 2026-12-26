@@ -1,0 +1,9 @@
+// BUG: break out of `catch match (...) { 1 => { break } }` skips Op::PopCatch -> stale CatchFrame jumps back into dead loop!
+for (let i in 0..3) {
+    let r = catch match (i) {
+        1 => { break }
+        _ => 10
+    }
+}
+let z = 1 / 0
+print("after:", z)

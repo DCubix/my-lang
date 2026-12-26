@@ -1,0 +1,9 @@
+// BUG: ffi.addr(tempBuffer) returns raw pointer without retaining owner Buffer -> use-after-free
+import "ffi"
+import "buffer"
+
+let p = ffi.addr(buffer.from_string("hello\0"))
+let churn1 = buffer.from_string("XXXXX\0")
+let churn2 = buffer.from_string("YYYYY\0")
+let churn3 = buffer.from_string("ZZZZZ\0")
+print("cstr after temp freed:", ffi.cstr(p))

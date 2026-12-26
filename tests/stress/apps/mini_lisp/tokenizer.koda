@@ -1,0 +1,153 @@
+// Mini-Lisp Tokenizer & S-Expression Parser
+
+struct Token { kind, value }
+struct Sym { name }
+
+fn _is_space(ch) {
+    return ch == " " || ch == "\t" || ch == "\n" || ch == "\r"
+}
+
+fn _is_delim(ch) {
+    return _is_space(ch) || ch == "(" || ch == ")" || ch == "'" || ch == ";"
+}
+
+fn tokenize(src) {
+    let tokens = []
+    let n = len(src)
+    let i = 0
+
+    for (i < n) {
+        let ch = src[i]
+        if (_is_space(ch)) {
+            i += 1
+            continue
+        }
+        if (ch == ";") {
+            for (i < n && src[i] != "\n") {
+                i += 1
+            }
+            continue
+        }
+        if (ch == "(") {
+            push(tokens, Token { kind: "lparen", value: "(" })
+            i += 1
+            continue
+        }
+        if (ch == ")") {
+            push(tokens, Token { kind: "rparen", value: ")" })
+            i += 1
+            continue
+        }
+        if (ch == "'") {
+            push(tokens, Token { kind: "quote", value: "'" })
+            i += 1
+            continue
+        }
+        if (ch == "\"") {
+            i += 1
+            let s = ""
+            let closed = false
+            for (i < n) {
+                let c = src[i]
+                if (c == "\\") {
+                    i += 1
+                    assert(i < n, "Unterminated string escape in Lisp source")
+                    let esc = src[i]
+                    match (esc) {
+                        "n" => s += "\n",
+                        "t" => s += "\t",
+                        "\"" => s += "\"",
+                        "\\" => s += "\\",
+                        _ => s += esc
+                    }
+                    i += 1
+                    continue
+                }
+                if (c == "\"") {
+                    i += 1
+                    closed = true
+                    break
+                }
+                s += c
+                i += 1
+            }
+            assert(closed, "Unterminated string literal in Lisp source")
+            push(tokens, Token { kind: "string", value: s })
+            continue
+        }
+
+        let start = i
+        for (i < n && !_is_delim(src[i])) {
+            i += 1
+        }
+        let atom = slice(src, start, i)
+        push(tokens, Token { kind: "atom", value: atom })
+    }
+
+    return tokens
+}
+
+fn _parse_atom(raw) {
+    if (raw == "nil") {
+        return nil
+    }
+    if (raw == "#t") {
+        return true
+    }
+    if (raw == "#f") {
+        return false
+    }
+    let parsed = num(raw)
+    if (parsed != nil) {
+        return parsed
+    }
+    return Sym { name: raw }
+}
+
+fn _read_from(tokens, state) {
+    assert(state.pos < len(tokens), "Unexpected EOF while parsing S-expression")
+    let tok = tokens[state.pos]
+    state.pos += 1
+
+    if (tok.kind == "lparen") {
+        let items = []
+        for (state.pos < len(tokens) && tokens[state.pos].kind != "rparen") {
+            push(items, _read_from(tokens, state))
+        }
+        assert(state.pos < len(tokens), "Missing closing ')' in S-expression")
+        state.pos += 1
+        return items
+    }
+    if (tok.kind == "rparen") {
+        assert(false, "Unexpected ')'")
+    }
+    if (tok.kind == "quote") {
+        let quoted = _read_from(tokens, state)
+        return [Sym { name: "quote" }, quoted]
+    }
+    if (tok.kind == "string") {
+        return tok.value
+    }
+    if (tok.kind == "atom") {
+        return _parse_atom(tok.value)
+    }
+    assert(false, "Unknown token kind: {tok.kind}")
+}
+
+struct ParseState { pos }
+
+fn parse_all(src) {
+    let tokens = tokenize(src)
+    let state = ParseState { pos: 0 }
+    let exprs = []
+    for (state.pos < len(tokens)) {
+        push(exprs, _read_from(tokens, state))
+    }
+    return exprs
+}
+
+fn parse(src) {
+    let exprs = parse_all(src)
+    assert(len(exprs) == 1, "Expected exactly 1 S-expression, got {len(exprs)}")
+    return exprs[0]
+}

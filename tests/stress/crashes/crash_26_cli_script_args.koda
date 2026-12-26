@@ -1,0 +1,3 @@
+// BUG: CLI rejects extra positional script arguments (`koda script.koda foo`)
+import "sys"
+print("args:", sys.args())

@@ -1,0 +1,3 @@
+// BUG: Running with --trace invokes FormatValue on <script> Closure in stack slot 0 (type confusion UB)
+let x = 1 + 2
+print(x)

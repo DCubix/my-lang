@@ -1,0 +1,70 @@
+// Edge-Case Suite 08: FFI Edge Cases
+
+import "./_harness" as h
+import "ffi"
+import "buffer"
+import "os"
+
+let libc_path = os.platform == "macos" ? "libSystem.B.dylib" : (os.platform == "windows" ? "ucrtbase.dll" : "libc.so.6")
+let libc = ffi.open(libc_path)
+
+// 1. BUG-18: ffi.bind_variadic infers i32 instead of f64 for whole-number floats (`1.0`)
+let snprintf_fn = ffi.bind_variadic(ffi.lookup(libc, "snprintf"), "i32", ["ptr", "u64", "cstr"])
+let buf = buffer.alloc(64)
+snprintf_fn(buf, 64, "%.1f", 1.5)
+let gotFrac = buffer.read_cstr(buf, 0)
+h.check("variadic snprintf fractional float 1.5", gotFrac == "1.5", "got '{gotFrac}'")
+
+buffer.fill(buf, 0)
+snprintf_fn(buf, 64, "%.1f", 1.0)
+let gotWhole = buffer.read_cstr(buf, 0)
+h.check("BUG-18 variadic snprintf whole float 1.0", gotWhole == "1.0",
+    "got '{gotWhole}' (whole-number f64 passed as i32 register!)")
+
+// 2. Nested struct layout + fixed array type + offsets + sizeof
+const Inner = ffi.struct_layout(["i8", "f64"])
+const innerOff = ffi.offsets(Inner)
+const Outer = ffi.struct_layout([Inner, ffi.array_type("i32", 3)])
+const outerOff = ffi.offsets(Outer)
+h.check("nested struct alignment & offsets",
+    innerOff[0] == 0 && innerOff[1] == 8 && ffi.sizeof(Inner) == 16 &&
+    outerOff[0] == 0 && outerOff[1] == 16 && ffi.sizeof(Outer) >= 28,
+    "innerOff={innerOff}, outerOff={outerOff}, sizeof(Outer)={ffi.sizeof(Outer)}")
+
+// 3. Passing out-of-range / negative float to integer FFI params (AUDIT BUG #9)
+let abs_fn = ffi.bind(ffi.lookup(libc, "abs"), "i32", ["i32"])
+let badBig = catch abs_fn(1e30)
+h.check("BUG-9 ffi rejects out-of-range 1e30 for i32", !badBig.ok,
+    "passed 1e30 to static_cast<i32> -> UB (returned {badBig.value})")
+
+let strlen_fn = ffi.bind(ffi.lookup(libc, "strlen"), "u64", ["cstr"])
+h.check("ffi cstr call works", strlen_fn("koda") == 4)
+
+// 4. Null pointer handling
+let viewNil = catch ffi.view(nil, 4)
+h.check("ffi.view(nil, 4) errors cleanly", !viewNil.ok)
+let viewNilZero = catch ffi.view(nil, 0)
+h.check("ffi.view(nil, 0) safe", viewNilZero.ok && len(viewNilZero.value) == 0,
+    "errored: {viewNilZero.error}")
+h.check("ffi.cstr(nil) returns nil", ffi.cstr(nil) == nil)
+
+// 5. Misaligned slice passed as by-value struct
+const PairI32 = ffi.struct_layout(["i32", "i32"])
+let div_fn = ffi.bind(ffi.lookup(libc, "div"), PairI32, ["i32", "i32"])
+let q = div_fn(23, 5)
+let pOff = ffi.offsets(PairI32)
+h.check("ffi div_t by-value struct return",
+    buffer.read_i32(q, pOff[0]) == 4 && buffer.read_i32(q, pOff[1]) == 3)
+
+// 6. Close busy library vs clean close
+let busy = catch ffi.close(libc)
+h.check("ffi.close fails while bindings alive", !busy.ok)
+
+snprintf_fn = nil
+abs_fn = nil
+strlen_fn = nil
+div_fn = nil
+let clean = catch ffi.close(libc)
+h.check("ffi.close succeeds after dropping bindings", clean.ok, clean.error)
+
+h.report("08_ffi_edge_cases")

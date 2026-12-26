@@ -1,0 +1,4 @@
+// BUG: BindNative skips arity checks for fixed-arity native callbacks in CallValue
+import "math"
+let r = map([1, 2], math.pow)
+print("completed:", r)

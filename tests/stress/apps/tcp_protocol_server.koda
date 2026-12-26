@@ -1,0 +1,193 @@
+// App 3: Self-Contained Loopback TCP RESP Server + Mini HTTP/1.1 JSON Router
+
+import "socket"
+import "buffer"
+import "json"
+
+fn recv_exact(sock, n) {
+    let out = ""
+    for (len(out) < n) {
+        let chunk = socket.recv(sock, n - len(out))
+        if (len(chunk) == 0) {
+            break
+        }
+        out += buffer.to_string(chunk)
+    }
+    return out
+}
+
+fn recv_all_until_eof(sock, chunkSize = 7) {
+    let out = ""
+    for {
+        let chunk = socket.recv(sock, chunkSize)
+        if (len(chunk) == 0) {
+            break
+        }
+        out += buffer.to_string(chunk)
+    }
+    return out
+}
+
+// ---------- Part 1: Mini Redis-like RESP Command Server ----------
+struct Store { data }
+
+fn handle_resp_command(store, line) {
+    let parts = split(trim(line), " ")
+    if (len(parts) == 0 || parts[0] == "") {
+        return "-ERR empty command\r\n"
+    }
+    let cmd = upper(parts[0])
+    return match (cmd) {
+        "PING" => len(parts) > 1 ? "${parts[1]}\r\n" : "+PONG\r\n",
+        "SET" => len(parts) < 3 ? "-ERR usage SET key val\r\n" : (fn() {
+            store.data[parts[1]] = join(slice(parts, 2, len(parts)), " ")
+            return "+OK\r\n"
+        })(),
+        "GET" => len(parts) != 2 ? "-ERR usage GET key\r\n" : (
+            !has(store.data, parts[1]) ? "$-1\r\n" : "${len(store.data[parts[1]])}\r\n{store.data[parts[1]]}\r\n"
+        ),
+        "INCR" => len(parts) != 2 ? "-ERR usage INCR key\r\n" : (fn() {
+            let cur = has(store.data, parts[1]) ? int(store.data[parts[1]]) : 0
+            cur += 1
+            store.data[parts[1]] = str(cur)
+            return ":{cur}\r\n"
+        })(),
+        "DEL" => (len(parts) != 2 || !has(store.data, parts[1])) ? ":0\r\n" : (fn() {
+            remove(store.data, parts[1])
+            return ":1\r\n"
+        })(),
+        "KEYS" => {
+            let ks = keys(store.data)
+            sort(ks)
+            "*{len(ks)}:{join(ks, ",")}\r\n"
+        }
+        _ => "-ERR unknown command {cmd}\r\n",
+    }
+}
+
+let store = Store { data: {} }
+let srv = socket.listen("127.0.0.1", 0)
+let srvAddr = socket.local_addr(srv)
+assert(srvAddr["host"] == "127.0.0.1" && srvAddr["port"] > 0, "invalid local_addr")
+
+// Verify accept timeout fires and resets cleanly
+socket.set_timeout(srv, 0.03)
+let tRes = catch socket.accept(srv)
+assert(!tRes.ok && contains(lower(tRes.error), "timed out"), "expected timeout, got {tRes.error}")
+socket.set_timeout(srv, nil)
+
+// Pipeline 7 commands over tiny 7-byte recv chunks with half-close
+let client = socket.connect("127.0.0.1", srvAddr["port"])
+socket.set_nodelay(client, true)
+let conn = socket.accept(srv)
+let peer = socket.peer_addr(conn)
+assert(peer["port"] > 0, "invalid peer_addr")
+
+let pipeline = join([
+    "PING",
+    "SET lang Koda",
+    "GET lang",
+    "INCR hits",
+    "INCR hits",
+    "SET temp x",
+    "DEL temp",
+    "KEYS",
+], "\r\n") + "\r\n"
+
+socket.send_all(client, pipeline)
+socket.shutdown(client, "write")
+
+let rawReq = recv_all_until_eof(conn, 7)
+let lines = split(rawReq, "\r\n")
+let replyBuf = ""
+for (const line in lines) {
+    if (len(line) > 0) {
+        replyBuf += handle_resp_command(store, line)
+    }
+}
+socket.send_all(conn, buffer.from_string(replyBuf))
+socket.shutdown(conn, "write")
+
+let rawResp = recv_all_until_eof(client, 11)
+let expectedResp = "+PONG\r\n+OK\r\n$4\r\nKoda\r\n:1\r\n:2\r\n+OK\r\n:1\r\n*2:hits,lang\r\n"
+assert(rawResp == expectedResp, "RESP mismatch:\ngot: {rawResp}\nexp: {expectedResp}")
+socket.close(conn)
+socket.close(client)
+
+// ---------- Part 2: Mini HTTP/1.1 JSON Router ----------
+let items = []
+
+fn parse_http_request(raw) {
+    let sep = find(raw, "\r\n\r\n")
+    assert(sep != nil, "Missing HTTP header terminator")
+    let head = slice(raw, 0, sep)
+    let body = slice(raw, sep + 4, len(raw))
+    let headLines = split(head, "\r\n")
+    let reqLine = split(headLines[0], " ")
+    let headers = {}
+    for (const i in 1..len(headLines)) {
+        let colon = find(headLines[i], ":")
+        if (colon != nil) {
+            let k = lower(trim(slice(headLines[i], 0, colon)))
+            let v = trim(slice(headLines[i], colon + 1, len(headLines[i])))
+            headers[k] = v
+        }
+    }
+    return { "method": reqLine[0], "path": reqLine[1], "headers": headers, "body": body }
+}
+
+fn format_http_response(status, statusText, bodyObj) {
+    let body = json.stringify(bodyObj)
+    return "HTTP/1.1 {status} {statusText}\r\nContent-Type: application/json\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n{body}"
+}
+
+fn handle_http(req) {
+    if (req["method"] == "GET" && req["path"] == "/health") {
+        return format_http_response(200, "OK", { "status": "ok", "count": len(items) })
+    }
+    if (req["method"] == "POST" && req["path"] == "/items") {
+        let parsed = json.parse(req["body"])
+        push(items, parsed)
+        return format_http_response(201, "Created", { "created": true, "id": len(items) })
+    }
+    if (req["method"] == "GET" && req["path"] == "/items") {
+        return format_http_response(200, "OK", { "items": items })
+    }
+    return format_http_response(404, "Not Found", { "error": "not found" })
+}
+
+fn roundtrip_http(rawRequest) {
+    let c = socket.connect("127.0.0.1", srvAddr["port"])
+    let s = socket.accept(srv)
+    socket.send_all(c, rawRequest)
+    socket.shutdown(c, "write")
+    let reqText = recv_all_until_eof(s, 13)
+    let respText = handle_http(parse_http_request(reqText))
+    socket.send_all(s, respText)
+    socket.shutdown(s, "write")
+    let resp = recv_all_until_eof(c, 19)
+    socket.close(s)
+    socket.close(c)
+    let sep = find(resp, "\r\n\r\n")
+    let firstLine = split(slice(resp, 0, sep), "\r\n")[0]
+    let code = int(split(firstLine, " ")[1])
+    return { "status": code, "json": json.parse(slice(resp, sep + 4, len(resp))) }
+}
+
+let rHealth = roundtrip_http("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+assert(rHealth["status"] == 200 && rHealth["json"]["status"] == "ok", "health failed")
+
+let postBody = json.stringify({ "name": "widget", "price": 19.5 })
+let rPost = roundtrip_http("POST /items HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {len(postBody)}\r\n\r\n{postBody}")
+assert(rPost["status"] == 201 && rPost["json"]["id"] == 1, "POST /items failed")
+
+let rList = roundtrip_http("GET /items HTTP/1.1\r\nHost: localhost\r\n\r\n")
+assert(rList["status"] == 200 && len(rList["json"]["items"]) == 1 && rList["json"]["items"][0]["name"] == "widget", "GET /items failed")
+
+let r404 = roundtrip_http("GET /nope HTTP/1.1\r\nHost: localhost\r\n\r\n")
+assert(r404["status"] == 404 && r404["json"]["error"] == "not found", "404 failed")
+
+socket.close(srv)
+assert(!socket.is_open(srv), "server should be closed")
+
+print("[PASS] App 3: tcp_protocol_server (RESP pipelining + chunked reassembly + HTTP/1.1 JSON router)")

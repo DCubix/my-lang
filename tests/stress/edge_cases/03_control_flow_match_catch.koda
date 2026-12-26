@@ -1,0 +1,160 @@
+// Edge-Case Suite 03: Control Flow, `match`, Loops, `catch` & `unwrap`
+
+import "./_harness" as h
+import "buffer"
+
+// 1. Nested catch blocks & unwrap error-origin preservation
+fn inner_boom() {
+    assert(false, "root_cause_boom")
+}
+fn mid_guard() {
+    let r = catch inner_boom()
+    return unwrap(r)
+}
+let outerRes = catch mid_guard()
+h.check("nested catch + unwrap preserves message",
+    !outerRes.ok && contains(outerRes.error, "root_cause_boom"),
+    "got: {outerRes.error}")
+
+// 2. Catch across recursion
+fn rec_boom(n) {
+    if (n == 0) {
+        let x = 1 / 0
+        return x
+    }
+    return rec_boom(n - 1) + 1
+}
+let recRes = catch rec_boom(10)
+h.check("catch across recursion", !recRes.ok && contains(lower(recRes.error), "zero"),
+    "got: {recRes.error}")
+
+// 3. Catch catching VM call-stack overflow (kMaxFrames = 256)
+fn inf_rec(n) => inf_rec(n + 1) + 1
+let soRes = catch inf_rec(0)
+h.check("catch VM stack overflow", !soRes.ok && contains(lower(soRes.error), "stack"),
+    "got: {soRes.error}")
+
+// 4. Catch across higher-order builtins: map, where, reduce, any, all
+h.check("catch in map", !(catch map([1, 2, 3], fn(x) => x == 2 ? (1 / 0) : x)).ok)
+h.check("catch in where", !(catch where([1, 2, 3], fn(x) => x == 2 ? (1 / 0) : true)).ok)
+h.check("catch in reduce", !(catch reduce([1, 2, 3], 0, fn(a, x) => x == 2 ? (1 / 0) : a + x)).ok)
+h.check("catch in any", !(catch any([1, 2, 3], fn(x) => x == 2 ? (1 / 0) : false)).ok)
+h.check("catch in all", !(catch all([1, 2, 3], fn(x) => x == 2 ? (1 / 0) : true)).ok)
+
+// 5. match subject evaluated exactly once & patterns short-circuit
+let subjCalls = 0
+let patCalls = 0
+fn get_subj() { subjCalls += 1; return 2 }
+fn pat(v) { patCalls += 1; return v }
+let mVal = match (get_subj()) {
+    pat(1) => "one",
+    pat(2) => "two",
+    pat(3) => "three",
+    _ => "other"
+}
+h.check("match subject evaluated once", mVal == "two" && subjCalls == 1,
+    "subjCalls={subjCalls}")
+h.check("match patterns short-circuit", patCalls == 2,
+    "patCalls={patCalls}")
+
+// 6. Range loop edge cases
+let mutRange = []
+for (let i in 0..10) {
+    push(mutRange, i)
+    i += 2
+}
+h.check("mutable range var skips steps", join(mutRange, ",") == "0,3,6,9",
+    "got {join(mutRange, ",")}")
+
+let emptyCount = 0
+for (let i in 5..5) { emptyCount += 1 }
+for (let i in 5..0) { emptyCount += 1 }
+h.check("empty and reversed ranges run 0 times", emptyCount == 0)
+
+let negRange = []
+for (let i in -3..2) { push(negRange, i) }
+h.check("negative range", join(negRange, ",") == "-3,-2,-1,0,1")
+
+let floatRange = []
+for (let i in 0.5..3.0) { push(floatRange, i) }
+h.check("float range", join(floatRange, ",") == "0.5,1.5,2.5",
+    "got {join(floatRange, ",")}")
+
+// 7. Pair iteration over list, map, string, buffer
+let pList = []
+for (const i, v in ["a", "b", "c"]) {
+    if (i == 1) { continue }
+    push(pList, "{i}:{v}")
+}
+h.check("pair iter list with continue", join(pList, ",") == "0:a,2:c")
+
+let pMapSum = 0
+let pMapKeys = []
+for (const k, v in { "x": 10, "y": 20, "z": 30 }) {
+    push(pMapKeys, k)
+    pMapSum += v
+}
+sort(pMapKeys)
+h.check("pair iter map", join(pMapKeys, ",") == "x,y,z" && pMapSum == 60)
+
+let pStr = []
+for (const i, ch in "abc") {
+    push(pStr, "{i}={ch}")
+}
+h.check("pair iter string", join(pStr, ",") == "0=a,1=b,2=c")
+
+let pBuf = buffer.from_string("XYZ")
+let pBufOut = []
+for (const i, b in pBuf) {
+    push(pBufOut, "{i}:{b}")
+}
+h.check("pair iter buffer", join(pBufOut, ",") == "0:88,1:89,2:90")
+
+// 8. COMPILER-BUG-4: leaked expression temporaries on continue inside match block arm
+let leakOk = true
+for (let i in 0..5) {
+    let sentinel = 42
+    let dummy = 1 + 2 + match (i) {
+        2 => { continue }
+        _ => 0
+    }
+    if (sentinel != 42) {
+        leakOk = false
+    }
+}
+h.check("COMPILER-BUG-4 no stack leak from match continue in expr", leakOk,
+    "sentinel local shifted/corrupted after continue!")
+
+// 9. Stack balance after nested loops with locals + break + continue
+let total = 0
+for (let i in 0..5) {
+    let outerLocal = i * 10
+    for (let j in 0..5) {
+        let innerLocal = j
+        if (j == 2) { continue }
+        if (j == 4) { break }
+        total += outerLocal + innerLocal
+    }
+}
+// j takes 0, 1, 3 (sum 4) per i; sum(i=0..4) of 3*10*i + 4 = 300 + 20 = 320
+h.check("nested loops locals break/continue balance", total == 320, "got {total}")
+
+// 10. ok() / err() / unwrap() contract
+let okR = ok(123)
+h.check("ok() result fields", okR.ok == true && okR.value == 123 && okR.error == nil)
+let errR = err("bad stuff")
+h.check("err() result fields", errR.ok == false && errR.value == nil && errR.error == "bad stuff")
+h.check_err("unwrap() on err()", fn() => unwrap(errR), "bad stuff")
+h.check_err("unwrap() on non-Result", fn() => unwrap(42), "result")
+
+// 11. Catch inside a loop does not leak CatchFrame on normal exit
+for (const i in 0..20) {
+    let r = catch (i == 10 ? (1 / 0) : i)
+    if (i == 10) {
+        h.check("catch in loop iteration 10 fails", !r.ok)
+    }
+}
+let afterLoop = catch (1 / 0)
+h.check("catch after loop works cleanly", !afterLoop.ok)
+
+h.report("03_control_flow_match_catch")

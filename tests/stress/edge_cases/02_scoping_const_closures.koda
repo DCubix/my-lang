@@ -1,0 +1,156 @@
+// Edge-Case Suite 02: Scoping, `const` Enforcement & Closures
+
+import "./_harness" as h
+
+// 1. Forward-reference mutating global `const` (AUDIT BUG #9)
+fn mutate_future_const() {
+    FUTURE_CONST = 999
+}
+const FUTURE_CONST = 1
+mutate_future_const()
+h.check("BUG-9 forward ref cannot mutate global const", FUTURE_CONST == 1,
+    "FUTURE_CONST was mutated to {FUTURE_CONST}")
+
+// 2. `const` bypass inside `match` block arm (COMPILER AUDIT BUG #3)
+let bypassResult = 0
+{
+    let x = match (0) {
+        0 => {
+            let z = 0
+            const y = 1
+            y = 2
+            y
+        }
+    }
+    bypassResult = x
+}
+h.check("COMPILER-BUG-3 const y inside match arm cannot be mutated", bypassResult == 1,
+    "const y was mutated to {bypassResult} without compile error!")
+
+// 3. 6-level deeply nested closures reading & mutating outer upvalues
+fn make_deep() {
+    let a = 1
+    return fn() {
+        let b = 10
+        return fn() {
+            let c = 100
+            return fn() {
+                let d = 1000
+                return fn() {
+                    let e = 10000
+                    return fn(delta) {
+                        a += delta
+                        b += delta
+                        c += delta
+                        d += delta
+                        e += delta
+                        return a + b + c + d + e
+                    }
+                }
+            }
+        }
+    }
+}
+let deepFn = make_deep()()()()()
+h.check("6-level closure call 1", deepFn(1) == 11116)
+h.check("6-level closure call 2", deepFn(2) == 11126)
+
+// 4. Shared open and closed upvalues across sibling closures
+fn make_pair() {
+    let shared = 10
+    let inc = fn(n = 1) { shared += n; return shared }
+    let dec = fn(n = 1) { shared -= n; return shared }
+    let get = fn() => shared
+    // Test while open:
+    inc(5)
+    dec(2)
+    h.check("sibling closures share open upvalue", get() == 13)
+    return { "inc": inc, "dec": dec, "get": get }
+}
+let pair = make_pair()
+pair["inc"](7)
+pair["dec"](4)
+h.check("sibling closures share closed upvalue", pair["get"]() == 16)
+
+// 5. Loop-captured closures
+let fns = []
+for (let i in 0..5) {
+    push(fns, fn() => i)
+}
+// Note: Koda shares a single loop slot for `i` across iterations (closure closes at loop exit when i == 5)
+let captured = map(fns, fn(f) => f())
+h.check("loop closure capture behavior (shared slot -> all 5)", join(captured, ",") == "5,5,5,5,5",
+    "got {join(captured, ",")}")
+
+// 6. Closures closed via break, continue, and early return
+let closedByBreak = nil
+for (let i in 0..5) {
+    let v = i * 10
+    if (i == 3) {
+        closedByBreak = fn() => v
+        break
+    }
+}
+h.check("closure closed on break", closedByBreak() == 30)
+
+let closedByCont = []
+for (let i in 0..4) {
+    let v = i + 100
+    push(closedByCont, fn() => v)
+    continue
+}
+h.check("closures closed on continue", join(map(closedByCont, fn(f) => f()), ",") == "100,101,102,103")
+
+fn early_return_closure(x) {
+    let a = x * 2
+    let f = fn() {
+        a += 1
+        return a
+    }
+    if (x > 0) {
+        return f
+    }
+    return fn() => 0
+}
+let erf = early_return_closure(5)
+h.check("closure closed on early return", erf() == 11 && erf() == 12)
+
+// 7. Shadowing across 4 nested scopes + compound assignments
+let sv = 1
+{
+    let sv = 2
+    {
+        let sv = 3
+        {
+            let sv = 4
+            sv += 10
+            h.check("shadow depth 4", sv == 14)
+        }
+        h.check("shadow depth 3 preserved", sv == 3)
+    }
+    h.check("shadow depth 2 preserved", sv == 2)
+}
+h.check("shadow depth 1 preserved", sv == 1)
+
+// 8. Local recursive function capturing itself (works functionally; notes RC cycle leak)
+fn outer_fact(n) {
+    fn fact(k) {
+        if (k <= 1) { return 1 }
+        return k * fact(k - 1)
+    }
+    return fact(n)
+}
+h.check("local recursive function", outer_fact(7) == 5040)
+
+// 9. Mutual recursion via forward local reassignment
+fn mutual_test() {
+    let is_even = nil
+    let is_odd = nil
+    is_even = fn(n) => n == 0 ? true : is_odd(n - 1)
+    is_odd = fn(n) => n == 0 ? false : is_even(n - 1)
+    return [is_even(10), is_odd(10), is_even(7), is_odd(7)]
+}
+let mr = mutual_test()
+h.check("mutual recursion via closures", mr[0] && !mr[1] && !mr[2] && mr[3])
+
+h.report("02_scoping_const_closures")

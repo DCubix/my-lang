@@ -1,0 +1,5 @@
+// BUG: `const a` without initializer skips CurrentStackDepth++ -> EndScope underflows -> spurious internal compiler error
+{
+    { const a }
+    let b = 1
+}

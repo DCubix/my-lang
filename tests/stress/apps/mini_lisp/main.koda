@@ -1,0 +1,102 @@
+// App 1: Multi-module Mini-Lisp Interpreter Stress Test
+
+import "./tokenizer" as tok
+import "./eval" as ev
+
+let env = ev.default_env()
+
+// 1. Recursive factorial and fibonacci
+let prog1 = "
+  (define (fact n)
+    (if (<= n 1) 1 (* n (fact (- n 1)))))
+
+  (define (fib n)
+    (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+
+  (list (fact 10) (fib 12))
+"
+let r1 = ev.run_program(prog1, env)
+assert(r1[0] == 3628800, "fact(10) expected 3628800, got {r1[0]}")
+assert(r1[1] == 144, "fib(12) expected 144, got {r1[1]}")
+
+// 2. Lexical closures & mutable state via set!
+let prog2 = "
+  (define (make-adder x)
+    (lambda (y) (+ x y)))
+  (define add10 (make-adder 10))
+  (define add25 (make-adder 25))
+
+  (define (make-counter start)
+    (let ((n start))
+      (lambda (step)
+        (begin
+          (set! n (+ n step))
+          n))))
+  (define c (make-counter 5))
+  (list (add10 7) (add25 7) (c 3) (c 10) (c -2))
+"
+let r2 = ev.run_program(prog2, env)
+assert(r2[0] == 17 && r2[1] == 32, "make-adder failed")
+assert(r2[2] == 8 && r2[3] == 18 && r2[4] == 16, "make-counter failed")
+
+// 3. Higher-order map & filter implemented in Lisp itself
+let prog3 = "
+  (define (map f xs)
+    (if (null? xs)
+        '()
+        (cons (f (car xs)) (map f (cdr xs)))))
+
+  (define (filter pred xs)
+    (if (null? xs)
+        '()
+        (if (pred (car xs))
+            (cons (car xs) (filter pred (cdr xs)))
+            (filter pred (cdr xs)))))
+
+  (define (sum xs)
+    (if (null? xs) 0 (+ (car xs) (sum (cdr xs)))))
+
+  (let ((nums '(1 2 3 4 5 6 7 8 9 10)))
+    (let ((evens (filter (lambda (x) (= (- x (* 2 0)) x))
+                         (filter (lambda (x) (or (= x 2) (= x 4) (= x 6) (= x 8) (= x 10))) nums))))
+      (sum (map (lambda (x) (* x x)) evens))))
+"
+let r3 = ev.run_program(prog3, env)
+assert(r3 == 220, "sum of squares of 2..10 evens expected 220, got {r3}")
+
+// 4. Quote, strings with escapes, comments
+let prog4 = "
+  ; Line comment
+  (define greeting \"hello\\nworld\\\"!\")
+  (list greeting (len (quote (a b c d))))
+"
+let r4 = ev.run_program(prog4, env)
+assert(r4[0] == "hello\nworld\"!", "escaped string failed")
+assert(r4[1] == 4, "quoted list length failed")
+
+// 5. Error recovery using catch / Result / unwrap
+let e_div = catch ev.run_program("(/ 10 0)", env)
+assert(!e_div.ok && contains(e_div.error, "division by zero"), "expected div0 error, got {e_div.error}")
+
+let e_sym = catch ev.run_program("(+ 1 missing-var)", env)
+assert(!e_sym.ok && contains(e_sym.error, "missing-var"), "expected undefined sym error")
+
+let e_arity = catch ev.run_program("(add10 1 2 3)", env)
+assert(!e_arity.ok && contains(e_arity.error, "Arity mismatch"), "expected arity error")
+
+let e_syntax = catch tok.parse("(+ 1 2")
+assert(!e_syntax.ok && contains(e_syntax.error, ")"), "expected paren syntax error")
+
+fn safe_eval(src) {
+    let res = catch ev.run_program(src, env)
+    if (!res.ok) {
+        return err("eval failed: {res.error}")
+    }
+    return ok(res.value)
+}
+
+assert(unwrap(safe_eval("(+ 20 22)")) == 42, "safe_eval unwrap failed")
+let bad = safe_eval("(car '())")
+assert(!bad.ok && contains(bad.error, "eval failed"), "safe_eval err failed")
+
+print("[PASS] App 1: mini_lisp interpreter (closures, recursion, HOF, modules, catch)")

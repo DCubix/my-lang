@@ -1,0 +1,4 @@
+// BUG: Multiline string interpolation outside ()/[] fails because newlines aren't suppressed
+print("{
+    1 + 2
+}")

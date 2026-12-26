@@ -1,0 +1,6 @@
+let _runs = 0
+fn inc() {
+    _runs += 1
+    return _runs
+}
+fn get_runs() => _runs

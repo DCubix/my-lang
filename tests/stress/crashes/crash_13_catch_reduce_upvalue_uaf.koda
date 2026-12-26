@@ -1,0 +1,9 @@
+// BUG: catch + nested CallValue (reduce -> map) resizes m_stack while open upvalue still points into destroyed slots
+let leaked = nil
+fn boom(x) {
+    let a = "hello_upvalue"
+    leaked = fn() => a
+    return 1 / 0
+}
+let r = catch reduce([boom], [1], map)
+print("r.ok:", r.ok, "leaked():", leaked())

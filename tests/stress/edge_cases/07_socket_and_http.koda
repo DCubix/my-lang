@@ -1,0 +1,88 @@
+// Edge-Case Suite 07: Socket & HTTP Edge Cases
+
+import "./_harness" as h
+import "socket"
+import "http"
+import "buffer"
+
+// 1. Socket boundaries & ergonomics
+let srv = socket.listen("127.0.0.1", 0)
+let port = socket.local_addr(srv)["port"]
+
+// Backlog == INT_MAX (2147483647) — AUDIT BUG (`>=` instead of `>`)
+let maxBacklog = catch socket.listen("127.0.0.1", 0, 2147483647)
+h.check("socket.listen backlog == INT_MAX", maxBacklog.ok,
+    "rejected INT_MAX: {maxBacklog.error}")
+if (maxBacklog.ok) {
+    socket.close(maxBacklog.value)
+}
+
+// Half-close + timeout + recv boundary
+socket.set_timeout(srv, 0.03)
+let tOut = catch socket.accept(srv)
+h.check("socket accept timeout", !tOut.ok && contains(lower(tOut.error), "timed out"))
+socket.set_timeout(srv, nil)
+
+let cli = socket.connect("127.0.0.1", port)
+let acc = socket.accept(srv)
+socket.send_all(cli, "hi")
+socket.shutdown(cli, "write")
+h.check("socket recv data", buffer.to_string(socket.recv(acc, 16)) == "hi")
+h.check("socket recv EOF", len(socket.recv(acc, 16)) == 0)
+
+let badRecvMode = catch socket.shutdown(acc, "diagonal")
+h.check("socket.shutdown rejects invalid mode", !badRecvMode.ok)
+
+let recv64M = catch socket.recv(acc, 67108864)
+h.check("socket.recv accepts exact 64MB boundary", recv64M.ok,
+    "rejected exact 64MB (`>=` instead of `>`): {recv64M.error}")
+
+socket.close(acc)
+socket.close(cli)
+socket.close(srv)
+
+// Closed socket ops error cleanly
+h.check_err("closed socket send errors", fn() => socket.send(srv, "x"))
+h.check_err("closed socket accept errors", fn() => socket.accept(srv))
+
+// 2. HTTP URI & query encoding
+h.check("http.encode_uri preserves path & encodes space", contains(http.encode_uri("http://ex.com/a b"), "a%20b"))
+h.check("http.decode_uri roundtrip", http.decode_uri("a%20b%2Fc") == "a b/c")
+let q = http.encode_query({ "a": "hello world", "b": "1&2" })
+h.check("http.encode_query escapes values", contains(q, "hello%20world") || contains(q, "hello+world"))
+
+// 3. HTTP protocol & option validation
+let fileProto = catch http.get("file:///etc/passwd")
+h.check("http.get blocks file:// protocol", !fileProto.ok)
+
+let crlfHeader = catch http.request("http://127.0.0.1:1/", {
+    "headers": { "X-Bad": "val\r\nInjected: evil" },
+    "timeout": 0.05,
+})
+h.check("http.request blocks CRLF injection in header value", !crlfHeader.ok)
+
+let colonKey = catch http.request("http://127.0.0.1:1/", {
+    "headers": { "A: B": "C" },
+    "timeout": 0.05,
+})
+h.check("BUG-21 http.request rejects colon in header key", !colonKey.ok,
+    "did not reject colon in header key: {colonKey.error}")
+
+let nilBody = catch http.request("http://127.0.0.1:1/", {
+    "body": nil,
+    "timeout": 0.05,
+})
+// Should fail due to connection refused (port 1), NOT "Invalid body type"!
+h.check("BUG-21 http.request accepts body: nil like timeout: nil",
+    !nilBody.ok && !contains(lower(nilBody.error), "invalid body type"),
+    "errored with: {nilBody.error}")
+
+let methodOverride = catch http.post("http://127.0.0.1:1/", {
+    "method": "GET",
+    "timeout": 0.05,
+})
+h.check("BUG-21 http.post rejects conflicting method option",
+    !methodOverride.ok && contains(lower(methodOverride.error), "method"),
+    "silently overrode method; error was: {methodOverride.error}")
+
+h.report("07_socket_and_http")

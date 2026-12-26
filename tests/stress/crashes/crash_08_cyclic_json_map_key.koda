@@ -1,0 +1,7 @@
+// BUG: json.stringify checks cycles on Map values, but calls FormatValue(key) on Map keys with no cycle check -> SIGSEGV
+import "json"
+let a = []
+push(a, a)
+let m = {}
+m[a] = 1
+print(json.stringify(m))

@@ -1,0 +1,3 @@
+// BUG: FormatValue falls through ObjectType::Closure into Function::GetName() (type confusion UB / OOB heap read)
+fn f() {}
+print(f)

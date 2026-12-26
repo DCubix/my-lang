@@ -1,0 +1,34 @@
+// Edge-Case Suite 06: Modules & Imports
+
+import "./_harness" as h
+
+// 1. Circular import detection
+let cycRes = catch (fn() { import "./mods/cycle_a" })()
+h.check("circular import detected cleanly", !cycRes.ok && contains(lower(cycRes.error), "circ"),
+    "got: {cycRes.error}")
+
+// 2. Diamond import executes base module exactly once
+import "./mods/diamond_left" as dl
+import "./mods/diamond_right" as dr
+h.check("diamond import caches base module", dl.seen == 1 && dr.seen == 2 && dl.count() == 2 && dr.count() == 2,
+    "left.seen={dl.seen}, right.seen={dr.seen}, left.count={dl.count()}, right.count={dr.count()}")
+
+// 3. Private `_` symbols & read-only module namespace
+import "./mods/private_mod" as pm
+h.check("module public symbol readable", pm.pub == 42)
+h.check("module public function accesses _private", pm.get_secret() == "shh")
+h.check_err("module _private symbol inaccessible", fn() => pm._secret)
+h.check_err("module property assignment forbidden", fn() { pm.pub = 99 })
+
+// 4. Dotted module name (`foo.v2.koda`) — AUDIT BUG #15
+let dotRes = catch (fn() { import "./mods/foo.v2" })()
+h.check("BUG-15 import './mods/foo.v2' resolves foo.v2.koda", dotRes.ok,
+    "failed: {dotRes.error}")
+
+// 5. Directory ending in `.koda` — see isolated repro crashes/crash_27_import_directory_abort.koda (aborts with std::__ios_failure!)
+
+// 6. Syntax error in imported module inside catch (note: stderr still prints compile diagnostics despite catch!)
+let badRes = catch (fn() { import "./mods/bad_syntax" })()
+h.check("catch import bad_syntax returns !ok", !badRes.ok)
+
+h.report("06_modules_and_imports")

@@ -1,0 +1,48 @@
+// Shared assertion harness for Koda adversarial edge-case suites.
+// Reports [PASS] / [BUG] lines without aborting so every check runs.
+
+struct Stats { passed, failed, bugs }
+
+let _stats = Stats { passed: 0, failed: 0, bugs: [] }
+
+fn reset() {
+    _stats.passed = 0
+    _stats.failed = 0
+    _stats.bugs = []
+}
+
+fn check(name, cond, detail = "") {
+    if (cond) {
+        _stats.passed += 1
+        return true
+    }
+    _stats.failed += 1
+    let suffix = len(detail) > 0 ? " -> {detail}" : ""
+    print("[BUG]  {name}{suffix}")
+    push(_stats.bugs, name)
+    return false
+}
+
+fn check_err(name, fnToRun, expectedSubstr = "") {
+    let res = catch fnToRun()
+    if (!res.ok) {
+        if (len(expectedSubstr) == 0 || contains(lower(res.error), lower(expectedSubstr))) {
+            _stats.passed += 1
+            return true
+        }
+        _stats.failed += 1
+        print("[BUG]  {name} -> errored with wrong msg: '{res.error}' (expected '{expectedSubstr}')")
+        push(_stats.bugs, name)
+        return false
+    }
+    _stats.failed += 1
+    print("[BUG]  {name} -> expected error but succeeded with: {res.value}")
+    push(_stats.bugs, name)
+    return false
+}
+
+fn report(suiteName) {
+    let total = _stats.passed + _stats.failed
+    print("[SUITE] {suiteName}: {_stats.passed}/{total} passed, {_stats.failed} bugs/failures")
+    return _stats.failed
+}

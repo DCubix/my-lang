@@ -1,0 +1,3 @@
+// BUG: assert(false, "") returns std::unexpected("") which Op::Call treats as "already reported" -> bypasses catch & drops error!
+let r = catch assert(false, "")
+print("survived:", r)

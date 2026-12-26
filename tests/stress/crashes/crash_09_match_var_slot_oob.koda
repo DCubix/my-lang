@@ -1,0 +1,10 @@
+// BUG: Compiler::Variable indexes CurrentLocals()[local.slot] instead of vector index -> OOB read
+let f = fn(x, y, z) => z
+let res = f(1, 2, match (0) {
+    0 => {
+        let a = 1
+        a = 2
+        a
+    }
+})
+print("completed:", res)

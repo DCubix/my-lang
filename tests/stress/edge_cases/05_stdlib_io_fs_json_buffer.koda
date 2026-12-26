@@ -1,0 +1,149 @@
+// Edge-Case Suite 05: Stdlib (`buffer`, `json`, `io`, `fs`, `path`, `math`, `random`, `os`)
+
+import "./_harness" as h
+import "buffer"
+import "json"
+import "io"
+import "fs"
+import "path"
+import "math"
+import "random"
+import "os"
+
+// ---------- 1. Buffer edge cases (AUDIT BUG #8) ----------
+let b = buffer.alloc(16)
+let wInf64 = catch buffer.write_f64(b, 0, math.inf)
+h.check("BUG-8 buffer.write_f64 accepts +inf", wInf64.ok,
+    "erroneously rejected: {wInf64.error}")
+let wNegInf32 = catch buffer.write_f32(b, 0, -math.inf)
+h.check("BUG-8 buffer.write_f32 accepts -inf", wNegInf32.ok,
+    "erroneously rejected: {wNegInf32.error}")
+
+let wNanU32 = catch buffer.write_u32(b, 0, math.nan)
+h.check("BUG-8 buffer.write_u32 rejects NaN", !wNanU32.ok,
+    "NaN bypassed range check -> UB!")
+
+let wI64Overflow = catch buffer.write_i64(b, 0, 9223372036854775808)
+h.check("BUG-8 buffer.write_i64 rejects 2^63", !wI64Overflow.ok,
+    "2^63 bypassed range check -> UB!")
+
+let wU64Overflow = catch buffer.write_u64(b, 0, 18446744073709551616)
+h.check("BUG-8 buffer.write_u64 rejects 2^64", !wU64Overflow.ok,
+    "2^64 bypassed range check -> UB!")
+
+let wFracU8 = catch buffer.write_u8(b, 0, 3.9)
+let idxFracU8 = catch (fn() { b[0] = 3.9 })()
+h.check("BUG-8 buffer.write_u8(3.9) matches b[0]=3.9 strictness", wFracU8.ok == idxFracU8.ok,
+    "write_u8 ok={wFracU8.ok}, subscript ok={idxFracU8.ok}")
+
+// Buffer slice aliasing & overlapping copy
+let src = buffer.from_string("ABCDEFGH")
+let sl = buffer.slice(src, 2, 4)
+buffer.write_u8(sl, 0, 90) // 'Z'
+h.check("buffer.slice shares backing storage", buffer.to_string(src) == "ABZDEFGH")
+
+let ov = buffer.from_string("01234567")
+buffer.copy(ov, 2, ov, 0, 6)
+h.check("buffer.copy forward overlap (memmove semantics)", buffer.to_string(ov) == "01012345",
+    "got '{buffer.to_string(ov)}'")
+
+// write_cstr / read_cstr
+let cb = buffer.alloc(8)
+buffer.write_cstr(cb, 0, "abc\0xyz")
+h.check("buffer.read_cstr stops at embedded null", buffer.read_cstr(cb, 0) == "abc")
+
+// Typed round-trips
+buffer.write_i16(b, 0, -12345)
+h.check("buffer i16 roundtrip", buffer.read_i16(b, 0) == -12345)
+buffer.write_i32(b, 4, -2000000000)
+h.check("buffer i32 roundtrip", buffer.read_i32(b, 4) == -2000000000)
+buffer.write_u16(b, 8, 65535)
+h.check("buffer u16 roundtrip", buffer.read_u16(b, 8) == 65535)
+
+// ---------- 2. JSON edge cases ----------
+let underflow = catch json.parse("1e-400")
+h.check("BUG json.parse('1e-400') underflows to 0.0", underflow.ok && underflow.value == 0.0,
+    "failed: {underflow.error}")
+
+let deepJson = ""
+for (const i in 0..100) { deepJson += "[" }
+deepJson += "1"
+for (const i in 0..100) { deepJson += "]" }
+let deepParsed = catch json.parse(deepJson)
+h.check("json.parse 100-deep nested array", deepParsed.ok)
+
+let collideStr = json.stringify({ 1: "num", "1": "str" })
+h.check("json.stringify colliding key types note", len(collideStr) > 0)
+
+let bufJson = json.stringify(buffer.alloc(2))
+h.check("json.stringify Buffer currently becomes null", bufJson == "null", "got {bufJson}")
+
+let nilOpt = catch json.stringify([1, 2], nil)
+h.check("json.stringify accepts explicit nil for optional pretty", nilOpt.ok,
+    "failed: {nilOpt.error}")
+
+let cyc = []
+push(cyc, cyc)
+h.check_err("json.stringify rejects cyclic list value", fn() => json.stringify(cyc), "cycl")
+
+struct Pt { x, y }
+let ptJson = json.parse(json.stringify(Pt { x: 1, y: 2 }))
+h.check("json.stringify serializes StructInstance", ptJson["x"] == 1 && ptJson["y"] == 2)
+
+// ---------- 3. IO edge cases (AUDIT BUG #19) ----------
+const tmpIo = "/tmp/koda_stress_io_test.txt"
+fs.write_file(tmpIo, "hello world")
+
+let rf = io.open(tmpIo, "r")
+let writeOnR = catch io.write_string(rf, "nope")
+h.check("BUG-19 io.write_string on read-only file errors", !writeOnR.ok,
+    "silently returned success!")
+io.close(rf)
+
+let wf = io.open(tmpIo, "w")
+let readOnW = catch io.read_string(wf)
+h.check("BUG-19 io.read_string on write-only file errors", !readOnW.ok,
+    "silently returned '{readOnW.value}'!")
+io.close(wf)
+
+let rf2 = io.open(tmpIo, "rb")
+let partial = catch io.read_bytes(rf2, 999)
+h.check("io.read_bytes short read errors", !partial.ok)
+io.close(rf2)
+
+let badModeUtf = catch io.open(tmpIo, "é")
+h.check("io.open rejects UTF-8 invalid mode", !badModeUtf.ok)
+
+fs.remove(tmpIo)
+
+// ---------- 4. FS & Path edge cases (AUDIT BUG #20) ----------
+if (os.platform == "linux" && fs.exists("/proc/version")) {
+    let pv = fs.read_file("/proc/version")
+    h.check("BUG-20 fs.read_file('/proc/version') is non-empty", len(pv) > 0,
+        "returned empty string because stat.st_size == 0 on procfs!")
+}
+
+h.check("path.join / ext / stem / basename / dirname",
+    path.ext("/a/b/file.tar.gz") == ".gz" &&
+    path.stem("/a/b/file.tar.gz") == "file.tar" &&
+    path.basename("/a/b/file.tar.gz") == "file.tar.gz" &&
+    path.dirname("/a/b/file.tar.gz") == "/a/b")
+
+// ---------- 5. Random / Math / OS edge cases (AUDIT BUG #10) ----------
+let rNan = catch random.uniform(math.nan, 1.0)
+h.check("BUG-10 random.uniform rejects NaN", !rNan.ok,
+    "accepted NaN -> UB (got {rNan.value})")
+let rInf = catch random.uniform(-math.inf, math.inf)
+h.check("BUG-10 random.uniform rejects (-inf, inf)", !rInf.ok,
+    "accepted (-inf, inf) -> UB (got {rInf.value})")
+let rHuge = catch random.uniform(-1e308, 1e308)
+h.check("BUG-10 random.uniform rejects overflowing span", !rHuge.ok,
+    "accepted (-1e308, 1e308) -> UB (got {rHuge.value})")
+
+h.check_err("math.lerp rejects t > 1", fn() => math.lerp(0, 10, 1.5))
+h.check_err("math.lerp rejects NaN t", fn() => math.lerp(0, 10, math.nan))
+h.check_err("os.sleep rejects 0", fn() => os.sleep(0))
+h.check_err("os.sleep rejects negative", fn() => os.sleep(-1))
+h.check("os.time returns positive epoch", os.time() > 1500000000)
+
+h.report("05_stdlib_io_fs_json_buffer")

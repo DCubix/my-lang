@@ -1,0 +1,2 @@
+import "./cycle_b" as b
+const val = b.val + 1

@@ -1,0 +1,3 @@
+// BUG: VM builtins are not registered as const in Compiler::m_globals -> scripts can overwrite `print`
+print = 42
+print("hi")

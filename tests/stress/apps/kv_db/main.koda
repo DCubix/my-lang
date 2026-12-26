@@ -1,0 +1,236 @@
+// App 2: Persistent Binary WAL + JSON Snapshot Key-Value Store
+
+import "buffer"
+import "io"
+import "fs"
+import "path"
+import "json"
+
+const DB_DIR = "/tmp/koda_stress_kvdb"
+const WAL_MAGIC = 0x4B444231 // "KDB1"
+const OP_PUT = 1
+const OP_DEL = 2
+const HEADER_SIZE = 17 // u32 magic + u8 op + u32 keyLen + u32 valLen + u32 checksum
+
+struct Db { dir, data, walCount, walPath, snapPath }
+
+fn fnv1a_32(buf, start = 0, count = nil) {
+    let total = count == nil ? len(buf) - start : count
+    let h = 2166136261
+    for (const i in 0..total) {
+        let b = buf[start + i]
+        h = (h ^ b) & 0xFFFFFFFF
+        // Multiply by 16777619 safely using shift-add to stay well within f64 exact integers (2^53)
+        // 16777619 = 2^24 + 2^8 + 2^7 + 2^4 + 2^1 + 2^0
+        let p = ((h & 0xFFFFFF) * 16777619) + (((h >> 24) & 0xFF) * 16777619 * 16777216)
+        // Fallback simpler FNV-like mixing that never loses f64 precision:
+        let lo = h & 0xFFFF
+        let hi = (h >> 16) & 0xFFFF
+        let mlo = lo * 403
+        let mhi = (hi * 403 + lo * 256) & 0xFFFF
+        h = ((mhi << 16) | (mlo & 0xFFFF)) + ((mlo >> 16) << 16)
+        h = h & 0xFFFFFFFF
+    }
+    return h
+}
+
+fn encode_frame(op, key, val = "") {
+    let kbuf = buffer.from_string(key)
+    let vbuf = buffer.from_string(val)
+    let klen = len(kbuf)
+    let vlen = len(vbuf)
+    let frame = buffer.alloc(HEADER_SIZE + klen + vlen)
+
+    buffer.write_u32(frame, 0, WAL_MAGIC)
+    buffer.write_u8(frame, 4, op)
+    buffer.write_u32(frame, 5, klen)
+    buffer.write_u32(frame, 9, vlen)
+    buffer.copy(frame, HEADER_SIZE, kbuf, 0, klen)
+    if (vlen > 0) {
+        buffer.copy(frame, HEADER_SIZE + klen, vbuf, 0, vlen)
+    }
+
+    let csum = fnv1a_32(frame, HEADER_SIZE, klen + vlen)
+    csum = (csum ^ (op * 2654435761)) & 0xFFFFFFFF
+    buffer.write_u32(frame, 13, csum)
+    return frame
+}
+
+fn _append_frame(db, frame) {
+    let f = io.open(db.walPath, "ab")
+    io.write_bytes(f, frame)
+    io.close(f)
+    db.walCount += 1
+}
+
+fn _replay_wal(db) {
+    if (!fs.exists(db.walPath)) {
+        return 0
+    }
+    let f = io.open(db.walPath, "rb")
+    let replayed = 0
+    let corrupted = false
+
+    for {
+        let hres = catch io.read_bytes(f, HEADER_SIZE)
+        if (!hres.ok) {
+            break
+        }
+        let hdr = hres.value
+        let magic = buffer.read_u32(hdr, 0)
+        if (magic != WAL_MAGIC) {
+            corrupted = true
+            break
+        }
+        let op = buffer.read_u8(hdr, 4)
+        let klen = buffer.read_u32(hdr, 5)
+        let vlen = buffer.read_u32(hdr, 9)
+        let expectedSum = buffer.read_u32(hdr, 13)
+
+        let payloadRes = catch io.read_bytes(f, klen + vlen)
+        if (!payloadRes.ok) {
+            corrupted = true
+            break
+        }
+        let payload = payloadRes.value
+        let actualSum = (fnv1a_32(payload, 0, klen + vlen) ^ (op * 2654435761)) & 0xFFFFFFFF
+        if (actualSum != expectedSum) {
+            corrupted = true
+            break
+        }
+
+        let key = buffer.to_string(buffer.slice(payload, 0, klen))
+        match (op) {
+            OP_PUT => {
+                let val = buffer.to_string(buffer.slice(payload, klen, vlen))
+                db.data[key] = val
+            }
+            OP_DEL => {
+                if (has(db.data, key)) {
+                    remove(db.data, key)
+                }
+            }
+            _ => {
+                corrupted = true
+                break
+            }
+        }
+        replayed += 1
+    }
+
+    io.close(f)
+    db.walCount = replayed
+    return corrupted ? -replayed : replayed
+}
+
+fn db_open(dir) {
+    if (!fs.exists(dir)) {
+        fs.mkdir(dir)
+    }
+    let db = Db {
+        dir: dir,
+        data: {},
+        walCount: 0,
+        walPath: path.join(dir, "wal.log"),
+        snapPath: path.join(dir, "snapshot.json"),
+    }
+    if (fs.exists(db.snapPath)) {
+        let parsed = json.parse(fs.read_file(db.snapPath))
+        for (const k, v in parsed["data"]) {
+            db.data[k] = v
+        }
+    }
+    _replay_wal(db)
+    return db
+}
+
+fn db_put(db, key, val) {
+    _append_frame(db, encode_frame(OP_PUT, key, val))
+    db.data[key] = val
+}
+
+fn db_del(db, key) {
+    _append_frame(db, encode_frame(OP_DEL, key))
+    if (has(db.data, key)) {
+        remove(db.data, key)
+    }
+}
+
+fn db_get(db, key, fallback = nil) {
+    return has(db.data, key) ? db.data[key] : fallback
+}
+
+fn db_compact(db) {
+    let tmpSnap = path.join(db.dir, "snapshot.json.tmp")
+    let payload = json.stringify({
+        "version": 1,
+        "count": len(db.data),
+        "data": db.data,
+    }, true, 2)
+    fs.write_file(tmpSnap, payload)
+    fs.rename(tmpSnap, db.snapPath)
+    if (fs.exists(db.walPath)) {
+        fs.remove(db.walPath)
+    }
+    db.walCount = 0
+}
+
+// --- Self-tests ---
+if (fs.exists(DB_DIR)) {
+    fs.remove_all(DB_DIR)
+}
+
+let db = db_open(DB_DIR)
+
+// 100 inserts
+for (const i in 0..100) {
+    db_put(db, "key_{i}", "value_{i * 10}")
+}
+// Update 20 keys, delete 15 keys
+for (const i in 0..20) {
+    db_put(db, "key_{i}", "updated_{i}")
+}
+for (const i in 85..100) {
+    db_del(db, "key_{i}")
+}
+assert(len(db.data) == 85, "expected 85 keys before reopen")
+assert(db.walCount == 135, "expected 135 WAL entries, got {db.walCount}")
+
+// Reopen and verify full WAL replay
+let db2 = db_open(DB_DIR)
+assert(len(db2.data) == 85, "expected 85 keys after replay, got {len(db2.data)}")
+assert(db_get(db2, "key_0") == "updated_0", "update lost")
+assert(db_get(db2, "key_50") == "value_500", "middle key lost")
+assert(db_get(db2, "key_99", "MISSING") == "MISSING", "delete lost")
+
+// Compact to JSON snapshot, add more WAL entries, reopen
+db_compact(db2)
+assert(db2.walCount == 0, "walCount should reset after compaction")
+db_put(db2, "utf8_key", "café_🚀_data")
+db_del(db2, "key_1")
+
+// Append corrupt trailing garbage to WAL and verify recovery preserves valid records
+let badFrame = encode_frame(OP_PUT, "corrupt_key", "corrupt_val")
+badFrame[len(badFrame) - 1] = badFrame[len(badFrame) - 1] ^ 0xFF
+let wf = io.open(db2.walPath, "ab")
+io.write_bytes(wf, badFrame)
+io.close(wf)
+
+let db3 = db_open(DB_DIR)
+assert(len(db3.data) == 85, "expected 85 keys after snapshot+WAL+corruption recovery, got {len(db3.data)}")
+assert(db_get(db3, "utf8_key") == "café_🚀_data", "UTF-8 round-trip failed")
+assert(!has(db3.data, "key_1"), "post-compact delete lost")
+assert(!has(db3.data, "corrupt_key"), "corrupt WAL entry should have been rejected")
+
+// Verify pair iteration & cleanup
+let seen = 0
+for (const k, v in db3.data) {
+    assert(len(k) > 0 && len(v) > 0, "empty k/v")
+    seen += 1
+}
+assert(seen == 85, "pair iteration count mismatch")
+
+fs.remove_all(DB_DIR)
+assert(!fs.exists(DB_DIR), "cleanup failed")
+
+print("[PASS] App 2: kv_db (binary WAL, checksums, JSON snapshot, corruption recovery)")

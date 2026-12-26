@@ -1,0 +1,120 @@
+// Edge-Case Suite 04: IEEE-754 Numbers, Bitwise Ops, UTF-8 Strings & Collections
+
+import "./_harness" as h
+import "math"
+
+// 1. IEEE-754 NaN / Inf / -0.0
+h.check("NaN != NaN", math.nan != math.nan)
+h.check("!(NaN == NaN)", !(math.nan == math.nan))
+h.check("NaN is truthy", bool(math.nan) == true)
+h.check("-0.0 == 0.0", -0.0 == 0.0)
+h.check("math.is_nan / is_inf / is_finite",
+    math.is_nan(math.nan) && math.is_inf(math.inf) && math.is_inf(-math.inf) && math.is_finite(42.5))
+
+// Map keys with NaN and -0.0
+let numMap = {}
+numMap[math.nan] = "nan_val"
+h.check("Map NaN key lookup matches", numMap[math.nan] == "nan_val")
+numMap[-0.0] = "neg_zero"
+h.check("Map -0.0 == +0.0 key", numMap[0.0] == "neg_zero" && len(numMap) == 2)
+
+// unique() with NaN (AUDIT BUG: fails to deduplicate NaN)
+let uNan = [math.nan, math.nan, 1]
+unique(uNan)
+h.check("BUG unique() deduplicates NaN", len(uNan) == 2,
+    "got length {len(uNan)} (NaN not deduplicated)")
+
+// sort() with mixed types + NaN + -0.0 (nil < bool < number (NaN last) < string)
+let mixed = [3, nil, true, "b", math.nan, false, -0.0, "a", 1]
+sort(mixed)
+h.check("sort mixed types keeps NaN after numbers, before strings",
+    mixed[0] == nil && mixed[1] == false && mixed[2] == true &&
+    mixed[3] == 0 && mixed[4] == 1 && mixed[5] == 3 &&
+    math.is_nan(mixed[6]) && mixed[7] == "a" && mixed[8] == "b")
+
+// 2. Large finite doubles in slice() (AUDIT UB BUG #7: 1e30 -> INT64_MIN -> [])
+let sHuge = slice([1, 2, 3], 0, 1e30)
+h.check("BUG-7 slice([1,2,3], 0, 1e30) returns [1,2,3]", len(sHuge) == 3,
+    "got len={len(sHuge)} (UB cast of 1e30 to i64 wrapped to INT64_MIN!)")
+
+// 3. Bitwise ops on normal & extreme doubles
+h.check("bitwise normal ops", (0b1100 & 0b1010) == 8 && (0b1100 | 0b0011) == 15 && (0b1100 ^ 0b1010) == 6)
+h.check("bitwise shift & not", (1 << 5) == 32 && (32 >> 2) == 8 && (~0) == -1)
+let bwNan = catch (math.nan | 0)
+h.check("BUG-6 bitwise on NaN errors cleanly", !bwNan.ok,
+    "succeeded with UB result: {bwNan.value}")
+let bwBig = catch (1 << 1e30)
+h.check("BUG-6 shift by 1e30 errors cleanly", !bwBig.ok,
+    "succeeded with UB result: {bwBig.value}")
+let bwNotBig = catch (~1e30)
+h.check("BUG-6 bitwise ~1e30 errors cleanly", !bwNotBig.ok,
+    "succeeded with UB result: {bwNotBig.value}")
+
+// 4. num() / int() edge cases (AUDIT BUG #19)
+h.check("BUG-19 num('+5') == 5", num("+5") == 5, "got {num("+5")}")
+h.check("BUG-19 num('-0x10') == -16", num("-0x10") == -16, "got {num("-0x10")}")
+h.check("BUG-19 num('-0b10') == -2", num("-0b10") == -2, "got {num("-0b10")}")
+h.check("num('inf') behavior", num("inf") == nil, "accepted 'inf' -> {num("inf")}")
+h.check("num('nan') behavior", num("nan") == nil, "accepted 'nan' -> {num("nan")}")
+h.check("num hex/oct/bin", num("0x10") == 16 && num("0o10") == 8 && num("0b10") == 2)
+h.check("int truncates", int(3.9) == 3 && int(-3.9) == -3)
+h.check("num invalid returns nil", num("abc") == nil && num("") == nil && num("   ") == nil)
+
+// 5. UTF-8 strings
+let utf = "café🚀"
+h.check("utf8 byte len vs chars len", len(utf) == 9 && len(chars(utf)) == 5 && len(bytes(utf)) == 9,
+    "len={len(utf)}, chars={len(chars(utf))}, bytes={len(bytes(utf))}")
+h.check("utf8 chars elements", join(chars(utf), "|") == "c|a|f|é|🚀")
+// Invalid UTF-8 sequences accepted as single chars (AUDIT BUG)
+let badUtf = "\xC0\x80"
+h.check("BUG StrChars rejects overlong UTF-8 0xC0 0x80", len(chars(badUtf)) != 1,
+    "accepted invalid overlong sequence as 1 char!")
+let badSurr = "\xED\xA0\x80"
+h.check("BUG StrChars rejects UTF-16 surrogate 0xED 0xA0 0x80", len(chars(badSurr)) != 1,
+    "accepted invalid surrogate as 1 char!")
+
+// 6. Compound assignment single-evaluation guarantee
+let idxCalls = 0
+fn get_idx() { idxCalls += 1; return 1 }
+let arr = [10, 20, 30]
+arr[get_idx()] += 5
+h.check("compound subscript evaluates index once", arr[1] == 25 && idxCalls == 1,
+    "idxCalls={idxCalls}, arr[1]={arr[1]}")
+
+struct Box { val }
+let boxCalls = 0
+let box = Box { val: 10 }
+fn get_box() { boxCalls += 1; return box }
+get_box().val *= 3
+h.check("compound property evaluates target once", box.val == 30 && boxCalls == 1,
+    "boxCalls={boxCalls}, box.val={box.val}")
+
+// 7. String/List/Map builtin edge cases
+h.check_err("split empty delim errors", fn() => split("abc", ""), "empty")
+h.check_err("replace empty from errors", fn() => replace("abc", "", "x"), "empty")
+h.check_err("pop empty list errors", fn() => pop([]), "empty")
+h.check_err("remove missing map key errors", fn() => remove({}, "nope"))
+h.check_err("string subscript assign errors", fn() { let s = "abc"; s[0] = "z" })
+
+let ins = [1, 3]
+insert(ins, -1, 2)
+h.check("insert negative index", join(ins, ",") == "1,2,3", "got {join(ins, ",")}")
+remove(ins, -2)
+h.check("remove negative index", join(ins, ",") == "1,3", "got {join(ins, ",")}")
+
+let z = zip([1, 2], ["a", "b", "c"])
+h.check("zip pads shorter list with nil", len(z) == 3 && z[2][0] == nil && z[2][1] == "c")
+
+let mp = as_map([["a", 1], ["b", 2]])
+h.check("as_map / as_list", mp["a"] == 1 && mp["b"] == 2 && len(as_list(mp)) == 2)
+h.check("reduce empty list returns init", reduce([], 99, fn(a, x) => a + x) == 99)
+h.check("any empty is false / all empty is true", any([], fn(x) => true) == false && all([], fn(x) => false) == true)
+
+// 8. List/Map equality is pointer identity; String equality is value
+h.check("list equality identity", [1, 2] != [1, 2])
+let sameList = [1, 2]
+h.check("same list ref equal", sameList == sameList)
+h.check("map equality identity", { "a": 1 } != { "a": 1 })
+h.check("string equality value", ("hel" + "lo") == "hello")
+
+h.report("04_numbers_strings_collections")

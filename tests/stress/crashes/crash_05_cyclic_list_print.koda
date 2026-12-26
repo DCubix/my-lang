@@ -1,0 +1,4 @@
+// BUG: FormatValue has no cycle detection on List -> stack overflow SIGSEGV
+let a = []
+push(a, a)
+print(a)

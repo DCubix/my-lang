@@ -1,0 +1,21 @@
+// BUG: Runtime error inside FFI callback inside `catch` leaves dead callback CallFrame/stack on VM
+import "ffi"
+import "buffer"
+import "os"
+
+let libc_path = os.platform == "macos" ? "libSystem.B.dylib" : (os.platform == "windows" ? "ucrtbase.dll" : "libc.so.6")
+let libc = ffi.open(libc_path)
+let qsort_fn = ffi.bind(ffi.lookup(libc, "qsort"), "void", ["ptr", "u64", "u64", "ptr"])
+let nums = buffer.alloc(16)
+buffer.write_i32(nums, 0, 3)
+buffer.write_i32(nums, 4, 1)
+buffer.write_i32(nums, 8, 2)
+buffer.write_i32(nums, 12, 4)
+
+let cmp = ffi.callback("i32", ["ptr", "ptr"], fn(a, b) {
+    assert(false, "boom_in_callback")
+    return 0
+})
+
+let r = catch qsort_fn(nums, 4, 4, cmp)
+print("after catch ok:", r.ok, "err:", r.error)

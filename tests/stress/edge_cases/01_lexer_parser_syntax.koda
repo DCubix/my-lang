@@ -1,0 +1,116 @@
+// Edge-Case Suite 01: Lexer, Parser & Syntax
+
+import "./_harness" as h
+
+// 1. Nested string interpolation & nested delimiters
+let innerMap = { "k": 42 }
+h.check("nested interp simple", "{ "{1 + 2}" }" == "3")
+h.check("nested interp 3 deep", "a{ "b{ "c{1 + 2}" }d" }e" == "abc3de")
+h.check("interp with map literal", "val={ { "a": 7 }["a"] }" == "val=7")
+h.check("interp with inner map var", "m={innerMap["k"]}" == "m=42")
+struct Pair { x, y }
+h.check("interp with struct literal", "p={Pair { x: 3, y: 4 }.y}" == "p=4")
+h.check("interp with match expr", "r={match (2) { 1 => "one", 2 => "two", _ => "other" }}" == "r=two")
+h.check("escaped braces in interp string", "\{not interp\} {1 + 1}" == "\{not interp\} 2")
+
+// 2. Escape sequences
+h.check("escape hex", "\x41\x42\x43" == "ABC")
+h.check("escape unicode BMP", "\u00E9" == "é")
+h.check("escape unicode astral", "\U0001F680" == "🚀")
+h.check("escape null byte len", len("\0") == 1 && bytes("\0")[0] == 0)
+h.check("single-quoted escapes", 'a\tb\nc' == "a\tb\nc")
+h.check("single-quoted interp", 'sum={10 + 5}' == "sum=15")
+
+// 3. Number literal formats
+h.check("hex literal", 0xFF == 255 && 0xff == 255)
+h.check("octal literal", 0o755 == 493 && 0O10 == 8)
+h.check("binary literal", 0b101010 == 42 && 0B1111 == 15)
+h.check("leading dot float", .5 + .25 == 0.75)
+h.check("scientific notation", 1e3 == 1000 && 2.5e-2 == 0.025)
+h.check("leading zero is decimal", 0123 == 123)
+
+// 4. Null-coalescing (??) vs Python-style truthiness
+h.check("coalesce nil", (nil ?? 99) == 99)
+h.check("coalesce false stays false", (false ?? 99) == false)
+h.check("coalesce 0 stays 0", (0 ?? 99) == 0)
+h.check("coalesce empty string stays empty", ("" ?? "x") == "")
+h.check("coalesce empty list stays list", len([] ?? [1]) == 0)
+h.check("coalesce empty map stays map", len({} ?? { "a": 1 }) == 0)
+h.check("coalesce chained", (nil ?? nil ?? "hit") == "hit")
+
+// 5. Ternary right-associativity & nesting
+let t1 = true ? 1 : false ? 2 : 3
+let t2 = false ? 1 : false ? 2 : 3
+let t3 = false ? 1 : true ? 2 : 3
+h.check("ternary chain", t1 == 1 && t2 == 3 && t3 == 2)
+h.check("ternary nested in then", (true ? (false ? "a" : "b") : "c") == "b")
+
+// 6. Catch precedence edge cases (AUDIT BUG #14)
+let ca = false
+let cb = true
+// Expected if catch bound tightly (unary-level): (1 + (catch ca)) or !((catch ca)) etc.
+// Actually in Koda CatchExpr parses at Precedence::Or!
+let r_prec_add = catch (1 + 2)
+h.check("catch parens basic", r_prec_add.ok && r_prec_add.value == 3)
+// Test `catch a || b` — parses as `catch (a || b)`
+let r_or = catch (false || true)
+h.check("catch or explicit", r_or.ok && r_or.value == true)
+// Probe: `1 + catch 10 || 20` — if catch leaks Precedence::Or, `catch 10 || 20` returns Result{ok:true, value:true} and `1 + Result` errors!
+let r_leak_add = catch (fn() { return 1 + catch 10 || 20 })()
+h.check("BUG-14 catch precedence leak in `1 + catch 10 || 20`", r_leak_add.ok,
+    "leaked Precedence::Or caused: {r_leak_add.error}")
+// Probe: `!catch 0 || true` -> if catch binds `0 || true` (Result{ok:true, value:true}), !Result is false; if tight (!Result) || true -> true!
+let r_leak_not = !catch 0 || true
+h.check("BUG-14 catch precedence leak in `!catch 0 || true`", r_leak_not == true,
+    "got {r_leak_not} instead of true (parsed as !(catch (0 || true)))")
+
+// 7. Arrow functions, lambdas, IIFEs, default params
+fn arrow_add(a, b = 10) => a + b
+h.check("arrow fn with default param", arrow_add(5) == 15 && arrow_add(5, 3) == 8)
+let iife = fn(x, y = x * 2) => x + y
+h.check("default param references earlier param", iife(4) == 12 && iife(4, 1) == 5)
+let iifeRes = (fn(a, b,) => a * b)(6, 7,)
+h.check("IIFE with trailing commas", iifeRes == 42)
+fn make_def(base) {
+    return fn(x = base) => x + 1
+}
+h.check("default param captures closure upvalue", make_def(99)() == 100 && make_def(99)(4) == 5)
+
+// 8. Match edge cases
+h.check("empty match returns nil", match (42) {} == nil)
+h.check("unmatched match returns nil", match (42) { 1 => "a", 2 => "b" } == nil)
+h.check("match trailing comma", match (2) { 1 => 10, 2 => 20, } == 20)
+let mb = match (1) {
+    1 => {
+        let tmp = 5
+        tmp * tmp
+    }
+    _ => 0
+}
+h.check("match block arm implicit yield", mb == 25)
+let mbEmpty = match (1) {
+    1 => {}
+}
+h.check("match empty block arm yields nil", mbEmpty == nil)
+let mbStmt = match (1) {
+    1 => {
+        let unused = 5
+    }
+}
+h.check("match block arm ending in let yields nil", mbStmt == nil)
+
+// 9. Struct literal edge cases & trailing commas
+struct S { a, b, c, }
+let s1 = S { a: 1, c: 3, }
+h.check("struct literal omitted field defaults to nil", s1.a == 1 && s1.b == nil && s1.c == 3)
+let s2 = S()
+h.check("struct positional 0-args defaults to nil", s2.a == nil && s2.b == nil && s2.c == nil)
+fn get_S() => S
+let s3 = get_S() { b: 42 }
+h.check("struct literal on call expression", s3.a == nil && s3.b == 42)
+
+// 10. Deeply nested expressions (parens + lists)
+let deep = (((((((((((((((((((1 + 2)))))))))))))))))))
+h.check("deeply nested parens", deep == 3)
+
+h.report("01_lexer_parser_syntax")

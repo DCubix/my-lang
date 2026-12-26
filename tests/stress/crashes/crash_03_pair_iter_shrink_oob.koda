@@ -1,0 +1,6 @@
+// BUG: Op::IterGetPair caches list length in endSlot and indexes vector without bounds check when body pops elements
+let a = [1, 2, 3, 4, 5, 6, 7, 8]
+for (let i, x in a) {
+    pop(a)
+}
+print("completed")

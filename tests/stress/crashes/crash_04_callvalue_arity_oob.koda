@@ -1,0 +1,3 @@
+// BUG: VM::CallValue skips arity checks for native callbacks (OOB stack read / assert fail)
+let r = map([1, 2], slice)
+print("completed:", r)

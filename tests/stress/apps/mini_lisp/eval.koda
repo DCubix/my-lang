@@ -1,0 +1,273 @@
+// Mini-Lisp Evaluator with Lexical Closures & Tail-Free Recursion
+
+import "./tokenizer" as tok
+
+struct Env { vars, parent }
+struct LispFn { params, body, env }
+
+fn make_env(parent = nil) {
+    return Env { vars: {}, parent: parent }
+}
+
+fn _find_env(env, name) {
+    let cur = env
+    for (cur != nil) {
+        if (has(cur.vars, name)) {
+            return cur
+        }
+        cur = cur.parent
+    }
+    return nil
+}
+
+fn env_get(env, name) {
+    let owner = _find_env(env, name)
+    assert(owner != nil, "Undefined Lisp symbol: {name}")
+    return owner.vars[name]
+}
+
+fn env_set(env, name, value) {
+    let owner = _find_env(env, name)
+    assert(owner != nil, "Cannot set! undefined Lisp symbol: {name}")
+    owner.vars[name] = value
+    return value
+}
+
+fn env_define(env, name, value) {
+    env.vars[name] = value
+    return value
+}
+
+fn _is_sym(expr, target = nil) {
+    if (type(expr) != "Sym") {
+        return false
+    }
+    if (target == nil) {
+        return true
+    }
+    return expr.name == target
+}
+
+fn _expect_sym(expr, ctx) {
+    assert(type(expr) == "Sym", "Expected symbol in {ctx}, got {type(expr)}")
+    return expr.name
+}
+
+fn _eval_list(items, env) {
+    let out = []
+    for (const item in items) {
+        push(out, eval_expr(item, env))
+    }
+    return out
+}
+
+fn _apply(callee, args) {
+    let t = type(callee)
+    if (t == "native" || t == "function") {
+        return callee(args)
+    }
+    assert(t == "LispFn", "Attempted to call non-function of type {t}")
+    let expected = len(callee.params)
+    assert(len(args) == expected, "Arity mismatch: expected {expected} args, got {len(args)}")
+    let child = make_env(callee.env)
+    for (let i, param in callee.params) {
+        env_define(child, param, args[i])
+    }
+    return eval_expr(callee.body, child)
+}
+
+fn _eval_begin(exprs, env) {
+    let result = nil
+    for (const e in exprs) {
+        result = eval_expr(e, env)
+    }
+    return result
+}
+
+fn eval_expr(expr, env) {
+    let t = type(expr)
+    if (t == "Sym") {
+        return env_get(env, expr.name)
+    }
+    if (t != "list") {
+        return expr
+    }
+    if (len(expr) == 0) {
+        return []
+    }
+
+    let head = expr[0]
+    if (_is_sym(head)) {
+        let op = head.name
+
+        if (op == "quote") {
+            assert(len(expr) == 2, "quote expects 1 argument")
+            return expr[1]
+        }
+        if (op == "if") {
+            assert(len(expr) == 3 || len(expr) == 4, "if expects 2 or 3 arguments")
+            let cond = eval_expr(expr[1], env)
+            if (cond) {
+                return eval_expr(expr[2], env)
+            }
+            if (len(expr) == 4) {
+                return eval_expr(expr[3], env)
+            }
+            return nil
+        }
+        if (op == "define") {
+            assert(len(expr) == 3, "define expects 2 arguments")
+            if (type(expr[1]) == "list") {
+                let sig = expr[1]
+                assert(len(sig) >= 1, "Empty function signature in define")
+                let fname = _expect_sym(sig[0], "define")
+                let params = []
+                for (const i in 1..len(sig)) {
+                    push(params, _expect_sym(sig[i], "define params"))
+                }
+                let fnObj = LispFn { params: params, body: expr[2], env: env }
+                return env_define(env, fname, fnObj)
+            }
+            let name = _expect_sym(expr[1], "define")
+            let val = eval_expr(expr[2], env)
+            return env_define(env, name, val)
+        }
+        if (op == "set!") {
+            assert(len(expr) == 3, "set! expects 2 arguments")
+            let name = _expect_sym(expr[1], "set!")
+            let val = eval_expr(expr[2], env)
+            return env_set(env, name, val)
+        }
+        if (op == "lambda" || op == "fn") {
+            assert(len(expr) == 3, "lambda expects params and body")
+            assert(type(expr[1]) == "list", "lambda params must be a list")
+            let params = []
+            for (const p in expr[1]) {
+                push(params, _expect_sym(p, "lambda params"))
+            }
+            return LispFn { params: params, body: expr[2], env: env }
+        }
+        if (op == "let") {
+            assert(len(expr) == 3, "let expects bindings and body")
+            assert(type(expr[1]) == "list", "let bindings must be a list")
+            let child = make_env(env)
+            for (const binding in expr[1]) {
+                assert(type(binding) == "list" && len(binding) == 2, "Invalid let binding")
+                let bname = _expect_sym(binding[0], "let binding")
+                env_define(child, bname, eval_expr(binding[1], env))
+            }
+            return eval_expr(expr[2], child)
+        }
+        if (op == "begin") {
+            return _eval_begin(slice(expr, 1, len(expr)), env)
+        }
+        if (op == "and") {
+            let res = true
+            for (const i in 1..len(expr)) {
+                res = eval_expr(expr[i], env)
+                if (!res) {
+                    return res
+                }
+            }
+            return res
+        }
+        if (op == "or") {
+            for (const i in 1..len(expr)) {
+                let res = eval_expr(expr[i], env)
+                if (res) {
+                    return res
+                }
+            }
+            return false
+        }
+    }
+
+    let callee = eval_expr(head, env)
+    let args = _eval_list(slice(expr, 1, len(expr)), env)
+    return _apply(callee, args)
+}
+
+fn default_env() {
+    let env = make_env(nil)
+
+    env_define(env, "+", fn(args) {
+        let sum = 0
+        for (const x in args) { sum += x }
+        return sum
+    })
+    env_define(env, "-", fn(args) {
+        assert(len(args) >= 1, "- expects at least 1 arg")
+        if (len(args) == 1) { return -args[0] }
+        let acc = args[0]
+        for (const i in 1..len(args)) { acc -= args[i] }
+        return acc
+    })
+    env_define(env, "*", fn(args) {
+        let prod = 1
+        for (const x in args) { prod *= x }
+        return prod
+    })
+    env_define(env, "/", fn(args) {
+        assert(len(args) == 2, "/ expects 2 args")
+        assert(args[1] != 0, "Lisp division by zero")
+        return args[0] / args[1]
+    })
+    env_define(env, "=", fn(args) {
+        assert(len(args) == 2, "= expects 2 args")
+        return args[0] == args[1]
+    })
+    env_define(env, "<", fn(args) {
+        assert(len(args) == 2, "< expects 2 args")
+        return args[0] < args[1]
+    })
+    env_define(env, "<=", fn(args) {
+        assert(len(args) == 2, "<= expects 2 args")
+        return args[0] <= args[1]
+    })
+    env_define(env, ">", fn(args) {
+        assert(len(args) == 2, "> expects 2 args")
+        return args[0] > args[1]
+    })
+    env_define(env, ">=", fn(args) {
+        assert(len(args) == 2, ">= expects 2 args")
+        return args[0] >= args[1]
+    })
+    env_define(env, "not", fn(args) {
+        assert(len(args) == 1, "not expects 1 arg")
+        return !args[0]
+    })
+    env_define(env, "list", fn(args) => args)
+    env_define(env, "car", fn(args) {
+        assert(len(args) == 1 && type(args[0]) == "list" && len(args[0]) > 0, "car expects non-empty list")
+        return args[0][0]
+    })
+    env_define(env, "cdr", fn(args) {
+        assert(len(args) == 1 && type(args[0]) == "list" && len(args[0]) > 0, "cdr expects non-empty list")
+        return slice(args[0], 1, len(args[0]))
+    })
+    env_define(env, "cons", fn(args) {
+        assert(len(args) == 2 && type(args[1]) == "list", "cons expects value and list")
+        let out = [args[0]]
+        for (const x in args[1]) { push(out, x) }
+        return out
+    })
+    env_define(env, "null?", fn(args) {
+        assert(len(args) == 1, "null? expects 1 arg")
+        return args[0] == nil || (type(args[0]) == "list" && len(args[0]) == 0)
+    })
+    env_define(env, "len", fn(args) {
+        assert(len(args) == 1, "len expects 1 arg")
+        return len(args[0])
+    })
+
+    return env
+}
+
+fn run_program(src, env) {
+    let exprs = tok.parse_all(src)
+    let result = nil
+    for (const e in exprs) {
+        result = eval_expr(e, env)
+    }
+    return result
+}

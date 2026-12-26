@@ -1,0 +1,3 @@
+import "./diamond_base" as base
+const seen = base.inc()
+fn count() => base.get_runs()

@@ -1,0 +1,4 @@
+// BUG: Disassembler computes forward target (+jump) instead of backward target (-jump) for Op::Loop
+for (let i in 0..3) {
+    let x = i
+}

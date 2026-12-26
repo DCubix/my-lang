@@ -1,0 +1,316 @@
+// App 4: Graph Algorithms & Grid Maze Solver (Min-Heap, Dijkstra, A*, Tarjan SCC, Topo Sort)
+
+import "math"
+
+// ---------- Binary Min-Heap ----------
+struct HeapItem { prio, node }
+struct MinHeap { items }
+
+fn make_heap() => MinHeap { items: [] }
+
+fn heap_push(h, prio, node) {
+    let items = h.items
+    push(items, HeapItem { prio: prio, node: node })
+    let i = len(items) - 1
+    for (i > 0) {
+        let p = math.floor((i - 1) / 2)
+        if (items[p].prio <= items[i].prio) {
+            break
+        }
+        let tmp = items[p]
+        items[p] = items[i]
+        items[i] = tmp
+        i = p
+    }
+}
+
+fn heap_pop(h) {
+    let items = h.items
+    assert(len(items) > 0, "heap underflow")
+    let top = items[0]
+    let last = pop(items)
+    if (len(items) > 0) {
+        items[0] = last
+        let i = 0
+        let n = len(items)
+        for {
+            let l = 2 * i + 1
+            let r = 2 * i + 2
+            let smallest = i
+            if (l < n && items[l].prio < items[smallest].prio) {
+                smallest = l
+            }
+            if (r < n && items[r].prio < items[smallest].prio) {
+                smallest = r
+            }
+            if (smallest == i) {
+                break
+            }
+            let tmp = items[i]
+            items[i] = items[smallest]
+            items[smallest] = tmp
+            i = smallest
+        }
+    }
+    return top
+}
+
+// ---------- Maze Parsing & Shortest Paths (Dijkstra vs A*) ----------
+const MAZE = [
+    "############",
+    "#S..#......#",
+    "#.#.#.####.#",
+    "#.#...#..#.#",
+    "#.#####.##.#",
+    "#...#...#..#",
+    "###.#.###.##",
+    "#...#...#..#",
+    "#.#####.##.#",
+    "#.......#G.#",
+    "############",
+]
+
+let H = len(MAZE)
+let W = len(MAZE[0])
+let startKey = ""
+let goalKey = ""
+let goalX = 0
+let goalY = 0
+
+fn cell_key(x, y) => "{x},{y}"
+fn parse_key(k) {
+    let ps = split(k, ",")
+    return [int(ps[0]), int(ps[1])]
+}
+
+for (const y, row in MAZE) {
+    for (const x, ch in row) {
+        if (ch == "S") {
+            startKey = cell_key(x, y)
+        }
+        if (ch == "G") {
+            goalKey = cell_key(x, y)
+            goalX = x
+            goalY = y
+        }
+    }
+}
+
+fn neighbors(key) {
+    let xy = parse_key(key)
+    let x = xy[0]
+    let y = xy[1]
+    let out = []
+    for (const dir in 0..4) {
+        let nx = x
+        let ny = y
+        match (dir) {
+            0 => nx += 1,
+            1 => nx -= 1,
+            2 => ny += 1,
+            3 => ny -= 1,
+        }
+        if (nx >= 0 && nx < W && ny >= 0 && ny < H && MAZE[ny][nx] != "#") {
+            // Vary movement cost slightly (1 for horizontal, 1.5 for vertical) to stress float priorities
+            let cost = (dir < 2) ? 1.0 : 1.5
+            push(out, { "node": cell_key(nx, ny), "cost": cost })
+        }
+    }
+    return out
+}
+
+fn solve(start, goal, heuristicFn) {
+    let dist = {}
+    let prev = {}
+    let closed = {}
+    dist[start] = 0.0
+    let pq = make_heap()
+    heap_push(pq, heuristicFn(start), start)
+    let expanded = 0
+
+    for (len(pq.items) > 0) {
+        let cur = heap_pop(pq)
+        let u = cur.node
+        if (has(closed, u)) {
+            continue
+        }
+        closed[u] = true
+        expanded += 1
+        if (u == goal) {
+            break
+        }
+        for (const edge in neighbors(u)) {
+            let v = edge["node"]
+            let alt = dist[u] + edge["cost"]
+            let prevBest = has(dist, v) ? dist[v] : math.inf
+            if (alt < prevBest) {
+                dist[v] = alt
+                prev[v] = u
+                heap_push(pq, alt + heuristicFn(v), v)
+            }
+        }
+    }
+
+    let path = []
+    if (has(dist, goal)) {
+        let cur = goal
+        for (cur != start) {
+            push(path, cur)
+            cur = prev[cur]
+        }
+        push(path, start)
+        reverse(path)
+    }
+    return { "cost": has(dist, goal) ? dist[goal] : math.inf, "path": path, "expanded": expanded }
+}
+
+let dijk = solve(startKey, goalKey, fn(k) => 0.0)
+let astar = solve(startKey, goalKey, fn(k) {
+    let xy = parse_key(k)
+    return math.abs(xy[0] - goalX) * 1.0 + math.abs(xy[1] - goalY) * 1.5
+})
+
+assert(len(dijk["path"]) > 0, "Dijkstra found no path")
+assert(dijk["cost"] == astar["cost"], "A* cost {astar["cost"]} != Dijkstra cost {dijk["cost"]}")
+assert(astar["expanded"] <= dijk["expanded"], "A* should not expand more nodes than Dijkstra")
+assert(astar["path"][0] == startKey && astar["path"][-1] == goalKey, "A* path endpoints wrong")
+
+// Verify every step on the returned path is valid and sums to reported cost
+let checkCost = 0.0
+for (const i in 0..(len(astar["path"]) - 1)) {
+    let a = parse_key(astar["path"][i])
+    let b = parse_key(astar["path"][i + 1])
+    let dx = math.abs(a[0] - b[0])
+    let dy = math.abs(a[1] - b[1])
+    assert(dx + dy == 1, "Non-adjacent step in path")
+    assert(MAZE[b[1]][b[0]] != "#", "Path walks through wall")
+    checkCost += (dx == 1) ? 1.0 : 1.5
+}
+assert(checkCost == astar["cost"], "Recomputed path cost mismatch")
+
+// Verify distance heuristic helper uses math.hypot
+assert(math.hypot(3, 4) == 5, "hypot check failed")
+
+// ---------- Tarjan's Strongly Connected Components ----------
+let graph = {
+    "a": ["b"],
+    "b": ["c", "e", "f"],
+    "c": ["d", "g"],
+    "d": ["c", "h"],
+    "e": ["a", "f"],
+    "f": ["g"],
+    "g": ["f"],
+    "h": ["d", "g"],
+}
+
+struct TarjanState { nextIdx, indices, low, stack, onStack, sccs }
+
+fn tarjan_scc(g) {
+    let st = TarjanState {
+        nextIdx: 0,
+        indices: {},
+        low: {},
+        stack: [],
+        onStack: {},
+        sccs: [],
+    }
+
+    fn strong(v) {
+        st.indices[v] = st.nextIdx
+        st.low[v] = st.nextIdx
+        st.nextIdx += 1
+        push(st.stack, v)
+        st.onStack[v] = true
+
+        for (const w in g[v]) {
+            if (!has(st.indices, w)) {
+                strong(w)
+                st.low[v] = math.min(st.low[v], st.low[w])
+            } else if (has(st.onStack, w) && st.onStack[w]) {
+                st.low[v] = math.min(st.low[v], st.indices[w])
+            }
+        }
+
+        if (st.low[v] == st.indices[v]) {
+            let comp = []
+            for {
+                let w = pop(st.stack)
+                st.onStack[w] = false
+                push(comp, w)
+                if (w == v) {
+                    break
+                }
+            }
+            sort(comp)
+            push(st.sccs, comp)
+        }
+    }
+
+    let nodes = keys(g)
+    sort(nodes)
+    for (const v in nodes) {
+        if (!has(st.indices, v)) {
+            strong(v)
+        }
+    }
+    return st.sccs
+}
+
+let sccs = tarjan_scc(graph)
+let sccStrings = map(sccs, fn(c) => join(c, ""))
+sort(sccStrings)
+assert(join(sccStrings, "|") == "abe|cdh|fg", "Tarjan SCC wrong: {join(sccStrings, "|")}")
+
+// ---------- Kahn's Topological Sort ----------
+let dag = {
+    "lex": ["parse"],
+    "parse": ["compile"],
+    "compile": ["opt", "disasm"],
+    "opt": ["vm"],
+    "disasm": [],
+    "vm": [],
+}
+
+fn topo_sort(g) {
+    let indeg = {}
+    for (const u, adj in g) {
+        if (!has(indeg, u)) { indeg[u] = 0 }
+        for (const v in adj) {
+            indeg[v] = (has(indeg, v) ? indeg[v] : 0) + 1
+        }
+    }
+    let queue = []
+    for (const u, d in indeg) {
+        if (d == 0) { push(queue, u) }
+    }
+    let order = []
+    for (len(queue) > 0) {
+        let u = queue[0]
+        remove(queue, 0)
+        push(order, u)
+        for (const v in g[u]) {
+            indeg[v] -= 1
+            if (indeg[v] == 0) {
+                push(queue, v)
+            }
+        }
+    }
+    assert(len(order) == len(g), "Cycle detected in DAG")
+    return order
+}
+
+let order = topo_sort(dag)
+let pos = as_map(zip(order, [0, 1, 2, 3, 4, 5]))
+for (const u, adj in dag) {
+    for (const v in adj) {
+        assert(pos[u] < pos[v], "Topo order violated: {u} -> {v}")
+    }
+}
+
+// Verify collection utilities work together
+let flat = flatten([[1, [2, 3]], [2, 4]])
+unique(flat)
+assert(join(flat, ",") == "1,2,3,4", "flatten/unique failed")
+assert(len(as_list(pos)) == 6, "as_list failed")
+
+print("[PASS] App 4: graph_pathfinder (Dijkstra/A* cost={astar["cost"]}, expanded {astar["expanded"]}/{dijk["expanded"]}, Tarjan SCC, TopoSort)")

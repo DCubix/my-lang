@@ -1,0 +1,4 @@
+// BUG: missing `=>` in match calls fnAbortMatch without undoing CurrentStackDepth++ -> stack depth mismatch
+match (1) {
+    1 2
+}

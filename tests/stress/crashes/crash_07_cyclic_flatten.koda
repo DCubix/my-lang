@@ -1,0 +1,4 @@
+// BUG: flatten() has no cycle detection -> stack overflow SIGSEGV
+let a = []
+push(a, a)
+flatten(a)

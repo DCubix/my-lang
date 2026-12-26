@@ -1,0 +1,3 @@
+const _secret = "shh"
+const pub = 42
+fn get_secret() => _secret
