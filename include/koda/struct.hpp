@@ -2,6 +2,7 @@
 
 #include "object.hpp"
 #include "value.hpp"
+#include "diagnostic.hpp"
 
 #include <unordered_map>
 #include <expected>
@@ -43,11 +44,18 @@ public:
     const Vec<Value>& GetFields() const { return m_fields; }
     Vec<Value>& GetFields() { return m_fields; }
 
-    std::expected<Value, Str> Get(StrView fieldName);
+    std::expected<Value, Str> Get(StrView fieldName) const;
     std::expected<void, Str> Set(StrView fieldName, Value value);
+
+    SP<const ErrorOrigin> GetErrorOrigin() const { return m_errorOrigin; }
+    void SetErrorOrigin(SP<const ErrorOrigin> origin)
+    {
+        m_errorOrigin = origin;
+    }
 
 private:
     SP<StructType> m_type;
     Vec<Value> m_fields{};
+    SP<const ErrorOrigin> m_errorOrigin{ nullptr };
 };
 } // namespace koda

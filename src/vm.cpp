@@ -60,53 +60,8 @@ const Value& VM::Peek(usize offset) const
     return m_stack[m_stack.size() - 1 - offset];
 }
 
-u16 VM::ReadU16()
+Vec<StackFrame> VM::BuildStackTrace(usize opOffset) const
 {
-    u16 value = CurrentChunk().ReadU16(IP());
-    IP() += 2;
-    return value;
-}
-
-SP<StructInstance> VM::MakeOk(Value val)
-{
-    auto instance = std::make_shared<StructInstance>(m_resultType);
-    auto& fields = instance->GetFields();
-    fields[0] = Value{ true };
-    fields[1] = std::move(val);
-    fields[2] = std::monostate{};
-    return instance;
-}
-
-SP<StructInstance> VM::MakeErr(Str err)
-{
-    auto instance = std::make_shared<StructInstance>(m_resultType);
-    auto& fields = instance->GetFields();
-    fields[0] = Value{ false };
-    fields[1] = std::monostate{};
-    fields[2] = MakeObject<String>(std::move(err));
-    return instance;
-}
-
-RunResult VM::RuntimeError(usize opOffset, StrView message, bool catchable)
-{
-    if (catchable && !m_catchStack.empty())
-    {
-        if (m_catchStack.back().frameCount > m_baseFrameCount)
-        {
-            CatchFrame cf = m_catchStack.back();
-            m_catchStack.pop_back();
-            CloseUpvalues(cf.stackDepth);
-            m_frames.resize(cf.frameCount);
-            m_stack.resize(cf.stackDepth);
-            Push(MakeErr(Str{ message }));
-            IP() = cf.handlerIp;
-            return RunResult::Caught;
-        }
-
-        m_pendingError = Str{ message };
-        return RunResult::RuntimeError;
-    }
-
     Vec<StackFrame> stackTrace;
     stackTrace.reserve(m_frames.size());
 
@@ -140,9 +95,70 @@ RunResult VM::RuntimeError(usize opOffset, StrView message, bool catchable)
         }
     }
 
+    return stackTrace;
+}
+
+u16 VM::ReadU16()
+{
+    u16 value = CurrentChunk().ReadU16(IP());
+    IP() += 2;
+    return value;
+}
+
+SP<StructInstance> VM::MakeOk(Value val)
+{
+    auto instance = std::make_shared<StructInstance>(m_resultType);
+    auto& fields = instance->GetFields();
+    fields[0] = Value{ true };
+    fields[1] = std::move(val);
+    fields[2] = std::monostate{};
+    return instance;
+}
+
+SP<StructInstance> VM::MakeErr(Str msg, SP<const ErrorOrigin> origin)
+{
+    auto instance = std::make_shared<StructInstance>(m_resultType);
+    auto& fields = instance->GetFields();
+    fields[0] = Value{ false };
+    fields[1] = std::monostate{};
+    fields[2] = MakeObject<String>(std::move(msg));
+    instance->SetErrorOrigin(std::move(origin));
+    return instance;
+}
+
+RunResult VM::RuntimeError(usize opOffset, StrView message, bool catchable)
+{
+    auto origin = std::exchange(m_pendingOrigin, nullptr);
+    if (!origin)
+    {
+        origin = std::make_shared<ErrorOrigin>(
+            CurrentChunk().GetSpan(opOffset),
+            CurrentFrame().closure->GetFunction()->GetSource(),
+            BuildStackTrace(opOffset)
+        );
+    }
+
+    if (catchable && !m_catchStack.empty())
+    {
+        if (m_catchStack.back().frameCount > m_baseFrameCount)
+        {
+            CatchFrame cf = m_catchStack.back();
+            m_catchStack.pop_back();
+            CloseUpvalues(cf.stackDepth);
+            m_frames.resize(cf.frameCount);
+            m_stack.resize(cf.stackDepth);
+            Push(MakeErr(Str{ message }, std::move(origin)));
+            IP() = cf.handlerIp;
+            return RunResult::Caught;
+        }
+
+        m_pendingError = Str{ message };
+        m_pendingOrigin = std::move(origin);
+        return RunResult::RuntimeError;
+    }
+
     m_diagnostics.ErrorWithTrace(
-        CurrentChunk().GetSpan(opOffset), std::move(stackTrace),
-        CurrentFrame().closure->GetFunction()->GetSource(), "{}", message
+        origin->span, origin->stackTrace, origin->source, "{}", message
     );
 
     m_stack.clear();
@@ -150,6 +166,7 @@ RunResult VM::RuntimeError(usize opOffset, StrView message, bool catchable)
     m_catchStack.clear();
     m_pendingError.clear();
     m_openUpvalues.clear();
+    m_pendingOrigin = nullptr;
     return RunResult::RuntimeError;
 }
 
@@ -166,6 +183,7 @@ InterpretResult VM::Interpret(
     m_pendingError.clear();
     m_instructionCount = 0;
     m_runStart = ch::steady_clock::now();
+    m_pendingOrigin = nullptr;
 
     if (!scriptPath.empty())
     {
@@ -1670,6 +1688,42 @@ void VM::RegisterCore()
                 return std::unexpected(
                     fmt::format("Assertion failed: {}", FormatValue(cond))
                 );
+            })
+        .Fn("unwrap",
+            [this](const Value& v) -> FunctionResult
+            {
+                if (!IsStructInstance(v))
+                    return std::unexpected(fmt::format(
+                        "Value should be a struct instance of type Result, not "
+                        "'{}'",
+                        ValueTypeName(v)
+                    ));
+
+                const auto& si = AsObject(v)->As<StructInstance>();
+                if (si.GetStructType() != m_resultType)
+                    return std::unexpected(fmt::format(
+                        "Value should be a struct instance of type Result, not "
+                        "'{}'",
+                        ValueTypeName(v)
+                    ));
+
+                auto ok = si.Get("ok");
+                bool isTrue = ok.has_value() && IsTruthy(*ok);
+                if (isTrue)
+                    return si.Get("value");
+
+                m_pendingOrigin = si.GetErrorOrigin();
+
+                auto err = si.Get("error");
+                assert(err.has_value());
+
+                auto errMsg =
+                    IsString(*err) ? AsString(*err) : FormatValue(*err);
+
+                if (errMsg.empty())
+                    errMsg = "Unwrapped an error Result";
+
+                return std::unexpected(errMsg);
             });
 }
 } // namespace koda

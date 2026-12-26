@@ -389,47 +389,41 @@ fn with_window(width, height, title, body, fps = 60) {
     }
     const res = catch body()
     _raw.CloseWindow()
-    assert(res.ok, res.error)
-    return res.value
+    return unwrap(res)
 }
 
 fn with_drawing(body) {
     _raw.BeginDrawing()
     const res = catch body()
     _raw.EndDrawing()
-    assert(res.ok, res.error)
-    return res.value
+    return unwrap(res)
 }
 
 fn with_mode_2d(cam, body) {
     _raw.BeginMode2D(cam)
     const res = catch body()
     _raw.EndMode2D()
-    assert(res.ok, res.error)
-    return res.value
+    return unwrap(res)
 }
 
 fn with_scissor_mode(x, y, width, height, body) {
     _raw.BeginScissorMode(x, y, width, height)
     const res = catch body()
     _raw.EndScissorMode()
-    assert(res.ok, res.error)
-    return res.value
+    return unwrap(res)
 }
 
 fn with_texture_mode(target, body) {
     _raw.BeginTextureMode(target)
     const res = catch body()
     _raw.EndTextureMode()
-    assert(res.ok, res.error)
-    return res.value
+    return unwrap(res)
 }
 
 fn with_image(img, body) {
     const res = catch body(img)
     _raw.UnloadImage(img)
-    assert(res.ok, res.error)
-    return res.value
+    return unwrap(res)
 }
 
 // -----------------------------------------------------------------------------
@@ -634,8 +628,7 @@ fn with_audio_device(body) {
     _raw.InitAudioDevice()
     const res = catch body()
     _raw.CloseAudioDevice()
-    assert(res.ok, res.error)
-    return res.value
+    return unwrap(res)
 }
 
 fn load_sound(path) {

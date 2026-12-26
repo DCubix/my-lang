@@ -2,6 +2,9 @@
 
 #include "koda/engine.hpp"
 
+#include <filesystem>
+#include <fstream>
+
 TEST_CASE("phase12: catch happy path and error capture")
 {
     auto out = test::RunSource(
@@ -120,4 +123,129 @@ TEST_CASE("phase12: catch cannot swallow sandbox limits")
         "}\n"
     );
     CHECK(res == InterpretResult::RuntimeError);
+}
+
+TEST_CASE("phase12: unwrap returns ok value and rethrows err values")
+{
+    {
+        auto out = test::RunSource(
+            "print(unwrap(ok(42)), unwrap(catch (10 + 5)))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("42 15\n"));
+    }
+
+    {
+        auto out = test::RunSource("unwrap(err(\"bad input\"))\n");
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("bad input"));
+    }
+
+    {
+        auto out = test::RunSource("unwrap(err(\"\"))\n");
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("Unwrapped an error Result"));
+    }
+
+    {
+        auto out = test::RunSource("unwrap(123)\n");
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("Result"));
+    }
+
+    {
+        auto out = test::RunSource("struct Foo { x }\nunwrap(Foo(1))\n");
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("Result"));
+    }
+}
+
+TEST_CASE(
+    "phase12: unwrap preserves original span and stack trace across nested "
+    "catch"
+)
+{
+    struct TempDir
+    {
+        std::filesystem::path root;
+
+        TempDir()
+            : root(
+                  std::filesystem::temp_directory_path() /
+                  "koda_unwrap_trace_test"
+              )
+        {
+            std::filesystem::remove_all(root);
+            std::filesystem::create_directories(root);
+        }
+
+        ~TempDir() { std::filesystem::remove_all(root); }
+
+        std::filesystem::path WriteFile(StrView relPath, StrView content) const
+        {
+            auto full = root / relPath;
+            std::filesystem::create_directories(full.parent_path());
+            std::ofstream ofs(full);
+            ofs << content;
+            return full;
+        }
+    };
+
+    TempDir dir{};
+    dir.WriteFile(
+        "guard.koda",
+        "// pad 1\n"
+        "// pad 2\n"
+        "// pad 3\n"
+        "// pad 4\n"
+        "// pad 5\n"
+        "fn inner_guard(body) {\n"
+        "    const res = catch body()\n"
+        "    return unwrap(res)\n"
+        "}\n"
+        "fn outer_guard(body) {\n"
+        "    const res = catch body()\n"
+        "    return unwrap(res)\n"
+        "}\n"
+    );
+    auto appPath = dir.WriteFile(
+        "app.koda",
+        "import \"./guard\" as guard\n"
+        "fn boom() {\n"
+        "    return (1).x\n"
+        "}\n"
+        "guard.outer_guard(fn() {\n"
+        "    guard.inner_guard(fn() {\n"
+        "        boom()\n"
+        "    })\n"
+        "})\n"
+    );
+
+    Engine engine{};
+    Str diagText{};
+    engine.SetDiagnosticSink([&](StrView s) { diagText.append(s); });
+
+    auto res = engine.RunFile(appPath);
+    CHECK(res == InterpretResult::RuntimeError);
+    CHECK(diagText.find("app.koda:3:") != Str::npos);
+    CHECK(
+        diagText.find(
+            "Cannot access property 'x' on value of type 'number'"
+        ) != Str::npos
+    );
+    CHECK(diagText.find("at boom() (app.koda:3:") != Str::npos);
+    CHECK(diagText.find("at inner_guard() (guard.koda:") != Str::npos);
+    CHECK(diagText.find("at outer_guard() (guard.koda:") != Str::npos);
+    CHECK(diagText.find("at <script> (app.koda:5:") != Str::npos);
+
+    auto out = test::RunSource(
+        "const r = catch (fn() {\n"
+        "    const inner = catch (1).x\n"
+        "    return unwrap(inner)\n"
+        "})()\n"
+        "print(r.ok, r.error)\n"
+    );
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK(out.output.find("false ") == 0);
+    CHECK(out.output.find("Cannot access property 'x'") != Str::npos);
 }

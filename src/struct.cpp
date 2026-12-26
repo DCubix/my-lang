@@ -30,7 +30,7 @@ StructInstance::StructInstance(std::shared_ptr<StructType> type)
     m_fields.resize(m_type->GetFieldCount());
 }
 
-std::expected<Value, Str> StructInstance::Get(StrView fieldName)
+std::expected<Value, Str> StructInstance::Get(StrView fieldName) const
 {
     auto index = m_type->FindField(fieldName);
     if (!index)

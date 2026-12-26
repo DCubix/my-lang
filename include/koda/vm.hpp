@@ -101,6 +101,7 @@ private:
     Vec<CatchFrame> m_catchStack{};
     usize m_baseFrameCount{ 0 };
     Str m_pendingError{};
+    SP<const ErrorOrigin> m_pendingOrigin{ nullptr };
 
     SP<Module> m_mainModule{};
     std::unordered_map<Str, SP<Module>> m_modules{};
@@ -122,6 +123,7 @@ private:
     Value Pop();
     const Value& Peek(usize offset = 0) const;
 
+    Vec<StackFrame> BuildStackTrace(usize opOffset) const;
     RunResult RuntimeError(
         usize opOffset, StrView message, bool catchable = true
     );
@@ -157,7 +159,7 @@ private:
     u16 ReadU16();
 
     SP<StructInstance> MakeOk(Value val);
-    SP<StructInstance> MakeErr(Str msg);
+    SP<StructInstance> MakeErr(Str msg, SP<const ErrorOrigin> origin = nullptr);
 
     void RegisterCore();
 

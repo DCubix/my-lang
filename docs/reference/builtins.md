@@ -19,6 +19,7 @@ Built-in functions are registered in the global namespace and are available in e
 | `Result(ok, value, error)` | Built-in struct type representing a recoverable outcome (`ok: bool`, `value`, `error: string \| nil`). Also returned by `catch <expr>`. |
 | `ok(value)` | Convenience constructor returning `Result(true, value, nil)`. |
 | `err(message)` | Convenience constructor returning `Result(false, nil, message)`. |
+| `unwrap(result)` | Returns `result.value` if `result.ok` is truthy; otherwise raises a runtime error with `result.error`, preserving the original error location and stack trace if `result` came from `catch`. |
 
 ## Overloaded Functions
 

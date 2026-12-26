@@ -40,7 +40,9 @@ const val = r.ok ? r.value : 0
 
 ## Recoverable Errors (`catch` & `Result`)
 
-Because Koda has no exceptions, `catch <expr>` evaluates an expression under an error barrier and returns a `Result` struct (`{ ok, value, error }`). User functions can also construct results with `ok(value)` and `err(message)`:
+Because Koda has no exceptions, `catch <expr>` evaluates an expression under an error barrier and returns a `Result` struct (`{ ok, value, error }`). User functions can also construct results with `ok(value)` and `err(message)`.
+
+Use `unwrap(res)` to extract `res.value` or re-raise `res.error`. When `res` came from `catch`, `unwrap(res)` preserves the original source location and call-stack trace instead of pointing at the `unwrap` call site:
 
 ```koda
 import "fs"

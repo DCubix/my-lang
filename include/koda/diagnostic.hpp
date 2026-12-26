@@ -33,6 +33,13 @@ struct Diagnostic
     SP<const SourceFile> source{ nullptr };
 };
 
+struct ErrorOrigin
+{
+    SourceSpan span{};
+    SP<const SourceFile> source{ nullptr };
+    Vec<StackFrame> stackTrace{};
+};
+
 class DiagnosticEngine
 {
 public:

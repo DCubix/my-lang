@@ -109,15 +109,14 @@ fn load_image(path) {
 
 ### 6. Use `with_*` Closure Guards for Paired Lifecycle APIs
 
-Because Koda has no `defer` yet, wrap paired `Begin*`/`End*` and `Init*`/`Close*` calls in closure helpers that use `catch` to guarantee cleanup even when the callback fails:
+Because Koda has no `defer` yet, wrap paired `Begin*`/`End*` and `Init*`/`Close*` calls in closure helpers that use `catch` and `unwrap(res)` to guarantee cleanup while preserving the original error location and stack trace:
 
 ```koda
 fn with_drawing(body) {
     _raw.BeginDrawing()
     const res = catch body()
     _raw.EndDrawing()
-    assert(res.ok, res.error)
-    return res.value
+    return unwrap(res)
 }
 ```
 

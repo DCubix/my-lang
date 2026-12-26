@@ -28,3 +28,18 @@ const r1 = safeDiv(20, 4)
 const r2 = safeDiv(20, 0)
 print("20 / 4 ->", r1.ok, r1.value)
 print("20 / 0 ->", r2.ok, r2.error)
+
+// Unwrapping Results and preserving error origins in cleanup guards
+print("unwrap(r1) ->", unwrap(r1))
+
+fn with_guard(label, body) {
+    print("enter:", label)
+    const res = catch body()
+    print("exit:", label)
+    return unwrap(res)
+}
+
+const guarded = with_guard("calc", fn() {
+    return unwrap(safeDiv(42, 6))
+})
+print("guarded ->", guarded)
