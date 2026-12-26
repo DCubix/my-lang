@@ -191,9 +191,9 @@ InterpretResult VM::Interpret(
 
     if (!scriptPath.empty())
     {
-        m_loadingModules.push_back(
-            std::filesystem::weakly_canonical(scriptPath).string()
-        );
+        std::error_code ec;
+        auto canon = std::filesystem::weakly_canonical(scriptPath, ec);
+        m_loadingModules.push_back(ec ? Str{ scriptPath } : canon.string());
         m_mainModule = std::make_shared<Module>("<main>", Str{ scriptPath });
     }
 
@@ -1067,9 +1067,12 @@ RunResult VM::RunInner(usize baseFrameCount)
                 }
 
                 auto key = ResolveModulePath(specifier);
-                if (m_modules.contains(key))
+                if (!key)
+                    return RuntimeError(opOffset, key.error());
+
+                if (m_modules.contains(*key))
                 {
-                    Push(m_modules[key]);
+                    Push(m_modules[*key]);
                     break;
                 }
 
@@ -1084,18 +1087,25 @@ RunResult VM::RunInner(usize baseFrameCount)
                 }
 
                 if (std::find(
-                        m_loadingModules.cbegin(), m_loadingModules.cend(), key
+                        m_loadingModules.cbegin(), m_loadingModules.cend(), *key
                     ) != m_loadingModules.cend())
                 {
                     return RuntimeError(
                         opOffset, fmt::format(
                                       "Circular import detected: {} -> *{}*",
-                                      fmt::join(m_loadingModules, " -> "), key
+                                      fmt::join(m_loadingModules, " -> "), *key
                                   )
                     );
                 }
 
-                std::ifstream file(key);
+                std::error_code ec;
+                if (std::filesystem::is_directory(*key, ec))
+                    return RuntimeError(
+                        opOffset,
+                        fmt::format("Cannot import directory '{}'", specifier)
+                    );
+
+                std::ifstream file(*key);
                 if (!file.is_open())
                 {
                     return RuntimeError(
@@ -1108,7 +1118,8 @@ RunResult VM::RunInner(usize baseFrameCount)
                     (std::istreambuf_iterator<char>(file)),
                     std::istreambuf_iterator<char>()
                 );
-                auto modSrc = std::make_shared<SourceFile>(key, std::move(src));
+                auto modSrc =
+                    std::make_shared<SourceFile>(*key, std::move(src));
                 DiagnosticEngine modDiag{};
 
                 Lexer lexer{ *modSrc, modDiag };
@@ -1134,7 +1145,7 @@ RunResult VM::RunInner(usize baseFrameCount)
                 }
 
                 auto mod = std::make_shared<Module>(
-                    std::filesystem::path(key).stem().string(), key
+                    std::filesystem::path(*key).stem().string(), *key
                 );
 
                 if (m_frames.size() >= kMaxFrames)
@@ -1152,7 +1163,7 @@ RunResult VM::RunInner(usize baseFrameCount)
                     .stackBase = m_stack.size() - 1,
                 });
 
-                m_loadingModules.push_back(key);
+                m_loadingModules.push_back(*key);
 
                 if (Run(baseFrameCount) != InterpretResult::Ok)
                 {
@@ -1167,7 +1178,7 @@ RunResult VM::RunInner(usize baseFrameCount)
                 }
 
                 m_loadingModules.pop_back();
-                m_modules[key] = mod;
+                m_modules[*key] = mod;
 
                 Pop();
                 Push(std::move(mod));
@@ -1585,20 +1596,28 @@ Value* VM::GetGlobal(StrView name)
     return nullptr;
 }
 
-Str VM::ResolveModulePath(StrView specifier) const
+std::expected<Str, Str> VM::ResolveModulePath(StrView specifier) const
 {
     auto spec = Str{ specifier };
     if (m_modules.contains(spec))
         return spec;
 
+    std::error_code ec;
     auto baseDir =
         CurrentModule()->GetPath().empty()
-            ? std::filesystem::current_path()
+            ? std::filesystem::current_path(ec)
             : std::filesystem::path(CurrentModule()->GetPath()).parent_path();
+    if (ec)
+        return std::unexpected(ec.message());
+
     auto joined = baseDir / specifier;
     if (!joined.has_extension())
         joined += ".koda";
-    return std::filesystem::weakly_canonical(joined).string();
+
+    auto path = std::filesystem::weakly_canonical(joined, ec);
+    if (ec)
+        return std::unexpected(ec.message());
+    return path.string();
 }
 
 void VM::RegisterCore()

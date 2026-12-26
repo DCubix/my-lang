@@ -1,6 +1,7 @@
 #include "test_harness.hpp"
 
 #include "koda/chunk.hpp"
+#include "koda/engine.hpp"
 #include "koda/function.hpp"
 #include "koda/value.hpp"
 
@@ -503,4 +504,64 @@ TEST_CASE("phase15_5: Chunk constant overflow and safe allocation caps")
         CHECK(out.result == InterpretResult::Ok);
         CHECK_EQ(out.output, Str("false\ntrue\n"));
     }
+}
+
+TEST_CASE(
+    "phase15_5: directory import, Engine::RunFile, and fs.list_dir safety"
+)
+{
+    auto tmpDir =
+        std::filesystem::temp_directory_path() / "koda_test_15_5_dir.koda";
+    std::error_code ec;
+    std::filesystem::create_directories(tmpDir, ec);
+    CHECK(!ec);
+
+    auto importSpec =
+        (std::filesystem::temp_directory_path() / "koda_test_15_5_dir")
+            .generic_string();
+
+    {
+        auto out = test::RunSource(fmt::format(
+            "let r = catch (fn() {{ import \"{}\" }})()\n"
+            "print(r.ok)\n"
+            "print(contains(r.error, \"Cannot import directory\"))\n",
+            importSpec
+        ));
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false\ntrue\n"));
+    }
+
+    {
+        auto out = test::RunSource(fmt::format("import \"{}\"\n", importSpec));
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining("Cannot import directory"));
+    }
+
+    {
+        Engine engine;
+        auto res = engine.RunFile(tmpDir);
+        CHECK(res == InterpretResult::CompileError);
+        CHECK(
+            engine.FormatDiagnostics().find("Cannot run directory") != Str::npos
+        );
+    }
+
+    {
+        {
+            std::ofstream ofs(tmpDir / "sample.txt", std::ios::binary);
+            ofs << "hi";
+        }
+        auto out = test::RunSource(fmt::format(
+            "import \"fs\"\n"
+            "let entries = fs.list_dir(\"{0}\")\n"
+            "print(contains(join(entries, \",\"), \"sample.txt\"))\n"
+            "let r = catch fs.list_dir(\"{0}/does_not_exist_xyz\")\n"
+            "print(r.ok)\n",
+            tmpDir.generic_string()
+        ));
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("true\nfalse\n"));
+    }
+
+    std::filesystem::remove_all(tmpDir, ec);
 }

@@ -156,7 +156,7 @@ private:
     {
         return CurrentFrame().closure->GetModule();
     }
-    Str ResolveModulePath(StrView specifier) const;
+    std::expected<Str, Str> ResolveModulePath(StrView specifier) const;
     Value* GetGlobal(StrView name);
 
     usize IP() const { return CurrentFrame().ip; }

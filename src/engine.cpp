@@ -54,6 +54,17 @@ InterpretResult Engine::RunFile(const std::filesystem::path& path)
     m_diagnostics.Clear();
     m_lastSource.reset();
 
+    std::error_code ec;
+    if (std::filesystem::is_directory(path, ec))
+    {
+        m_diagnostics.Error(
+            SourceSpan{}, "Cannot run directory: {}", path.string()
+        );
+        if (m_diagnostics.HasSink())
+            PrintDiagnostics();
+        return InterpretResult::CompileError;
+    }
+
     std::ifstream file{ path };
     if (!file.is_open())
     {

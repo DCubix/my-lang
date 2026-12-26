@@ -424,8 +424,17 @@ void stdlib::RegisterAll(VM& vm)
                     return std::unexpected{ ec.message() };
 
                 Vec<Str> entries;
-                for (auto& it : dir)
-                    entries.push_back(it.path().filename().string());
+                for (auto end = fs::directory_iterator{}; dir != end;
+                     dir.increment(ec))
+                {
+                    if (ec)
+                        return std::unexpected{ ec.message() };
+                    entries.push_back(dir->path().filename().string());
+                }
+
+                if (ec)
+                    return std::unexpected{ ec.message() };
+
                 std::sort(entries.begin(), entries.end());
                 return entries;
             })
