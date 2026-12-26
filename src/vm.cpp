@@ -154,6 +154,7 @@ RunResult VM::RuntimeError(usize opOffset, StrView message, bool catchable)
 
         m_pendingError = Str{ message };
         m_pendingOrigin = std::move(origin);
+        m_callbackError.reset();
         return RunResult::RuntimeError;
     }
 
@@ -161,12 +162,14 @@ RunResult VM::RuntimeError(usize opOffset, StrView message, bool catchable)
         origin->span, origin->stackTrace, origin->source, "{}", message
     );
 
+    CloseUpvalues(0);
     m_stack.clear();
     m_frames.clear();
     m_catchStack.clear();
     m_pendingError.clear();
     m_openUpvalues.clear();
     m_pendingOrigin = nullptr;
+    m_callbackError.reset();
     return RunResult::RuntimeError;
 }
 
@@ -184,6 +187,7 @@ InterpretResult VM::Interpret(
     m_instructionCount = 0;
     m_runStart = ch::steady_clock::now();
     m_pendingOrigin = nullptr;
+    m_callbackError.reset();
 
     if (!scriptPath.empty())
     {
@@ -199,9 +203,12 @@ InterpretResult VM::Interpret(
     m_frames.push_back({ .closure = std::move(closure), .stackBase = 0 });
 
     auto result = Run();
+
+    CloseUpvalues(0);
     m_stack.clear();
     m_frames.clear();
     m_loadingModules.clear();
+
     return result;
 }
 
@@ -1404,14 +1411,27 @@ FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
 
     if (IsNative(callee))
     {
+        const auto& fn = AsObject(callee)->As<NativeFunction>();
+
+        if (fn.GetArity() && args.size() != *fn.GetArity())
+        {
+            return std::unexpected{ fmt::format(
+                "'{}' expects {} arguments but got {}", fn.GetName(),
+                *fn.GetArity(), args.size()
+            ) };
+        }
+
         for (auto v : args)
             Push(std::move(v));
-        const auto& fn = AsObject(callee)->As<NativeFunction>();
+
         NativeContext nctx{ *this, m_stack.size() - args.size(), args.size(),
                             fn.GetName() };
         auto res = fn.Call(nctx);
         if (m_stack.size() >= nctx.GetArgBase())
+        {
+            CloseUpvalues(nctx.GetArgBase());
             m_stack.resize(nctx.GetArgBase());
+        }
         return res;
     }
     else if (IsClosure(callee))
@@ -1440,6 +1460,8 @@ FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
         if (m_frames.size() >= kMaxFrames)
             return std::unexpected("Stack overflow");
 
+        usize callStackBase = m_stack.size();
+
         Push(callee);
         for (auto v : args)
             Push(std::move(v));
@@ -1452,6 +1474,15 @@ FunctionResult VM::CallValue(const Value& callee, std::span<const Value> args)
         });
         if (Run(baseFrameCount) != InterpretResult::Ok)
         {
+            if (m_stack.size() > callStackBase)
+            {
+                CloseUpvalues(callStackBase);
+                m_stack.resize(callStackBase);
+            }
+
+            if (m_frames.size() > baseFrameCount)
+                m_frames.resize(baseFrameCount);
+
             if (!m_pendingError.empty())
             {
                 auto err = std::move(m_pendingError);

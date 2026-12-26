@@ -29,6 +29,7 @@ public:
     usize GetArgCount() const { return m_argCount; }
     usize GetArgBase() const { return m_argBase; }
     StrView GetName() const { return m_name; }
+    VM& GetVM() { return m_vm; }
 
     FunctionResult Call(const Value& callee, std::span<const Value> args);
 

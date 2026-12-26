@@ -277,3 +277,121 @@ TEST_CASE("phase15_5: mutation during iteration guards")
         CHECK_EQ(out.output, Str("0 10\n1 20\na 1\n0 h\n1 i\n"));
     }
 }
+
+TEST_CASE(
+    "phase15_5: open-upvalue and frame unwinding across catch, CallValue, and "
+    "ffi"
+)
+{
+    {
+        auto out = test::RunSource(
+            "let leaked = nil\n"
+            "fn boom(x) {\n"
+            "    let a = \"hello_upvalue\"\n"
+            "    leaked = fn() => a\n"
+            "    return 1 / 0\n"
+            "}\n"
+            "let r = catch reduce([boom], [1], map)\n"
+            "print(r.ok, leaked())\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false hello_upvalue\n"));
+    }
+
+    {
+        SourceFile source(
+            "<test>",
+            "let leaked = nil\n"
+            "fn boom() {\n"
+            "    let a = \"hello_upvalue\"\n"
+            "    leaked = fn() => a\n"
+            "    return 1 / 0\n"
+            "}\n"
+            "boom()\n"
+        );
+        DiagnosticEngine diagnostics{};
+        Lexer lexer(source, diagnostics);
+        auto tokens = lexer.Tokenize();
+        CHECK(!diagnostics.HasErrors());
+
+        Compiler compiler(diagnostics);
+        auto script = compiler.Compile(tokens, false);
+        CHECK(script != nullptr);
+        CHECK(!diagnostics.HasErrors());
+
+        VM vm(diagnostics);
+        auto result = vm.Interpret(script);
+        CHECK(result == InterpretResult::RuntimeError);
+
+        auto leaked = vm.FindGlobal("leaked");
+        CHECK(leaked.has_value());
+        CHECK(IsClosure(*leaked));
+        auto callRes = vm.CallValue(*leaked, {});
+        CHECK(callRes.has_value());
+        CHECK(IsString(*callRes));
+        CHECK_EQ(AsString(*callRes), Str("hello_upvalue"));
+    }
+
+    {
+        auto out = test::RunSource("let r = map([1, 2], slice)\nprint(r)\n");
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining(
+            "'slice' expects 3 arguments but got 1"
+        ));
+    }
+
+    {
+        auto out = test::RunSource(
+            "import \"math\"\n"
+            "let r = map([1, 2], math.pow)\n"
+            "print(r)\n"
+        );
+        CHECK(out.result == InterpretResult::RuntimeError);
+        CHECK(out.HasDiagnosticContaining(
+            "'pow' expects 2 arguments but got 1"
+        ));
+    }
+
+    {
+        auto out = test::RunSource(
+            "import \"math\"\n"
+            "for (let i in 0..50) {\n"
+            "    let r = catch map([1, 2], math.pow)\n"
+            "    if (r.ok) {\n"
+            "        assert(false, \"should fail\")\n"
+            "    }\n"
+            "}\n"
+            "print(\"loop ok\")\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("loop ok\n"));
+    }
+
+    {
+        auto out = test::RunSource(
+            "import \"ffi\"\n"
+            "import \"buffer\"\n"
+            "import \"os\"\n"
+            "let libc_path = os.platform == \"macos\" ? \"libSystem.B.dylib\" : "
+            "(os.platform == \"windows\" ? \"ucrtbase.dll\" : \"libc.so.6\")\n"
+            "let libc = ffi.open(libc_path)\n"
+            "let qsort_fn = ffi.bind(ffi.lookup(libc, \"qsort\"), \"void\", "
+            "[\"ptr\", \"u64\", \"u64\", \"ptr\"])\n"
+            "let abs_fn = ffi.bind(ffi.lookup(libc, \"abs\"), \"i32\", "
+            "[\"i32\"])\n"
+            "let nums = buffer.alloc(16)\n"
+            "buffer.write_i32(nums, 0, 3)\n"
+            "buffer.write_i32(nums, 4, 1)\n"
+            "buffer.write_i32(nums, 8, 2)\n"
+            "buffer.write_i32(nums, 12, 4)\n"
+            "let cmp = ffi.callback(\"i32\", [\"ptr\", \"ptr\"], fn(a, b) {\n"
+            "    assert(false, \"boom_in_callback\")\n"
+            "    return 0\n"
+            "})\n"
+            "let r = catch qsort_fn(nums, 4, 4, cmp)\n"
+            "print(r.ok, r.error, abs_fn(-42))\n"
+        );
+        CHECK(out.result == InterpretResult::Ok);
+        CHECK_EQ(out.output, Str("false boom_in_callback 42\n"));
+    }
+}

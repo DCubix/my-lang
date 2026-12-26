@@ -11,6 +11,7 @@
 #include <functional>
 
 #include <chrono>
+#include <utility>
 
 namespace koda
 {
@@ -90,6 +91,13 @@ public:
 
     void DisableModule(Str name);
 
+    bool HasCallbackError() const { return m_callbackError.has_value(); }
+    Opt<Str> TakeCallbackError()
+    {
+        return std::exchange(m_callbackError, std::nullopt);
+    }
+    void SetCallbackError(Str error) { m_callbackError = std::move(error); }
+
 private:
     DiagnosticEngine& m_diagnostics;
     Vec<Value> m_stack{};
@@ -101,6 +109,7 @@ private:
     Vec<CatchFrame> m_catchStack{};
     usize m_baseFrameCount{ 0 };
     Str m_pendingError{};
+    Opt<Str> m_callbackError{};
     SP<const ErrorOrigin> m_pendingOrigin{ nullptr };
 
     SP<Module> m_mainModule{};

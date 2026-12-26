@@ -453,6 +453,10 @@ static FunctionResult InvokeWithCif(
         {
             ffi_call(&cif, FFI_FN(address), retBuf->GetData(), argsPtr);
         }
+
+        if (auto err = ctx.GetVM().TakeCallbackError())
+            return std::unexpected(std::move(*err));
+
         return Value{ retBuf };
     }
 
@@ -460,6 +464,10 @@ static FunctionResult InvokeWithCif(
     void* retPtr = (retType.kind == CType::Void) ? nullptr : &retSlot;
 
     ffi_call(&cif, FFI_FN(address), retPtr, argsPtr);
+
+    if (auto err = ctx.GetVM().TakeCallbackError())
+        return std::unexpected(std::move(*err));
+
     return UnmarshalReturn(retType, retSlot);
 }
 
@@ -713,6 +721,22 @@ static void CallbackTrampoline(
 )
 {
     auto* cb = static_cast<CallbackHandle*>(userData);
+
+    auto fnZeroRet = [&]()
+    {
+        if (!ret || cb->retType.kind == CType::Void)
+            return;
+        const usize sz =
+            std::max<usize>(cb->retType.GetFFIType()->size, sizeof(ffi_arg));
+        std::memset(ret, 0, sz);
+    };
+
+    if (cb->vm->HasCallbackError())
+    {
+        fnZeroRet();
+        return;
+    }
+
     Vec<Value> kodaArgs;
     kodaArgs.reserve(cb->argTypes.size());
     for (usize i = 0; i < cb->argTypes.size(); ++i)
@@ -721,13 +745,8 @@ static void CallbackTrampoline(
     auto res = cb->vm->CallValue(cb->callable, kodaArgs);
     if (!res)
     {
-        if (ret && cb->retType.kind != CType::Void)
-        {
-            const usize sz = std::max<usize>(
-                cb->retType.GetFFIType()->size, sizeof(ffi_arg)
-            );
-            std::memset(ret, 0, sz);
-        }
+        cb->vm->SetCallbackError(res.error());
+        fnZeroRet();
         return;
     }
 
