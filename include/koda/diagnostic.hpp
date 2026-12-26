@@ -2,7 +2,9 @@
 
 #include <fmt/format.h>
 #include <functional>
+
 #include "source.hpp"
+#include "object.hpp"
 
 namespace koda
 {
@@ -19,6 +21,7 @@ struct StackFrame
 {
     Str functionName;
     SourceSpan span;
+    SP<const SourceFile> source{ nullptr };
 };
 
 struct Diagnostic
@@ -27,6 +30,7 @@ struct Diagnostic
     SourceSpan span{};
     Str message{};
     Vec<StackFrame> stackTrace{};
+    SP<const SourceFile> source{ nullptr };
 };
 
 class DiagnosticEngine
@@ -36,7 +40,7 @@ public:
 
     void Report(
         Severity severity, SourceSpan span, Str message,
-        Vec<StackFrame> stackTrace = {}
+        Vec<StackFrame> stackTrace = {}, SP<const SourceFile> source = nullptr
     );
 
     template <typename... Args>
@@ -75,13 +79,14 @@ public:
     template <typename... Args>
     void ErrorWithTrace(
         SourceSpan span, Vec<StackFrame> stackTrace,
-        fmt::format_string<Args...> fmtStr, Args&&... args
+        SP<const SourceFile> source, fmt::format_string<Args...> fmtStr,
+        Args&&... args
     )
     {
         Report(
             Severity::Error, span,
             fmt::format(fmtStr, std::forward<Args>(args)...),
-            std::move(stackTrace)
+            std::move(stackTrace), std::move(source)
         );
     }
 

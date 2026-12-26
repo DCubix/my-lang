@@ -116,10 +116,11 @@ void Compiler::EmitConstant(Value value, SourceSpan span)
 }
 
 std::shared_ptr<Function> Compiler::Compile(
-    const Vec<Token>& tokens, bool isRepl
+    const Vec<Token>& tokens, bool isRepl, SP<const SourceFile> source
 )
 {
     m_functionStack.clear();
+    m_source = std::move(source);
 
     // Push and reserve <script> since it occupies stack[0] now
     PushFunction("", FunctionType::Script);
@@ -139,6 +140,7 @@ std::shared_ptr<Function> Compiler::Compile(
         EmitOp(Op::Return, Previous().span);
         m_functionStack.clear();
         m_tokens = nullptr;
+        m_source = nullptr;
         return !m_diagnostics.HasErrors() ? script : nullptr;
     }
 
@@ -154,6 +156,7 @@ std::shared_ptr<Function> Compiler::Compile(
 
     m_functionStack.clear();
     m_tokens = nullptr;
+    m_source = nullptr;
     return !m_diagnostics.HasErrors() ? script : nullptr;
 }
 
@@ -1557,6 +1560,7 @@ void Compiler::PushFunction(Str name, FunctionType type)
         .function = std::make_shared<Function>(name),
         .type = type,
     });
+    m_functionStack.back().function->SetSource(m_source);
     BindAnonLocal(true);
 }
 

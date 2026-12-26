@@ -138,3 +138,159 @@ TEST_CASE("Phase 1: Lexer reports unterminated string and invalid char")
         CHECK(diag.HasErrors());
     }
 }
+
+TEST_CASE("Phase 1: Lexer suppresses newlines inside () and [] but not {}")
+{
+    {
+        DiagnosticEngine diag{};
+        auto tokens = LexAll(
+            "foo(\n"
+            "    1,\n"
+            "    fn() {\n"
+            "        a\n"
+            "        b\n"
+            "    }\n"
+            ")\n",
+            diag
+        );
+        CHECK(!diag.HasErrors());
+
+        Vec<TokenType> expected = {
+            TokenType::Identifier, // foo
+            TokenType::LParen,
+            TokenType::Number,     // 1
+            TokenType::Comma,
+            TokenType::KwFn,
+            TokenType::LParen,
+            TokenType::RParen,
+            TokenType::LBrace,
+            TokenType::Newline,
+            TokenType::Identifier, // a
+            TokenType::Newline,
+            TokenType::Identifier, // b
+            TokenType::Newline,
+            TokenType::RBrace,
+            TokenType::RParen,
+            TokenType::Newline,
+            TokenType::Eof,
+        };
+
+        CHECK_EQ(tokens.size(), expected.size());
+        for (usize i = 0; i < expected.size(); ++i)
+        {
+            CHECK(tokens[i].type == expected[i]);
+        }
+    }
+
+    {
+        DiagnosticEngine diag{};
+        auto tokens = LexAll("xs[\n    0\n]\n", diag);
+        CHECK(!diag.HasErrors());
+
+        Vec<TokenType> expected = {
+            TokenType::Identifier, // xs
+            TokenType::LBracket,
+            TokenType::Number,     // 0
+            TokenType::RBracket,
+            TokenType::Newline,
+            TokenType::Eof,
+        };
+
+        CHECK_EQ(tokens.size(), expected.size());
+        for (usize i = 0; i < expected.size(); ++i)
+        {
+            CHECK(tokens[i].type == expected[i]);
+        }
+    }
+
+    {
+        DiagnosticEngine diag{};
+        auto tokens = LexAll(
+            "foo(\n"
+            "    \"v={1 + 2}\",\n"
+            "    3\n"
+            ")\n",
+            diag
+        );
+        CHECK(!diag.HasErrors());
+
+        Vec<TokenType> expected = {
+            TokenType::Identifier,  // foo
+            TokenType::LParen,
+            TokenType::StringPart,  // "v=
+            TokenType::InterpStart, // {
+            TokenType::Number,      // 1
+            TokenType::Plus,        // +
+            TokenType::Number,      // 2
+            TokenType::InterpEnd,   // }
+            TokenType::StringPart,  // "
+            TokenType::Comma,
+            TokenType::Number,      // 3
+            TokenType::RParen,
+            TokenType::Newline,
+            TokenType::Eof,
+        };
+
+        CHECK_EQ(tokens.size(), expected.size());
+        for (usize i = 0; i < expected.size(); ++i)
+        {
+            CHECK(tokens[i].type == expected[i]);
+        }
+    }
+}
+
+TEST_CASE(
+    "Phase 1: Multiline calls, params, grouping, subscripts, and error cases"
+)
+{
+    {
+        auto res = test::RunSource(
+            "fn sum3(\n"
+            "    a,\n"
+            "    b,\n"
+            "    c = 10,\n"
+            ") {\n"
+            "    return a + b + c\n"
+            "}\n"
+            "const r = sum3(\n"
+            "    1 + 2,\n"
+            "    3 * 4,\n"
+            ")\n"
+            "fn run(cb) { return cb() }\n"
+            "const total = run(\n"
+            "    fn() {\n"
+            "        let x = r\n"
+            "        x += 5\n"
+            "        return x\n"
+            "    }\n"
+            ")\n"
+            "const grouped = (\n"
+            "    2 +\n"
+            "    3 * 4\n"
+            ")\n"
+            "const picked = [10, 20, 30][\n"
+            "    1\n"
+            "]\n"
+            "print(r, total, grouped, picked)\n"
+        );
+        CHECK(res.result == InterpretResult::Ok);
+        CHECK_EQ(res.output, Str("25 30 14 20\n"));
+    }
+
+    {
+        auto res = test::RunSource("fn f(a) { return a }\nf(1]\n");
+        CHECK(res.compileError);
+        CHECK(res.result == InterpretResult::CompileError);
+    }
+
+    {
+        auto res = test::RunSource(
+            "fn f(a, b) { return a + b }\n"
+            "f(\n"
+            "    1,\n"
+            "    2\n"
+        );
+        CHECK(res.compileError);
+        CHECK(res.result == InterpretResult::CompileError);
+    }
+}

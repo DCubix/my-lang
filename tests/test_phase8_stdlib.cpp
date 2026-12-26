@@ -56,6 +56,145 @@ TEST_CASE("phase8: math stdlib module")
     CHECK(err.result == InterpretResult::RuntimeError);
 }
 
+TEST_CASE("phase8: math min, max, clamp, and lerp")
+{
+    auto out = test::RunSource(
+        "import \"math\"\n"
+        "print(math.min(7))\n"
+        "print(math.min(3, -1, 5, 0))\n"
+        "print(math.min(1.5, 1.25, 1.75))\n"
+        "print(math.min(4, 4))\n"
+        "print(math.max(-7))\n"
+        "print(math.max(3, -1, 5, 0))\n"
+        "print(math.max(-2.5, -1.25, -3))\n"
+        "print(math.max(4, 4))\n"
+        "print(math.clamp(-5, 0, 10))\n"
+        "print(math.clamp(4, 0, 10))\n"
+        "print(math.clamp(15, 0, 10))\n"
+        "print(math.clamp(0, 0, 10))\n"
+        "print(math.clamp(10, 0, 10))\n"
+        "print(math.clamp(5, 3, 3))\n"
+        "print(math.clamp(-10, -5, -1))\n"
+        "print(math.lerp(10, 20, 0))\n"
+        "print(math.lerp(10, 20, 1))\n"
+        "print(math.lerp(10, 20, 0.5))\n"
+        "print(math.lerp(0, 100, 0.25))\n"
+        "print(math.lerp(20, 10, 0.25))\n"
+        "print(math.lerp(-10, 10, 0.5))\n"
+        "print(math.min(math.inf) == math.inf)\n"
+        "print(math.min(-math.inf, 0) == -math.inf)\n"
+        "print(math.is_nan(math.min(math.nan)))\n"
+        "print(math.is_nan(math.min(1, math.nan, 2)))\n"
+        "print(math.max(-math.inf) == -math.inf)\n"
+        "print(math.max(math.inf, 0) == math.inf)\n"
+        "print(math.is_nan(math.max(math.nan)))\n"
+        "print(math.is_nan(math.max(1, math.nan, 2)))\n"
+        "print(math.is_nan(math.clamp(math.nan, 0, 10)))\n"
+    );
+
+    CHECK(out.result == InterpretResult::Ok);
+    CHECK_EQ(
+        out.output,
+        Str("7\n-1\n1.25\n4\n"
+            "-7\n5\n-1.25\n4\n"
+            "0\n4\n10\n0\n10\n3\n-5\n"
+            "10\n20\n15\n25\n17.5\n0\n"
+            "true\ntrue\ntrue\ntrue\n"
+            "true\ntrue\ntrue\ntrue\ntrue\n")
+    );
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.min()\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+        CHECK(err.HasDiagnosticContaining("min requires at least one argument")
+        );
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.max()\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+        CHECK(err.HasDiagnosticContaining("max requires at least one argument")
+        );
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.min(1, \"bad\")\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.max(\"bad\")\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.clamp(5, 10, 0)\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+        CHECK(err.HasDiagnosticContaining(
+            "low must be less than or equal to high"
+        ));
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.clamp(5, 0)\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.clamp(\"x\", 0, 10)\n"
+        );
+        CHECK(err.result == InterpretResult::RuntimeError);
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.lerp(0, 10, -0.1)\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+        CHECK(err.HasDiagnosticContaining("t must be between 0.0 and 1.0"));
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.lerp(0, 10, 1.1)\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+        CHECK(err.HasDiagnosticContaining("t must be between 0.0 and 1.0"));
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.lerp(0, 10)\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+    }
+
+    {
+        auto err = test::RunSource("import \"math\"\nmath.lerp(0, \"10\", 0.5)\n"
+        );
+        CHECK(err.result == InterpretResult::RuntimeError);
+    }
+
+    {
+        auto err =
+            test::RunSource("import \"math\"\nmath.clamp(5, math.nan, 10)\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+        CHECK(err.HasDiagnosticContaining(
+            "low must be less than or equal to high"
+        ));
+    }
+
+    {
+        auto err =
+            test::RunSource("import \"math\"\nmath.clamp(5, 0, math.nan)\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+        CHECK(err.HasDiagnosticContaining(
+            "low must be less than or equal to high"
+        ));
+    }
+
+    {
+        auto err =
+            test::RunSource("import \"math\"\nmath.lerp(0, 10, math.nan)\n");
+        CHECK(err.result == InterpretResult::RuntimeError);
+        CHECK(err.HasDiagnosticContaining("t must be between 0.0 and 1.0"));
+    }
+}
+
 TEST_CASE("phase8: random stdlib module")
 {
     auto out = test::RunSource(

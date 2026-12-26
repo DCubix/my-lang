@@ -13,7 +13,7 @@ InterpretResult Engine::EvalInternal(
 )
 {
     m_diagnostics.Clear();
-    m_lastSource.emplace(Str{ sourceName }, Str{ code });
+    m_lastSource = std::make_shared<SourceFile>(Str{ sourceName }, Str{ code });
 
     Lexer lexer{ *m_lastSource, m_diagnostics };
     auto tokens = lexer.Tokenize();
@@ -25,7 +25,7 @@ InterpretResult Engine::EvalInternal(
         return InterpretResult::CompileError;
     }
 
-    auto fn = m_compiler.Compile(tokens, isRepl);
+    auto fn = m_compiler.Compile(tokens, isRepl, m_lastSource);
     if (!fn || m_diagnostics.HasErrors())
     {
         if (m_diagnostics.HasSink())

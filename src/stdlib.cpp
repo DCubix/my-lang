@@ -217,7 +217,61 @@ void stdlib::RegisterAll(VM& vm)
         .Fn("atanh", Wrap<f64, f64>(std::atanh))
         .Fn("is_nan", Wrap<bool, f64>(std::isnan))
         .Fn("is_inf", Wrap<bool, f64>(std::isinf))
-        .Fn("is_finite", Wrap<bool, f64>(std::isfinite));
+        .Fn("is_finite", Wrap<bool, f64>(std::isfinite))
+        .Fn("min",
+            [](Rest<f64> args) -> std::expected<f64, Str>
+            {
+                if (args.empty())
+                {
+                    return std::unexpected{
+                        "min requires at least one argument"
+                    };
+                }
+                f64 vmin = args[0];
+                for (auto arg : args.values)
+                {
+                    if (std::isnan(arg))
+                        return arg;
+                    vmin = std::min(vmin, arg);
+                }
+                return vmin;
+            })
+        .Fn("max",
+            [](Rest<f64> args) -> std::expected<f64, Str>
+            {
+                if (args.empty())
+                {
+                    return std::unexpected{
+                        "max requires at least one argument"
+                    };
+                }
+                f64 vmax = args[0];
+                for (auto arg : args.values)
+                {
+                    if (std::isnan(arg))
+                        return arg;
+                    vmax = std::max(vmax, arg);
+                }
+                return vmax;
+            })
+        .Fn("clamp",
+            [](f64 v, f64 lo, f64 hi) -> std::expected<f64, Str>
+            {
+                if (!(lo <= hi))
+                    return std::unexpected{
+                        "low must be less than or equal to high"
+                    };
+                if (std::isnan(v))
+                    return v;
+                return std::clamp(v, lo, hi);
+            })
+        .Fn("lerp",
+            [](f64 a, f64 b, f64 t) -> std::expected<f64, Str>
+            {
+                if (!(t >= 0.0 && t <= 1.0))
+                    return std::unexpected{ "t must be between 0.0 and 1.0" };
+                return std::lerp(a, b, t);
+            });
 
     // Random module (Python-inspired)
     vm.RegisterModule("random")

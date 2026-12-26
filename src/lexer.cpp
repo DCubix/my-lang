@@ -133,6 +133,20 @@ struct DispCtx
     {
         lexer.ScanString(quote, tokens, isResuming);
     }
+
+    void PushDelim(char delim) { lexer.m_delimStack.push_back(delim); }
+    void PopDelim(char expected)
+    {
+        if (!lexer.m_delimStack.empty() &&
+            lexer.m_delimStack.back() == expected)
+            lexer.m_delimStack.pop_back();
+    }
+    bool ShouldSuppressNewline() const
+    {
+        return !lexer.m_delimStack.empty() &&
+               (lexer.m_delimStack.back() == '(' ||
+                lexer.m_delimStack.back() == '[');
+    }
 };
 
 using CaseHandler = std::function<void(DispCtx context)>;
@@ -153,6 +167,9 @@ static bool HmIsStringStart(char c) { return c == '"' || c == '\''; }
 #pragma region Dispatch Methods
 static void DmNewLine(DispCtx context)
 {
+    if (context.ShouldSuppressNewline())
+        return;
+
     auto& tokens = context.tokens;
     if (!tokens.empty() && tokens.back().type != TokenType::Newline)
     {
@@ -163,6 +180,24 @@ static void DmNewLine(DispCtx context)
 static CaseHandler DmSinglePunctuationBuilder(TokenType type)
 {
     return [=](DispCtx ctx) { ctx.PutToken(type); };
+}
+
+static CaseHandler DmOpenDelim(char delim, TokenType type)
+{
+    return [=](DispCtx ctx)
+    {
+        ctx.PushDelim(delim);
+        ctx.PutToken(type);
+    };
+}
+
+static CaseHandler DmCloseDelim(char expectedOpen, TokenType type)
+{
+    return [=](DispCtx ctx)
+    {
+        ctx.PopDelim(expectedOpen);
+        ctx.PutToken(type);
+    };
 }
 
 static CaseHandler DmWithEqualBuilder(TokenType base, TokenType withEqual)
@@ -259,6 +294,7 @@ static void DmOpenBrace(DispCtx ctx)
         is.back().braceDepth++;
     }
     ctx.PutToken(TokenType::LBrace);
+    ctx.PushDelim('{');
 }
 
 static void DmCloseBrace(DispCtx ctx)
@@ -278,10 +314,14 @@ static void DmCloseBrace(DispCtx ctx)
         {
             is.back().braceDepth--;
             ctx.PutToken(TokenType::RBrace);
+            ctx.PopDelim('{');
         }
     }
     else
+    {
         ctx.PutToken(TokenType::RBrace);
+        ctx.PopDelim('{');
+    }
 }
 #pragma endregion
 
@@ -300,12 +340,12 @@ static const DispatchTable kLexerDispatch = {
            ) },
     { '^', DmWithEqualBuilder(TokenType::BitXor, TokenType::BitXorEqual) },
     { '~', DmSinglePunctuationBuilder(TokenType::BitNot) },
-    { '(', DmSinglePunctuationBuilder(TokenType::LParen) },
-    { ')', DmSinglePunctuationBuilder(TokenType::RParen) },
+    { '(', DmOpenDelim('(', TokenType::LParen) },
+    { ')', DmCloseDelim('(', TokenType::RParen) },
     { '{', DmOpenBrace },
     { '}', DmCloseBrace },
-    { '[', DmSinglePunctuationBuilder(TokenType::LBracket) },
-    { ']', DmSinglePunctuationBuilder(TokenType::RBracket) },
+    { '[', DmOpenDelim('[', TokenType::LBracket) },
+    { ']', DmCloseDelim('[', TokenType::RBracket) },
     { ',', DmSinglePunctuationBuilder(TokenType::Comma) },
     { '.', DmDot },
     { ';', DmSinglePunctuationBuilder(TokenType::Semicolon) },

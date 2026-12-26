@@ -23,13 +23,16 @@ void DiagnosticEngine::Emit(StrView text) const
 
 Str DiagnosticEngine::FormatAll(const SourceFile& source) const
 {
-    const Str baseNameWithExt =
-        std::filesystem::path(source.GetPath()).filename().string();
-
     Str out{};
     for (const auto& diagnostic : m_diagnostics)
     {
-        auto loc = source.GetLocation(diagnostic.span);
+        const auto& diagSource =
+            diagnostic.source ? *diagnostic.source : source;
+
+        const Str baseNameWithExt =
+            std::filesystem::path(diagSource.GetPath()).filename().string();
+
+        auto loc = diagSource.GetLocation(diagnostic.span);
         StrView severityStr = "info";
         switch (diagnostic.severity)
         {
@@ -78,12 +81,19 @@ Str DiagnosticEngine::FormatAll(const SourceFile& source) const
             out.append(fmt::format("Stack trace:\n"));
             for (const auto& frame : diagnostic.stackTrace)
             {
-                auto floc = source.GetLocation(frame.span);
+                const auto& frameSource = frame.source ? *frame.source : source;
+
+                const Str frameBasenameWithExt =
+                    std::filesystem::path(frameSource.GetPath())
+                        .filename()
+                        .string();
+
+                auto floc = frameSource.GetLocation(frame.span);
                 auto funcName = frame.functionName.contains("<")
                                     ? frame.functionName
                                     : fmt::format("{}()", frame.functionName);
                 out.append(fmt::format(
-                    "  at {} ({}:{}:{})\n", funcName, baseNameWithExt,
+                    "  at {} ({}:{}:{})\n", funcName, frameBasenameWithExt,
                     floc.line, floc.column
                 ));
             }
@@ -93,11 +103,13 @@ Str DiagnosticEngine::FormatAll(const SourceFile& source) const
 }
 
 void DiagnosticEngine::Report(
-    Severity severity, SourceSpan span, Str message, Vec<StackFrame> stackTrace
+    Severity severity, SourceSpan span, Str message, Vec<StackFrame> stackTrace,
+    SP<const SourceFile> source
 )
 {
     m_diagnostics.emplace_back(
-        severity, span, std::move(message), std::move(stackTrace)
+        severity, span, std::move(message), std::move(stackTrace),
+        std::move(source)
     );
     if (severity == Severity::Error)
     {

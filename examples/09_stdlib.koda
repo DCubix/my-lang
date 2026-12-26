@@ -9,6 +9,8 @@ print("=== math ===")
 print("pi =", math.pi, "| e =", math.e)
 print("sqrt(2) =", math.sqrt(2), "| hypot(3, 4) =", math.hypot(3, 4))
 print("sin(pi / 2) =", math.sin(math.pi / 2), "| pow(2, 8) =", math.pow(2, 8))
+print("min(3, -1, 5) =", math.min(3, -1, 5), "| max(3, -1, 5) =", math.max(3, -1, 5))
+print("clamp(15, 0, 10) =", math.clamp(15, 0, 10), "| lerp(10, 20, 0.25) =", math.lerp(10, 20, 0.25))
 
 print("\n=== random ===")
 let deck = ["A", "K", "Q", "J"]

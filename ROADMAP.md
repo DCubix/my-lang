@@ -281,7 +281,7 @@ fn inc(c) {
 
 ---
 
-## Phase 14: Foreign Function Interface (FFI) (Done)
+## Phase 14: Foreign Function Interface (FFI)
 
 ### Microtask 14.1: Dynamic Library Loading
 - [x] **Add `Library` / `NativeSymbol` objects backed by `dlopen` / `dlsym` / `dlclose`:** Load shared libraries (`.so` / `.dylib` / `.dll`) at runtime and look up C symbol addresses with RC-managed handle lifetimes — *Why:* Letting scripts load native shared libraries unlocks existing C libraries without recompiling the VM.
@@ -314,6 +314,9 @@ fn inc(c) {
 ### Microtask 14.9: Variadic Functions & C Callbacks (Done)
 - [x] **Add variadic bindings (`ffi.bind_variadic` via `ffi_prep_cif_var`):** Support calling C variadic functions like `TraceLog` and `TextFormat` — *Why:* Covers C APIs that take variable argument lists without crashing on platform ABI mismatches.
 - [x] **Add C callbacks (`ffi.callback` via `ffi_closure_alloc`):** Wrap Koda callables in RC-managed `ffi_closure` handles that invoke `VM::CallValue` and expose an `FfiPointer` — *Why:* Unlocks C callback APIs like `SetAudioStreamCallback` and `SetTraceLogCallback`.
+
+### Microtask 14.10: Idiomatic Koda Structs in FFI Bindings
+- [ ] **Support Koda `struct`s (`.field` access) in idiomatic FFI bindings:** Design ergonomic Koda `struct` interop for C-struct types (e.g., packing/unpacking Koda `struct`s to/from `Buffer`s at FFI wrapper boundaries, or field-backed struct wrappers) and update `koda-bindgen` and idiomatic bindings (like `bindings/raylib/raylib.koda`) so users can access fields naturally (`vec.x`, `color.r`, `rect.width`) instead of calling getter/setter functions — *Why:* Keeps low-level `Buffer` layouts zero-copy in `raw.koda` while giving high-level scripts idiomatic dot-access ergonomics.
 
 - **Runnable Milestone:** Calling functions from system C libraries (e.g., `libm` / `libc`) or full Raylib bindings (including out-params, struct arrays, variadics, and callbacks) directly from `.koda` scripts.
 

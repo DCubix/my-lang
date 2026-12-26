@@ -57,3 +57,30 @@ let get = pair[1]
 add(10)
 add(25)
 print("shared upvalue:", get())
+
+print("\n=== Multiline Calls & Parameters ===")
+fn sum3(
+    a,
+    b,
+    c = 10,
+) {
+    return a + b + c
+}
+
+const total = sum3(
+    1 + 2,
+    3 * 4,
+)
+
+fn run(cb) {
+    return cb()
+}
+
+const adjusted = run(
+    fn() {
+        let x = total
+        x += 5
+        return x
+    }
+)
+print("total:", total, "| adjusted:", adjusted)

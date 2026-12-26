@@ -15,6 +15,25 @@ let a = 10
 let b = 20; print(a + b)
 ```
 
+Newlines are automatically ignored inside `(...)` and `[...]`, so function calls, parameter lists, grouped expressions, lists, and subscripts can span multiple lines without extra syntax. Inside `{ ... }` blocks — including lambdas passed inside a multiline call — newlines remain active as statement terminators:
+
+```koda
+fn sum(
+    a,
+    b,
+) {
+    return a + b
+}
+
+const result = sum(
+    10,
+    fn() {
+        let x = 20
+        return x + 12
+    }()
+)
+```
+
 ## Variables (`let` and `const`)
 
 - `let` declares a mutable binding.

@@ -40,6 +40,12 @@ public:
 
     usize GetEntryIp(u8 argCount) const;
 
+    SP<const SourceFile> GetSource() const { return m_source; }
+    void SetSource(SP<const SourceFile> source)
+    {
+        m_source = std::move(source);
+    }
+
 private:
     Chunk m_chunk{};
     u8 m_arity{ 0 };
@@ -47,6 +53,7 @@ private:
     Str m_name{}; // empty = top-level script
     u16 m_upvalueCount{ 0 };
     Vec<usize> m_defaultOffsets{};
+    SP<const SourceFile> m_source{ nullptr };
 };
 
 class NativeContext;

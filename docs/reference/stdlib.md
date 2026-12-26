@@ -29,6 +29,11 @@ import "math"
 | **Exponential & Log** | `exp(x)`, `expm1(x)`, `log(x)`, `log10(x)`, `log2(x)`, `log1p(x)` |
 | **Rounding & Remainder** | `abs(x)`, `ceil(x)`, `floor(x)`, `round(x)`, `trunc(x)`, `fmod(x, y)`, `remainder(x, y)` |
 | **Classification** | `is_nan(x)`, `is_inf(x)`, `is_finite(x)` |
+| **Comparison & Interpolation** | `min(x, ...)`, `max(x, ...)`, `clamp(v, lo, hi)`, `lerp(a, b, t)` |
+
+- `math.min(x, ...)` / `math.max(x, ...)`: Returns the smallest / largest of one or more numeric arguments. Raises a runtime error if called with no arguments.
+- `math.clamp(v, lo, hi)`: Constrains `v` to the inclusive range $[lo, hi]$. Raises a runtime error if `lo > hi`.
+- `math.lerp(a, b, t)`: Linearly interpolates between `a` and `b` using $a + (b - a) \cdot t$. Raises a runtime error if `t` is outside $[0.0, 1.0]$.
 
 ---
 

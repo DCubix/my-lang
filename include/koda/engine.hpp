@@ -90,7 +90,7 @@ private:
     DiagnosticEngine m_diagnostics{};
     Compiler m_compiler{ m_diagnostics };
     VM m_vm{ m_diagnostics };
-    Opt<SourceFile> m_lastSource{};
+    SP<SourceFile> m_lastSource{ nullptr };
     bool m_disasm{ false };
 
     InterpretResult EvalInternal(

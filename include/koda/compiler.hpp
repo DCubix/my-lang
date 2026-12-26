@@ -73,7 +73,10 @@ class Compiler
 {
 public:
     Compiler(DiagnosticEngine& diagnostics);
-    std::shared_ptr<Function> Compile(const Vec<Token>& tokens, bool isRepl);
+    std::shared_ptr<Function> Compile(
+        const Vec<Token>& tokens, bool isRepl,
+        SP<const SourceFile> source = nullptr
+    );
 
     void Number(bool canAssign);
     void Literal(bool canAssign);
@@ -108,6 +111,7 @@ private:
     DiagnosticEngine& m_diagnostics;
 
     const Vec<Token>* m_tokens{ nullptr };
+    SP<const SourceFile> m_source{ nullptr };
 
     usize m_current{ 0 }, m_previous{ 0 };
     bool m_panicMode{ false };

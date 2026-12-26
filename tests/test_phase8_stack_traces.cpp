@@ -1,4 +1,8 @@
 #include "test_harness.hpp"
+#include "koda/engine.hpp"
+
+#include <filesystem>
+#include <fstream>
 
 TEST_CASE("phase8: multi-frame runtime error stack trace")
 {
@@ -133,4 +137,89 @@ TEST_CASE("phase8: compile errors do not attach stack traces")
     CHECK(out.compileError);
     CHECK(!out.diagnostics.empty());
     CHECK(out.diagnostics[0].stackTrace.empty());
+}
+
+TEST_CASE(
+    "phase8: cross-module runtime error formats each frame in its own file"
+)
+{
+    struct TempDir
+    {
+        std::filesystem::path root;
+
+        TempDir()
+            : root(
+                  std::filesystem::temp_directory_path() /
+                  "koda_stack_trace_cross_mod_test"
+              )
+        {
+            std::filesystem::remove_all(root);
+            std::filesystem::create_directories(root);
+        }
+
+        ~TempDir() { std::filesystem::remove_all(root); }
+
+        std::filesystem::path WriteFile(StrView relPath, StrView content) const
+        {
+            auto full = root / relPath;
+            std::filesystem::create_directories(full.parent_path());
+            std::ofstream ofs(full);
+            ofs << content;
+            return full;
+        }
+    };
+
+    TempDir dir{};
+    dir.WriteFile(
+        "helper.koda",
+        "// pad 1\n"
+        "// pad 2\n"
+        "// pad 3\n"
+        "// pad 4\n"
+        "// pad 5\n"
+        "// pad 6\n"
+        "// pad 7\n"
+        "// pad 8\n"
+        "// pad 9\n"
+        "// pad 10\n"
+        "fn fail_with(v) {\n"
+        "    return v.missing\n"
+        "}\n"
+    );
+    auto mainPath = dir.WriteFile(
+        "main.koda",
+        "import \"./helper\" as helper\n"
+        "import \"buffer\"\n"
+        "helper.fail_with(buffer.alloc(4))\n"
+    );
+
+    Engine engine{};
+    Str diagText{};
+    engine.SetDiagnosticSink([&](StrView s) { diagText.append(s); });
+
+    auto res = engine.RunFile(mainPath);
+    CHECK(res == InterpretResult::RuntimeError);
+    CHECK(diagText.find("helper.koda:12:") != Str::npos);
+    CHECK(
+        diagText.find(
+            "Cannot access property 'missing' on value of type 'buffer'"
+        ) != Str::npos
+    );
+    CHECK(diagText.find("at fail_with() (helper.koda:12:") != Str::npos);
+    CHECK(diagText.find("at <script> (main.koda:3:") != Str::npos);
+    CHECK(diagText.find("main.koda:4:") == Str::npos);
+}
+
+TEST_CASE("phase8: property get/set errors include field name and value type")
+{
+    auto getOut = test::RunSource("let n = 42\nlet v = n.foo\n");
+    CHECK(getOut.result == InterpretResult::RuntimeError);
+    CHECK(getOut.HasDiagnosticContaining(
+        "Cannot access property 'foo' on value of type 'number'"
+    ));
+
+    auto setOut = test::RunSource("let xs = [1, 2]\nxs.bar = 3\n");
+    CHECK(setOut.result == InterpretResult::RuntimeError);
+    CHECK(setOut.HasDiagnosticContaining("'bar'"));
+    CHECK(setOut.HasDiagnosticContaining("'list'"));
 }

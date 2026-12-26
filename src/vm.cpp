@@ -122,22 +122,27 @@ RunResult VM::RuntimeError(usize opOffset, StrView message, bool catchable)
         {
             // failing instruction is at opOffset
             stackTrace.emplace_back(
-                name, frame.closure->GetFunction()->GetChunk().GetSpan(opOffset)
+                name,
+                frame.closure->GetFunction()->GetChunk().GetSpan(opOffset),
+                frame.closure->GetFunction()->GetSource()
             );
         }
         else
         {
             // otherwise, frame.ip points one byte past the call instruction
             stackTrace.emplace_back(
-                name, frame.closure->GetFunction()->GetChunk().GetSpan(
-                          frame.ip > 0 ? frame.ip - 1 : 0
-                      )
+                name,
+                frame.closure->GetFunction()->GetChunk().GetSpan(
+                    frame.ip > 0 ? frame.ip - 1 : 0
+                ),
+                frame.closure->GetFunction()->GetSource()
             );
         }
     }
 
     m_diagnostics.ErrorWithTrace(
-        CurrentChunk().GetSpan(opOffset), std::move(stackTrace), "{}", message
+        CurrentChunk().GetSpan(opOffset), std::move(stackTrace),
+        CurrentFrame().closure->GetFunction()->GetSource(), "{}", message
     );
 
     m_stack.clear();
@@ -972,7 +977,11 @@ RunResult VM::RunInner(usize baseFrameCount)
                 else
                 {
                     return RuntimeError(
-                        opOffset, "Cannot get property of non-indexable object"
+                        opOffset,
+                        fmt::format(
+                            "Cannot access property '{}' on value of type '{}'",
+                            fieldName, ValueTypeName(target)
+                        )
                     );
                 }
             }
@@ -995,7 +1004,11 @@ RunResult VM::RunInner(usize baseFrameCount)
                 if (!IsStructInstance(target))
                 {
                     return RuntimeError(
-                        opOffset, "Object is not a struct instance"
+                        opOffset,
+                        fmt::format(
+                            "Cannot set property '{}' on value of type '{}'",
+                            fieldName, ValueTypeName(target)
+                        )
                     );
                 }
 
@@ -1070,14 +1083,14 @@ RunResult VM::RunInner(usize baseFrameCount)
                     (std::istreambuf_iterator<char>(file)),
                     std::istreambuf_iterator<char>()
                 );
-                SourceFile modSrc{ key, src };
+                auto modSrc = std::make_shared<SourceFile>(key, std::move(src));
                 DiagnosticEngine modDiag{};
 
-                Lexer lexer{ modSrc, modDiag };
+                Lexer lexer{ *modSrc, modDiag };
                 auto tokens = lexer.Tokenize();
                 if (modDiag.HasErrors())
                 {
-                    modDiag.PrintAll(modSrc);
+                    modDiag.PrintAll(*modSrc);
                     return RuntimeError(
                         opOffset,
                         fmt::format("Failed to parse module '{}'", specifier)
@@ -1085,10 +1098,10 @@ RunResult VM::RunInner(usize baseFrameCount)
                 }
 
                 Compiler compiler{ modDiag };
-                auto fn = compiler.Compile(tokens, false);
+                auto fn = compiler.Compile(tokens, false, modSrc);
                 if (!fn || modDiag.HasErrors())
                 {
-                    modDiag.PrintAll(modSrc);
+                    modDiag.PrintAll(*modSrc);
                     return RuntimeError(
                         opOffset,
                         fmt::format("Failed to compile module '{}'", specifier)

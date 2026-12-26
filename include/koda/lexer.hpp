@@ -26,6 +26,7 @@ protected:
     u32 m_start{ 0 }, m_current{ 0 };
 
     Vec<InterpState> m_interpStack;
+    Vec<char> m_delimStack;
 
     bool IsEof() const noexcept;
     char Peek() const noexcept;
